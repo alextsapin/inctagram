@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 
 import Image from 'next/image';
+import Link from 'next/link';
+
 
 import { Carousel, type PostImage } from '@/entities/post';
 import { formatRelativeTime } from '@/shared/lib/formatRelativeTime';
@@ -63,7 +65,10 @@ export const PostCard = ({
             >
                 <Carousel slides={images} size="small" slideHref={`/post/${postId}`} />
             </div>
-            <div className={styles.author}>
+            <Link
+                href={`/profile/${encodeURIComponent(username ?? '')}`}
+                className={styles.author}
+            >
                 <div className={styles['author-avatar-wrapper']}>
                     <Image
                         className={styles['author-avatar']}
@@ -74,7 +79,7 @@ export const PostCard = ({
                     />
                 </div>
                 <h3 className={styles['author-name']}>{username}</h3>
-            </div>
+            </Link>
             <div>
                 <time dateTime={createdAt} className={styles['published-at']}>
                     {relativeTime}
