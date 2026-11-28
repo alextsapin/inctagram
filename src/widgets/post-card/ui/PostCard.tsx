@@ -15,7 +15,7 @@ const EXPANDED_TEXT_LENGTH = 225;
 
 type PostCardProps = {
     postId: string;
-    username?: string;
+    username: string;
     postText?: string;
     createdAt: string;
     images: PostImage[];
@@ -65,7 +65,7 @@ export const PostCard = ({
                 <Carousel slides={images} size="small" slideHref={`/post/${postId}`} />
             </div>
             <Link
-                href={`/profile/${encodeURIComponent(username ?? '')}`}
+                href={`/profile/${encodeURIComponent(username)}`}
                 className={styles.author}
             >
                 <div className={styles['author-avatar-wrapper']}>

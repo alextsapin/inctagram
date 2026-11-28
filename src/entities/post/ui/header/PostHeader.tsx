@@ -24,19 +24,23 @@ export const PostHeader = ({
 }: Props): React.JSX.Element => {
     return (
         <div className={s.header}>
-            <Link
-                href={`/profile/${encodeURIComponent(author.username)}`}
-                className={s.author}
-            >
-                <Avatar src={author.avatarUrl} alt="" size={size} />
-                <span>{author.username}</span>
-            </Link>
-            {subtext && (
-                <div>
-                    <span className={s.dot}>•</span>
-                    <span className={s.subtext}>{formatRelativeTime(subtext)}</span>
-                </div>
-            )}
+            <div className={s.author}>
+                <Link
+                    href={`/profile/${encodeURIComponent(author.username)}`}
+                    className={s['author-link']}
+                >
+                    <Avatar src={author.avatarUrl} alt="" size={size} />
+                    <span>{author.username}</span>
+                </Link>
+
+                {subtext && (
+                    <div>
+                        <span className={s.dot}>•</span>
+                        <span className={s.subtext}>{formatRelativeTime(subtext)}</span>
+                    </div>
+                )}
+            </div>
+
             {actionSlot}
         </div>
     );
