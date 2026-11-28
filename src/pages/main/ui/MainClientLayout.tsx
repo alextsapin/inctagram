@@ -12,16 +12,16 @@ type Props = {
 };
 
 export const MainClientLayout = ({ children }: Props): React.JSX.Element => {
-    const { data: user, isError } = useCurrentUser();
+    const { data: user, isError, isPending } = useCurrentUser();
 
     const isAuthed = Boolean(user) && !isError;
 
-    if (!isAuthed) {
+    if (!isAuthed && !isPending) {
         return <main className={style.main}>{children}</main>;
     }
 
     return (
-        <ProfileLayout withSidebar>
+        <ProfileLayout withSidebar={isAuthed} isSidebarPending={isPending}>
             <div className={style.main}>{children}</div>
         </ProfileLayout>
     );
