@@ -13,6 +13,7 @@ type ProfileProps = {
     username: string;
     isVerified?: boolean;
     withSidebar?: boolean;
+    isSidebarPending?: boolean;
     actions?: ReactNode;
 };
 
@@ -20,6 +21,7 @@ export const Profile = ({
     username,
     isVerified,
     withSidebar = false,
+    isSidebarPending = false,
     actions,
 }: ProfileProps): React.JSX.Element | null => {
     const {
@@ -38,7 +40,7 @@ export const Profile = ({
     // (профиль + посты) не должны показывать противоречивые состояния одновременно.
     if (isNotFound) {
         return (
-            <ProfileLayout withSidebar={withSidebar}>
+            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
                 <div className={css.notFound} role="alert">
                     <h2 className={css['not-found-title']}>Profile not found</h2>
                     <p className={css['not-found-text']}>
@@ -53,7 +55,7 @@ export const Profile = ({
     // не весь экран, потому что посты загружаются параллельно.
     if (isPending) {
         return (
-            <ProfileLayout withSidebar={withSidebar}>
+            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
                 <div className={css.content}>
                     <ProfileHeaderSkeleton />
                 </div>
@@ -65,7 +67,7 @@ export const Profile = ({
     // Посты в этом случае не показываем, чтобы не смешивать две ошибки.
     if (isError) {
         return (
-            <ProfileLayout withSidebar={withSidebar}>
+            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
                 <div className={css.content}>
                     <div className={css.error} role="alert">
                         Failed to load profile.
@@ -95,7 +97,7 @@ export const Profile = ({
     const avatar = profile.avatar ?? '/profile/avatar.png';
 
     return (
-        <ProfileLayout withSidebar={withSidebar}>
+        <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
             {/* Шапка и посты в одной обёртке: блок не шире макета и стоит по центру,
                 и рядом с сайдбаром, и на всю ширину страницы у гостя */}
             <div className={css.content}>
