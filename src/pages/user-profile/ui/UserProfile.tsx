@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useCurrentUser } from '@/entities/session';
 import myProfileCss from '@/pages/my-profile/ui/my-profile.module.scss';
 import { Button } from '@/shared/ui/button';
-import { ProfilePage } from '@/widgets/profile';
+import { Profile } from '@/widgets/profile';
 
 type UserProfileProps = {
     username: string;
@@ -48,5 +48,5 @@ export const UserProfile = ({ username }: UserProfileProps): JSX.Element => {
         );
     }
 
-    return <ProfilePage username={username} withSidebar={isAuthed} actions={actions} />;
+    return <Profile username={username} withSidebar={isAuthed} actions={actions} />;
 };

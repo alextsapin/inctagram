@@ -7,21 +7,21 @@ import { useProfile } from '@/entities/profile';
 import { ProfileHeader } from '@/widgets/profile-header';
 import { ProfileLayout } from '@/widgets/profile-layout';
 
-import css from './profile-page.module.scss';
+import css from './profile.module.scss';
 
-type ProfilePageProps = {
+type ProfileProps = {
     username: string;
     isVerified?: boolean;
     withSidebar?: boolean;
     actions?: ReactNode;
 };
 
-export const ProfilePage = ({
+export const Profile = ({
     username,
     isVerified,
     withSidebar = false,
     actions,
-}: ProfilePageProps): React.JSX.Element | null => {
+}: ProfileProps): React.JSX.Element | null => {
     const {
         data: profile,
         isPending,
