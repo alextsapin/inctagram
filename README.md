@@ -539,6 +539,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 | **PhotoCropper**                | `src/shared/ui/photo-cropper/` | [README PhotoCropper](src/shared/ui/photo-cropper/README.md) |
 | **Popover**                     | `src/shared/ui/popover/`       | [README Popover](src/shared/ui/popover/README.md)            |
 | **Select**                      | `src/shared/ui/select/`        | [README Select](src/shared/ui/select/README.md)              |
+| **Skeleton**                    | `src/shared/ui/skeleton/`      | [README Skeleton](src/shared/ui/skeleton/README.md)          |
 | **Spinner**                     | `src/shared/ui/spinner/`       | [README Spinner](src/shared/ui/spinner/README.md)            |
 | **SuccessAlert**                | `src/shared/ui/success-alert/` | [README SuccessAlert](src/shared/ui/success-alert/README.md) |
 | **Tabs**                        | `src/shared/ui/tabs/`          | [README Tabs](src/shared/ui/tabs/README.md)                  |
