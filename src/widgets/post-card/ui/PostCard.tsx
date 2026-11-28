@@ -5,7 +5,6 @@ import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 
-
 import { Carousel, type PostImage } from '@/entities/post';
 import { formatRelativeTime } from '@/shared/lib/formatRelativeTime';
 

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 
+import Link from 'next/link';
+
 import { formatRelativeTime } from '@/shared/lib';
 import { Avatar } from '@/shared/ui/avatar';
 
 import { User } from '../../model/type';
-import Link from 'next/link';
 
 import s from './post-header.module.scss';
 
@@ -29,14 +30,13 @@ export const PostHeader = ({
             >
                 <Avatar src={author.avatarUrl} alt="" size={size} />
                 <span>{author.username}</span>
-
-                {subtext && (
-                    <div>
-                        <span className={s.dot}>•</span>
-                        <span className={s.subtext}>{formatRelativeTime(subtext)}</span>
-                    </div>
-                )}
             </Link>
+            {subtext && (
+                <div>
+                    <span className={s.dot}>•</span>
+                    <span className={s.subtext}>{formatRelativeTime(subtext)}</span>
+                </div>
+            )}
             {actionSlot}
         </div>
     );
