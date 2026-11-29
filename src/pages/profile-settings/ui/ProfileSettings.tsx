@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { useProfile } from '@/entities/profile';
 import { useCurrentUser } from '@/entities/session';
 import { ProfilePhoto } from '@/features/change-profile-photo';
 import { EditProfileForm } from '@/features/edit-profile';
@@ -23,6 +24,9 @@ type ProfileSettingsProps = {
 
 export const ProfileSettings = ({ part }: ProfileSettingsProps): React.JSX.Element => {
     const { data: user } = useCurrentUser();
+    const username = user?.username ?? '';
+
+    const { data: profileSettings } = useProfile(username);
 
     const [activeTab, setActiveTab] = useState<string>(part ?? 'info');
 
@@ -40,9 +44,9 @@ export const ProfileSettings = ({ part }: ProfileSettingsProps): React.JSX.Eleme
                     fullWidth
                     aria-label="Profile settings tabs"
                 >
-                    {activeTab === 'info' && user && (
+                    {activeTab === 'info' && user && profileSettings && (
                         <EditProfileForm
-                            username={user.username}
+                            user={profileSettings}
                             photo={<ProfilePhoto />}
                         />
                     )}

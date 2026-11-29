@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { DayPicker } from '@daypicker/react';
 
@@ -46,6 +46,11 @@ export const DatePicker = ({
     // Какой месяц показывает календарь. Нужен, чтобы календарь
     // сам переходил на дату, которую ввели с клавиатуры
     const [month, setMonth] = useState(value ?? new Date());
+
+    useEffect(() => {
+        setText(value ? formatDate(value) : '');
+        setMonth(value ?? new Date());
+    }, [value]);
 
     const openOrClose = (): void => {
         // При открытии показываем месяц выбранной даты, а если её нет — текущий
