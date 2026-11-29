@@ -2,9 +2,13 @@
 
 /* eslint-disable jsx-a11y/label-has-associated-control */
 
+import { useEffect, useState } from 'react';
+
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
+import { Profile } from '@/entities/profile';
 import { Button } from '@/shared/ui/button';
 import { DatePicker } from '@/shared/ui/date-picker';
 import { Input } from '@/shared/ui/input';
@@ -23,16 +27,15 @@ import type { EditProfileValues } from '../model/types';
 
 import css from './edit-profile-form.module.scss';
 
+const PROFILE_DRAFT_KEY = 'profile-settings-draft';
+
 type EditProfileFormProps = {
-    // Username приходит с сервера. Остальных полей в API пока нет, поэтому они пустые
-    username: string;
-    // Фото профиля слева от полей. Это отдельная фича (change-profile-photo),
-    // а фича не может импортировать другую фичу, поэтому фото передаёт страница
+    user: Profile;
     photo?: React.ReactNode;
 };
 
 export const EditProfileForm = ({
-    username,
+    user,
     photo,
 }: EditProfileFormProps): React.JSX.Element => {
     const {
@@ -40,11 +43,14 @@ export const EditProfileForm = ({
         control,
         handleSubmit,
         setValue,
+        reset,
+        trigger,
+        getValues,
         formState: { errors, isValid },
     } = useForm<EditProfileValues>({
         mode: 'onTouched',
         defaultValues: {
-            username,
+            username: user.username,
             firstName: '',
             lastName: '',
             dateOfBirth: undefined,
@@ -53,7 +59,60 @@ export const EditProfileForm = ({
             aboutMe: '',
         },
     });
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const [shouldValidate, setShouldValidate] = useState(false);
 
+    useEffect(() => {
+        const shouldRestore = searchParams?.get('restore') === '1';
+
+        // 1. Если вернулись не через Privacy Policy — удаляем черновик
+        if (!shouldRestore) {
+            sessionStorage.removeItem(PROFILE_DRAFT_KEY);
+
+            return;
+        }
+
+        const draft = sessionStorage.getItem(PROFILE_DRAFT_KEY);
+
+        // 2. Если черновик существует — восстанавливаем его поверх серверных данных
+        if (draft) {
+            const values: EditProfileValues = JSON.parse(draft);
+
+            reset({
+                ...values,
+                dateOfBirth: values.dateOfBirth
+                    ? new Date(values.dateOfBirth)
+                    : undefined,
+            });
+            // 3. Сообщаем, что восстановление завершено
+            // и можно запускать валидацию
+            setShouldValidate(true);
+        }
+
+        // 4. Удаляем черновик и параметр возврата
+        sessionStorage.removeItem(PROFILE_DRAFT_KEY);
+        window.history.replaceState(null, '', '/profile/settings');
+    }, [searchParams, reset, router]);
+
+    useEffect(() => {
+        if (!shouldValidate) return;
+        // Сбрасываем флаг, чтобы валидация не запускалась повторно
+        setShouldValidate(false);
+
+        trigger();
+    }, [shouldValidate, trigger]);
+    const saveDraft = (): void => {
+        const values = getValues();
+
+        sessionStorage.setItem(
+            PROFILE_DRAFT_KEY,
+            JSON.stringify({
+                ...values,
+                dateOfBirth: values.dateOfBirth ? values.dateOfBirth.toISOString() : null,
+            }),
+        );
+    };
     // Список городов зависит от выбранной страны.
     // useWatch, а не watch: watch не дружит с React Compiler, который включён в проекте
     const country = useWatch({ control, name: 'country' });
@@ -154,8 +213,9 @@ export const EditProfileForm = ({
                             <span className={css.error}>
                                 {errors.dateOfBirth.message}{' '}
                                 <Link
-                                    href="/privacy-policy"
+                                    href="/privacy-policy?from=settings"
                                     className={css['error-link']}
+                                    onClick={saveDraft}
                                 >
                                     Privacy Policy
                                 </Link>
