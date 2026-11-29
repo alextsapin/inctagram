@@ -25,7 +25,7 @@ const PostPage = async ({ params }: Props): Promise<React.JSX.Element> => {
     if (post) {
         queryClient.setQueryData(postQueryKeys.detail(postId), post);
 
-        await prefetchProfileWithPosts(queryClient, post.author.username);
+        await prefetchProfileWithPosts(queryClient, post.author.username, post.author.id);
     }
 
     return (
