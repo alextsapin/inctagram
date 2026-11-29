@@ -1,16 +1,8 @@
 // Jenkins runs the frontend checks and builds the linux/amd64 Docker image for the Frontend VPS.
-// The final stage publishes the tagged image to GHCR.
+// Only branch builds from develop and main publish to GHCR.
 
 pipeline {
     agent any
-
-    parameters {
-        string(
-            name: 'SERVER_API_URL',
-            defaultValue: 'https://api.blackdragonmedia.info',
-            description: 'Backend API origin for server-side requests (without /api/v1)'
-        )
-    }
 
     options {
         skipDefaultCheckout(true)
@@ -31,7 +23,7 @@ pipeline {
         NEXT_PUBLIC_CLIENT_IP_ENABLED = 'false'
         NEXT_PUBLIC_CLIENT_IP_HEADER = 'X-Client-IP'
         NEXT_PUBLIC_CLIENT_IP_SERVICE_URL = 'https://api.ipify.org?format=json'
-        SERVER_API_URL = "${params.SERVER_API_URL?.trim() ?: 'https://api.blackdragonmedia.info'}"
+        SERVER_API_URL = 'https://api.blackdragonmedia.info'
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY_CHECKBOX = '6Lc71AQuAAAAANehzC_S9hq6A2Hzn02YZeFtsPzN'
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY_INVISIBLE = '6LfF0wQuAAAAAPKRG6ec8X-B4m0JOsjngS4o6gyK'
     }
@@ -39,8 +31,32 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                // Check out the revision Jenkins selected for this build.
-                checkout scm
+                script {
+                    def revision = checkout scm
+                    // The Git plugin reports the selected ref even for a detached checkout in Pipeline from SCM.
+                    withEnv(["CHECKOUT_REF=${revision.GIT_BRANCH ?: ''}"]) {
+                        env.IMAGE_CHANNEL = sh(returnStdout: true, script: '''
+                            set -eu
+                            case "$CHECKOUT_REF" in
+                                refs/heads/*) branch="${CHECKOUT_REF#refs/heads/}" ;;
+                                refs/remotes/origin/*) branch="${CHECKOUT_REF#refs/remotes/origin/}" ;;
+                                origin/*) branch="${CHECKOUT_REF#origin/}" ;;
+                                '') branch="${BRANCH_NAME:-}" ;;
+                                *) branch="$CHECKOUT_REF" ;;
+                            esac
+
+                            if [ -n "${CHANGE_ID:-}${ghprbPullId:-}${TAG_NAME:-}" ] || [ "${BRANCH_NAME:-$branch}" != "$branch" ]; then
+                                echo ci
+                            else
+                                case "$branch" in
+                                    develop) echo dev ;;
+                                    main) echo prod ;;
+                                    *) echo ci ;;
+                                esac
+                            fi
+                        ''').trim()
+                    }
+                }
             }
         }
 
@@ -170,7 +186,7 @@ pipeline {
                         script: 'git rev-parse --short=12 HEAD',
                         returnStdout: true
                     ).trim()
-                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${commitSha}"
+                    env.IMAGE_TAG = "${env.IMAGE_CHANNEL}-${env.BUILD_NUMBER}-${commitSha}"
                 }
                 sh '''
                     set -eu
@@ -192,6 +208,9 @@ pipeline {
         }
 
         stage('Push Docker image') {
+            when {
+                expression { env.IMAGE_CHANNEL in ['dev', 'prod'] }
+            }
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: 'inctagram-ghcr-push',
@@ -213,13 +232,14 @@ pipeline {
                         docker push --platform linux/amd64 "$IMAGE_REPO:$IMAGE_TAG"
                     '''
                 }
+                echo "Published ${env.IMAGE_REPO}:${env.IMAGE_TAG} for ${env.IMAGE_CHANNEL == 'dev' ? 'dev.blackdragonmedia.info' : 'blackdragonmedia.info'}."
             }
         }
     }
 
     post {
         success {
-            echo "Inctagram CI passed. Published ${env.IMAGE_REPO}:${env.IMAGE_TAG}."
+            echo 'Inctagram CI passed.'
         }
         failure {
             echo 'Inctagram CI/CD failed. See Console Output for the failed stage.'
