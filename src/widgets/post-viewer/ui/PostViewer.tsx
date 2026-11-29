@@ -1,7 +1,5 @@
 'use client';
 
-/* eslint-disable no-nested-ternary */
-
 import { useCallback, useState } from 'react';
 
 import {
@@ -32,6 +30,7 @@ type Props = {
     isAuthed: boolean;
     isOwnPost: boolean;
 };
+
 export const PostViewer = ({
     onEdit,
     onDeleted,
@@ -62,6 +61,7 @@ export const PostViewer = ({
         setIsDeleteModalOpen(false);
         onDeleted?.();
     };
+
     const handleReply = useCallback((commentId: string) => setReplyToId(commentId), []);
     const handleReplyReset = useCallback(() => setReplyToId(null), []);
     const renderCommentActions = useCallback(
@@ -70,6 +70,25 @@ export const PostViewer = ({
         ),
         [],
     );
+
+    const renderPostMenu = (): React.JSX.Element | null => {
+        if (isAuthPending) {
+            return <Skeleton width={24} height={24} />;
+        }
+
+        if (!isAuthed) {
+            return null;
+        }
+
+        return (
+            <PostMenu
+                isOwnPost={isOwnPost}
+                isFollow={author.isFollowing ?? false}
+                onEdit={onEdit}
+                onDelete={() => setIsDeleteModalOpen(true)}
+            />
+        );
+    };
 
     return (
         <section className={s.wrapper}>
@@ -81,18 +100,7 @@ export const PostViewer = ({
                     <div className={s.header}>
                         <PostHeader
                             size={36}
-                            actionSlot={
-                                isAuthPending ? (
-                                    <Skeleton width={24} height={24} />
-                                ) : isAuthed ? (
-                                    <PostMenu
-                                        isOwnPost={isOwnPost}
-                                        isFollow={author.isFollowing ?? false}
-                                        onEdit={onEdit}
-                                        onDelete={() => setIsDeleteModalOpen(true)}
-                                    />
-                                ) : null
-                            }
+                            actionSlot={renderPostMenu()}
                             author={author}
                         />
                     </div>
@@ -146,17 +154,18 @@ export const PostViewer = ({
                                 size={36}
                             />
                         </div>
-                        {isAuthed && (
+                        {showAuthActions && (
                             <div className={s['form-wrapper']}>
-                                <AddCommentForm
-                                    // Пробрасываем id поста и id комментария
-                                    postId={id}
-                                    replyToId={replyToId}
-                                    // функция сброса в форму
-                                    onCancelReply={handleReplyReset}
-                                    // После успешной отправки сбрасываем replyToId
-                                    onSuccess={handleReplyReset}
-                                />
+                                {isAuthPending ? (
+                                    <Skeleton width="100%" height={24} />
+                                ) : (
+                                    <AddCommentForm
+                                        postId={id}
+                                        replyToId={replyToId}
+                                        onCancelReply={handleReplyReset}
+                                        onSuccess={handleReplyReset}
+                                    />
+                                )}
                             </div>
                         )}
                     </div>
