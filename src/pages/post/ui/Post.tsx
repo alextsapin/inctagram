@@ -8,8 +8,6 @@ import { Alert } from '@/shared/ui/alert';
 import { Modal } from '@/shared/ui/modal';
 import { PostViewer, PostViewerSkeleton } from '@/widgets/post-viewer';
 
-import s from './post.module.scss';
-
 type Props = {
     postId: string;
     isModal?: boolean;
@@ -51,14 +49,10 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     };
 
     if (isLoading) {
-        return isModal ? (
+        return (
             <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
                 <PostViewerSkeleton />
             </Modal>
-        ) : (
-            <main className={s.page}>
-                <PostViewerSkeleton />
-            </main>
         );
     }
 
@@ -105,21 +99,9 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
         />
     );
 
-    return isModal ? (
+    return (
         <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
             {viewer}
         </Modal>
-    ) : (
-        <main className={s.page}>
-            <div className={s.container}>
-                <div className={s.header}>
-                    <h1 className={s.title}>Post</h1>
-                    <button type="button" onClick={handleClose} className={s['back-btn']}>
-                        Back
-                    </button>
-                </div>
-                {viewer}
-            </div>
-        </main>
     );
 };

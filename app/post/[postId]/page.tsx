@@ -3,8 +3,10 @@ import { notFound } from 'next/navigation';
 
 import { postQueryKeys } from '@/entities/post';
 import { getPostOnServer } from '@/entities/post/server';
-import { Post } from '@/pages/post';
 import { createQueryClient } from '@/shared/api';
+import { prefetchProfileWithPosts } from '@/widgets/profile/server';
+
+import { DirectPost } from './DirectPost';
 
 type Props = {
     params: Promise<{ postId: string }>;
@@ -22,11 +24,13 @@ const PostPage = async ({ params }: Props): Promise<React.JSX.Element> => {
 
     if (post) {
         queryClient.setQueryData(postQueryKeys.detail(postId), post);
+
+        await prefetchProfileWithPosts(queryClient, post.author.username);
     }
 
     return (
         <HydrationBoundary state={dehydrate(queryClient)}>
-            <Post postId={postId} />
+            <DirectPost postId={postId} />
         </HydrationBoundary>
     );
 };
