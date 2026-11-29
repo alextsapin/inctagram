@@ -18,12 +18,12 @@ export const PostLikesPage = ({ postId, isModal }: Props): React.JSX.Element => 
 
     const handleClose = (): void => {
         if (isModal) {
-            // В модалке возвращаемся туда, откуда открыли (к посту или в ленту)
             router.back();
-        } else {
-            // ????
-            router.push(`/feed`);
+
+            return;
         }
+
+        router.replace(`/post/${postId}`);
     };
 
     return isModal ? (

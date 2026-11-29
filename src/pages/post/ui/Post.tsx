@@ -39,7 +39,7 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
             }
         }
 
-        if (!isModal && post?.author.username) {
+        if (post?.author.username) {
             router.replace(`/profile/${post.author.username}`);
 
             return;
