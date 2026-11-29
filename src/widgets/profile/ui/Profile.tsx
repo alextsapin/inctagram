@@ -7,21 +7,23 @@ import { useProfile } from '@/entities/profile';
 import { ProfileHeader } from '@/widgets/profile-header';
 import { ProfileLayout } from '@/widgets/profile-layout';
 
-import css from './profile-page.module.scss';
+import css from './profile.module.scss';
 
-type ProfilePageProps = {
+type ProfileProps = {
     username: string;
     isVerified?: boolean;
     withSidebar?: boolean;
+    isSidebarPending?: boolean;
     actions?: ReactNode;
 };
 
-export const ProfilePage = ({
+export const Profile = ({
     username,
     isVerified,
     withSidebar = false,
+    isSidebarPending = false,
     actions,
-}: ProfilePageProps): React.JSX.Element | null => {
+}: ProfileProps): React.JSX.Element | null => {
     const {
         data: profile,
         isPending,
@@ -38,7 +40,7 @@ export const ProfilePage = ({
     // (профиль + посты) не должны показывать противоречивые состояния одновременно.
     if (isNotFound) {
         return (
-            <ProfileLayout withSidebar={withSidebar}>
+            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
                 <div className={css.notFound} role="alert">
                     <h2 className={css['not-found-title']}>Profile not found</h2>
                     <p className={css['not-found-text']}>
@@ -53,7 +55,7 @@ export const ProfilePage = ({
     // не весь экран, потому что посты загружаются параллельно.
     if (isPending) {
         return (
-            <ProfileLayout withSidebar={withSidebar}>
+            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
                 <div className={css.content}>
                     <ProfileHeaderSkeleton />
                 </div>
@@ -65,7 +67,7 @@ export const ProfilePage = ({
     // Посты в этом случае не показываем, чтобы не смешивать две ошибки.
     if (isError) {
         return (
-            <ProfileLayout withSidebar={withSidebar}>
+            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
                 <div className={css.content}>
                     <div className={css.error} role="alert">
                         Failed to load profile.
@@ -95,7 +97,7 @@ export const ProfilePage = ({
     const avatar = profile.avatar ?? '/profile/avatar.png';
 
     return (
-        <ProfileLayout withSidebar={withSidebar}>
+        <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
             {/* Шапка и посты в одной обёртке: блок не шире макета и стоит по центру,
                 и рядом с сайдбаром, и на всю ширину страницы у гостя */}
             <div className={css.content}>

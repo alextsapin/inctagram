@@ -1,16 +1,21 @@
 'use client';
 
-/* eslint-disable prettier/prettier */
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { useCurrentUser } from '@/entities/session';
 import { Language } from '@/features/change-language';
+import { Skeleton } from '@/shared/ui/skeleton';
 import logo from '@/widgets/header/assets/logo.svg';
 import css from '@/widgets/header/ui/header.module.scss';
 
-// Иконка колокольчика уведомлений из макета Pixso (Outline bell 24×24).
+const AUTH_LINK_WIDTH = 68;
+const AUTH_BUTTON_WIDTH = 96;
+const AUTH_BUTTON_HEIGHT = 36;
+const AUTH_BUTTON_RADIUS = 2;
+
+// Иконка колокольчика уведомлений.
 const BellIcon = (): React.JSX.Element => (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
@@ -30,7 +35,7 @@ const BellIcon = (): React.JSX.Element => (
     </svg>
 );
 
-// Колокольчик с бейджем непрочитанных уведомлений (в макете — «3»).
+// Колокольчик с бейджем непрочитанных уведомлений.
 const NotificationsBell = (): React.JSX.Element => (
     <span className={css.bell}>
         <BellIcon />
@@ -38,18 +43,30 @@ const NotificationsBell = (): React.JSX.Element => (
     </span>
 );
 
-// TODO: Перейти на SSR-авторизацию (Server Component) для устранения мигания,
-// когда появится реальный API.
+// Скелетоны действий до определения статуса авторизации.
+const AuthActionsSkeleton = (): React.JSX.Element => (
+    <div className={css.wrap} role="status" aria-label="Loading">
+        <Skeleton
+            width={AUTH_LINK_WIDTH}
+            height={AUTH_BUTTON_HEIGHT}
+            borderRadius={AUTH_BUTTON_RADIUS}
+        />
+        <Skeleton
+            width={AUTH_BUTTON_WIDTH}
+            height={AUTH_BUTTON_HEIGHT}
+            borderRadius={AUTH_BUTTON_RADIUS}
+        />
+    </div>
+);
+
 export const Header = (): React.JSX.Element => {
     const pathname = usePathname();
     const { data: user, isError, isPending } = useCurrentUser();
 
-    // Пока статус авторизации не определён, не показываем ни кнопки входа,
-    // ни колокольчик, чтобы не было мигания при гидрации.
     const isAuthPending = isPending;
     const isAuthed = Boolean(user) && !isError;
 
-    // На страницах входа кнопки входа не показываем.
+    // На страницах авторизации кнопки входа не показываем.
     const isAuthPage =
         pathname === '/sign-up' ||
         pathname === '/sign-in' ||
@@ -57,14 +74,13 @@ export const Header = (): React.JSX.Element => {
 
     const isConfirmEmailPage = pathname === '/auth/registration-confirmation';
     const showAuthLinks = !isAuthPage && !isAuthed && !isAuthPending;
-    // На собственном профиле (корневой маршрут /profile) название сети и выбор
-    // языка скрыты, как в макете.
+
+    // На корневом маршруте профиля скрываем логотип и выбор языка.
     const isProfileRoot = pathname === '/profile';
     const showLogo = !isProfileRoot;
     const showLanguage = !isProfileRoot;
-    // На всех страницах профиля, кроме корневого /profile (paid, settings,
-    // /profile/[username]), действия (колокольчик/кнопки + язык) размещены
-    // справа, как в макете.
+
+    // На остальных страницах профиля действия размещаем справа.
     const isProfileChild = Boolean(pathname?.startsWith('/profile')) && !isProfileRoot;
     const showProfileActions = isProfileChild;
     const showNotifications = isProfileChild && isAuthed;
@@ -114,6 +130,7 @@ export const Header = (): React.JSX.Element => {
                         <div className={css.language}>
                             <Language />
                         </div>
+                        <AuthActionsSkeleton />
                     </div>
                 )}
 
@@ -121,6 +138,10 @@ export const Header = (): React.JSX.Element => {
                     <div className={css.language}>
                         <Language />
                     </div>
+                )}
+
+                {!showProfileActions && !isAuthPage && isAuthPending && (
+                    <AuthActionsSkeleton />
                 )}
 
                 {showAuthLinks && !showProfileActions && (
