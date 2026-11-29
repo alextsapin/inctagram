@@ -1,6 +1,6 @@
 // Inctagram CI/CD for the platform pull-request Jenkins job.
 // The Jenkins webhook runs this pipeline after the `run build production` comment.
-// Keep CI checks and then build, publish and deploy the Docker image.
+// Run CI checks, then build and publish the frontend image to GHCR.
 
 pipeline {
     agent any
@@ -25,12 +25,7 @@ pipeline {
         COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'
         NODE_VERSION = '22.23.4'
 
-        IMAGE_REPO = 'lilpone4ka/inctagram-blackdragons-frontend'
-        DOCKER_REGISTRY = 'https://index.docker.io/v1/'
-        REGISTRY_HOSTNAME = 'lilpone4ka'
-        PROJECT = 'inctagram-blackdragons-frontend'
-        NAMESPACE = 'blackdragonmedia-info'
-        DEPLOYMENT_NAME = 'inctagram-blackdragons-frontend-deployment'
+        IMAGE_REPO = 'ghcr.io/alextsapin/inctagram-frontend'
 
         // These are public client-side settings baked into the Next.js bundle.
         // Set production reCAPTCHA site keys before deploying real signup traffic.
@@ -181,7 +176,11 @@ pipeline {
                 }
                 sh '''
                     set -eu
-                    docker build \
+                    docker buildx build \
+                        --platform linux/amd64 \
+                        --load \
+                        --provenance=false \
+                        --sbom=false \
                         --build-arg "SERVER_API_URL=${SERVER_API_URL:-}" \
                         --build-arg "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-}" \
                         --build-arg "NEXT_PUBLIC_CLIENT_IP_ENABLED=$NEXT_PUBLIC_CLIENT_IP_ENABLED" \
@@ -196,45 +195,24 @@ pipeline {
 
         stage('Push Docker image') {
             steps {
-                script {
-                    docker.withRegistry(env.DOCKER_REGISTRY, 'blackdragonmedia-info') {
-                        sh 'docker push "$IMAGE_REPO:$IMAGE_TAG"'
-                    }
-                }
-            }
-        }
-
-        stage('Prepare Kubernetes manifest') {
-            steps {
-                sh '''
-                    set -eu
-                    test -f deployment.yaml
-                    sed \
-                        -e "s|REGISTRY_HOSTNAME|$REGISTRY_HOSTNAME|g" \
-                        -e "s|PROJECT|$PROJECT|g" \
-                        -e "s|TAG_VERSION|$IMAGE_TAG|g" \
-                        -e "s|DEPLOYMENT_NAME|$DEPLOYMENT_NAME|g" \
-                        -e "s|PORT_CONTAINER|3000|g" \
-                        -e "s|SERVER_API_URL_PLACEHOLDER|${SERVER_API_URL}|g" \
-                        -e "s|NAMESPACE|$NAMESPACE|g" \
-                        deployment.yaml > deployment.rendered.yaml
-                    cat deployment.rendered.yaml
-                '''
-            }
-        }
-
-        stage('Deploy to Kubernetes') {
-            steps {
-                withKubeConfig([credentialsId: 'prod-kubernetes']) {
+                withCredentials([usernamePassword(
+                    credentialsId: 'inctagram-ghcr-push',
+                    usernameVariable: 'GHCR_USERNAME',
+                    passwordVariable: 'GHCR_TOKEN'
+                )]) {
                     sh '''
+                        set +x
                         set -eu
-                        kubectl apply -n "$NAMESPACE" -f deployment.rendered.yaml
-                        kubectl rollout status \
-                            "deployment/$DEPLOYMENT_NAME" \
-                            -n "$NAMESPACE" \
-                            --timeout=180s
-                        kubectl get pods -n "$NAMESPACE" \
-                            -l "project=$PROJECT"
+
+                        DOCKER_CONFIG="$(mktemp -d)"
+                        export DOCKER_CONFIG
+                        trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+                        # Keep GHCR credentials out of the agent's default credential helper.
+                        printf '%s\\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+
+                        printf '%s\\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+                        unset GHCR_TOKEN
+                        docker push --platform linux/amd64 "$IMAGE_REPO:$IMAGE_TAG"
                     '''
                 }
             }
@@ -243,7 +221,7 @@ pipeline {
 
     post {
         success {
-            echo 'Inctagram CI passed; Docker image pushed and Kubernetes deployment completed.'
+            echo "Inctagram CI passed. Published ${env.IMAGE_REPO}:${env.IMAGE_TAG}."
         }
         failure {
             echo 'Inctagram CI/CD failed. See Console Output for the failed stage.'
