@@ -1,8 +1,7 @@
 import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
 import { notFound } from 'next/navigation';
 
-import { postQueryKeys } from '@/entities/post';
-import { getPostOnServer } from '@/entities/post/server';
+import { prefetchPost } from '@/entities/post/server';
 import { createQueryClient } from '@/shared/api';
 import { prefetchProfileWithPosts } from '@/widgets/profile/server';
 
@@ -16,15 +15,13 @@ const PostPage = async ({ params }: Props): Promise<React.JSX.Element> => {
     const { postId } = await params;
     const queryClient = createQueryClient();
 
-    const post = await getPostOnServer(postId).catch(() => undefined);
+    const post = await prefetchPost(queryClient, postId);
 
     if (post === null) {
         notFound();
     }
 
     if (post) {
-        queryClient.setQueryData(postQueryKeys.detail(postId), post);
-
         await prefetchProfileWithPosts(queryClient, post.author.username, post.author.id);
     }
 
