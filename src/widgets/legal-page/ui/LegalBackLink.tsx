@@ -1,7 +1,5 @@
 'use client';
 
-import { Suspense } from 'react';
-
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -20,11 +18,9 @@ export const LegalBackLink = (): React.JSX.Element => {
     const text = from === 'settings' ? 'Back to Settings' : 'Back to Sign Up';
 
     return (
-        <Suspense fallback={null}>
-            <Link href={href} className={css.back}>
-                <Image src={arrowBack} alt="" width={ICON_SIZE} height={ICON_SIZE} />
-                {text}
-            </Link>
-        </Suspense>
+        <Link href={href} className={css.back}>
+            <Image src={arrowBack} alt="" width={ICON_SIZE} height={ICON_SIZE} />
+            {text}
+        </Link>
     );
 };

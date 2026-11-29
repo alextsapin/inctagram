@@ -1,3 +1,5 @@
+/* eslint-disable no-console */
+
 'use client';
 
 /* eslint-disable jsx-a11y/label-has-associated-control */
@@ -5,7 +7,7 @@
 import { useEffect, useState } from 'react';
 
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { Profile } from '@/entities/profile';
@@ -15,6 +17,7 @@ import { Input } from '@/shared/ui/input';
 import { Select } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 
+import { isValidDraft } from '../model/isValidDraft';
 import { CITY_OPTIONS, COUNTRY_OPTIONS } from '../model/options';
 import {
     aboutMeRules,
@@ -60,7 +63,6 @@ export const EditProfileForm = ({
         },
     });
     const searchParams = useSearchParams();
-    const router = useRouter();
     const [shouldValidate, setShouldValidate] = useState(false);
 
     useEffect(() => {
@@ -68,32 +70,34 @@ export const EditProfileForm = ({
 
         // 1. Если вернулись не через Privacy Policy — удаляем черновик
         if (!shouldRestore) {
-            sessionStorage.removeItem(PROFILE_DRAFT_KEY);
+            removeDraft();
 
             return;
         }
+        try {
+            const draft = sessionStorage.getItem(PROFILE_DRAFT_KEY);
 
-        const draft = sessionStorage.getItem(PROFILE_DRAFT_KEY);
+            if (draft) {
+                const parsedDraft: unknown = JSON.parse(draft);
 
-        // 2. Если черновик существует — восстанавливаем его поверх серверных данных
-        if (draft) {
-            const values: EditProfileValues = JSON.parse(draft);
+                if (isValidDraft(parsedDraft)) {
+                    reset({
+                        ...parsedDraft,
+                        dateOfBirth: parsedDraft.dateOfBirth
+                            ? new Date(parsedDraft.dateOfBirth)
+                            : undefined,
+                    });
 
-            reset({
-                ...values,
-                dateOfBirth: values.dateOfBirth
-                    ? new Date(values.dateOfBirth)
-                    : undefined,
-            });
-            // 3. Сообщаем, что восстановление завершено
-            // и можно запускать валидацию
-            setShouldValidate(true);
+                    setShouldValidate(true);
+                }
+            }
+        } catch (error) {
+            console.error('Ошибка восстановления черновика:', error);
+        } finally {
+            removeDraft();
+            window.history.replaceState(null, '', '/profile/settings');
         }
-
-        // 4. Удаляем черновик и параметр возврата
-        sessionStorage.removeItem(PROFILE_DRAFT_KEY);
-        window.history.replaceState(null, '', '/profile/settings');
-    }, [searchParams, reset, router]);
+    }, [searchParams, reset]);
 
     useEffect(() => {
         if (!shouldValidate) return;
@@ -103,15 +107,29 @@ export const EditProfileForm = ({
         trigger();
     }, [shouldValidate, trigger]);
     const saveDraft = (): void => {
-        const values = getValues();
+        try {
+            const values = getValues();
 
-        sessionStorage.setItem(
-            PROFILE_DRAFT_KEY,
-            JSON.stringify({
-                ...values,
-                dateOfBirth: values.dateOfBirth ? values.dateOfBirth.toISOString() : null,
-            }),
-        );
+            sessionStorage.setItem(
+                PROFILE_DRAFT_KEY,
+                JSON.stringify({
+                    ...values,
+                    dateOfBirth: values.dateOfBirth
+                        ? values.dateOfBirth.toISOString()
+                        : null,
+                }),
+            );
+        } catch (error) {
+            console.error('Ошибка сохранения черновика:', error);
+        }
+    };
+
+    const removeDraft = (): void => {
+        try {
+            sessionStorage.removeItem(PROFILE_DRAFT_KEY);
+        } catch (error) {
+            console.error('Ошибка удаления черновика:', error);
+        }
     };
     // Список городов зависит от выбранной страны.
     // useWatch, а не watch: watch не дружит с React Compiler, который включён в проекте

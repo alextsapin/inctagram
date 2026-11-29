@@ -1,5 +1,7 @@
+import { Suspense } from 'react';
+
 import css from './legal-page.module.scss';
-import { LegalBackLink } from './LegalBackLink ';
+import { LegalBackLink } from './LegalBackLink';
 
 type LegalPageProps = {
     title: string;
@@ -13,8 +15,9 @@ export const LegalPage = ({ title, paragraphs }: LegalPageProps): React.JSX.Elem
     return (
         <main className="container">
             {/* Пока сюда попадают только с регистрации, поэтому ссылка на /sign-up */}
-            <LegalBackLink />
-
+            <Suspense fallback={null}>
+                <LegalBackLink />
+            </Suspense>
             <h1 className={css.title}>{title}</h1>
 
             <div className={css.text}>
