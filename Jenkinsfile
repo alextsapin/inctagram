@@ -1,17 +1,8 @@
-// Inctagram CI/CD for the platform pull-request Jenkins job.
-// The Jenkins webhook runs this pipeline after the `run build production` comment.
-// Keep CI checks and then build, publish and deploy the Docker image.
+// Jenkins runs the frontend checks and builds the linux/amd64 Docker image for the Frontend VPS.
+// Only branch builds from develop and main publish to GHCR.
 
 pipeline {
     agent any
-
-    parameters {
-        string(
-            name: 'SERVER_API_URL',
-            defaultValue: 'https://api.blackdragonmedia.info',
-            description: 'Backend API origin for server-side requests (without /api/v1)'
-        )
-    }
 
     options {
         skipDefaultCheckout(true)
@@ -25,20 +16,14 @@ pipeline {
         COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'
         NODE_VERSION = '22.23.4'
 
-        IMAGE_REPO = 'lilpone4ka/inctagram-blackdragons-frontend'
-        DOCKER_REGISTRY = 'https://index.docker.io/v1/'
-        REGISTRY_HOSTNAME = 'lilpone4ka'
-        PROJECT = 'inctagram-blackdragons-frontend'
-        NAMESPACE = 'blackdragonmedia-info'
-        DEPLOYMENT_NAME = 'inctagram-blackdragons-frontend-deployment'
+        IMAGE_REPO = 'ghcr.io/alextsapin/inctagram-frontend'
 
-        // These are public client-side settings baked into the Next.js bundle.
-        // Set production reCAPTCHA site keys before deploying real signup traffic.
+        // Next.js embeds NEXT_PUBLIC_* values, including the public reCAPTCHA site keys, at build time.
         NEXT_PUBLIC_API_URL = 'https://api.blackdragonmedia.info'
         NEXT_PUBLIC_CLIENT_IP_ENABLED = 'false'
         NEXT_PUBLIC_CLIENT_IP_HEADER = 'X-Client-IP'
         NEXT_PUBLIC_CLIENT_IP_SERVICE_URL = 'https://api.ipify.org?format=json'
-        SERVER_API_URL = "${params.SERVER_API_URL?.trim() ?: 'https://api.blackdragonmedia.info'}"
+        SERVER_API_URL = 'https://api.blackdragonmedia.info'
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY_CHECKBOX = '6Lc71AQuAAAAANehzC_S9hq6A2Hzn02YZeFtsPzN'
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY_INVISIBLE = '6LfF0wQuAAAAAPKRG6ec8X-B4m0JOsjngS4o6gyK'
     }
@@ -46,8 +31,32 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                // Preserve the PR merge ref selected by the existing Jenkins job.
-                checkout scm
+                script {
+                    def revision = checkout scm
+                    // The Git plugin reports the selected ref even for a detached checkout in Pipeline from SCM.
+                    withEnv(["CHECKOUT_REF=${revision.GIT_BRANCH ?: ''}"]) {
+                        env.IMAGE_CHANNEL = sh(returnStdout: true, script: '''
+                            set -eu
+                            case "$CHECKOUT_REF" in
+                                refs/heads/*) branch="${CHECKOUT_REF#refs/heads/}" ;;
+                                refs/remotes/origin/*) branch="${CHECKOUT_REF#refs/remotes/origin/}" ;;
+                                origin/*) branch="${CHECKOUT_REF#origin/}" ;;
+                                '') branch="${BRANCH_NAME:-}" ;;
+                                *) branch="$CHECKOUT_REF" ;;
+                            esac
+
+                            if [ -n "${CHANGE_ID:-}${ghprbPullId:-}${TAG_NAME:-}" ] || [ "${BRANCH_NAME:-$branch}" != "$branch" ]; then
+                                echo ci
+                            else
+                                case "$branch" in
+                                    develop) echo dev ;;
+                                    main) echo prod ;;
+                                    *) echo ci ;;
+                                esac
+                            fi
+                        ''').trim()
+                    }
+                }
             }
         }
 
@@ -177,11 +186,15 @@ pipeline {
                         script: 'git rev-parse --short=12 HEAD',
                         returnStdout: true
                     ).trim()
-                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${commitSha}"
+                    env.IMAGE_TAG = "${env.IMAGE_CHANNEL}-${env.BUILD_NUMBER}-${commitSha}"
                 }
                 sh '''
                     set -eu
-                    docker build \
+                    docker buildx build \
+                        --platform linux/amd64 \
+                        --load \
+                        --provenance=false \
+                        --sbom=false \
                         --build-arg "SERVER_API_URL=${SERVER_API_URL:-}" \
                         --build-arg "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-}" \
                         --build-arg "NEXT_PUBLIC_CLIENT_IP_ENABLED=$NEXT_PUBLIC_CLIENT_IP_ENABLED" \
@@ -195,55 +208,38 @@ pipeline {
         }
 
         stage('Push Docker image') {
-            steps {
-                script {
-                    docker.withRegistry(env.DOCKER_REGISTRY, 'blackdragonmedia-info') {
-                        sh 'docker push "$IMAGE_REPO:$IMAGE_TAG"'
-                    }
-                }
+            when {
+                expression { env.IMAGE_CHANNEL in ['dev', 'prod'] }
             }
-        }
-
-        stage('Prepare Kubernetes manifest') {
             steps {
-                sh '''
-                    set -eu
-                    test -f deployment.yaml
-                    sed \
-                        -e "s|REGISTRY_HOSTNAME|$REGISTRY_HOSTNAME|g" \
-                        -e "s|PROJECT|$PROJECT|g" \
-                        -e "s|TAG_VERSION|$IMAGE_TAG|g" \
-                        -e "s|DEPLOYMENT_NAME|$DEPLOYMENT_NAME|g" \
-                        -e "s|PORT_CONTAINER|3000|g" \
-                        -e "s|SERVER_API_URL_PLACEHOLDER|${SERVER_API_URL}|g" \
-                        -e "s|NAMESPACE|$NAMESPACE|g" \
-                        deployment.yaml > deployment.rendered.yaml
-                    cat deployment.rendered.yaml
-                '''
-            }
-        }
-
-        stage('Deploy to Kubernetes') {
-            steps {
-                withKubeConfig([credentialsId: 'prod-kubernetes']) {
+                withCredentials([usernamePassword(
+                    credentialsId: 'inctagram-ghcr-push',
+                    usernameVariable: 'GHCR_USERNAME',
+                    passwordVariable: 'GHCR_TOKEN'
+                )]) {
                     sh '''
+                        set +x
                         set -eu
-                        kubectl apply -n "$NAMESPACE" -f deployment.rendered.yaml
-                        kubectl rollout status \
-                            "deployment/$DEPLOYMENT_NAME" \
-                            -n "$NAMESPACE" \
-                            --timeout=180s
-                        kubectl get pods -n "$NAMESPACE" \
-                            -l "project=$PROJECT"
+
+                        DOCKER_CONFIG="$(mktemp -d)"
+                        export DOCKER_CONFIG
+                        trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+                        # Keep GHCR credentials out of the agent's default credential helper.
+                        printf '%s\\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+
+                        printf '%s\\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+                        unset GHCR_TOKEN
+                        docker push --platform linux/amd64 "$IMAGE_REPO:$IMAGE_TAG"
                     '''
                 }
+                echo "Published ${env.IMAGE_REPO}:${env.IMAGE_TAG} for ${env.IMAGE_CHANNEL == 'dev' ? 'dev.blackdragonmedia.info' : 'blackdragonmedia.info'}."
             }
         }
     }
 
     post {
         success {
-            echo 'Inctagram CI passed; Docker image pushed and Kubernetes deployment completed.'
+            echo 'Inctagram CI passed.'
         }
         failure {
             echo 'Inctagram CI/CD failed. See Console Output for the failed stage.'
