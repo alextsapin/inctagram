@@ -1,6 +1,5 @@
-// Inctagram CI/CD for the platform pull-request Jenkins job.
-// The Jenkins webhook runs this pipeline after the `run build production` comment.
-// Run CI checks, then build and publish the frontend image to GHCR.
+// Jenkins runs the frontend checks and builds the linux/amd64 Docker image for the Frontend VPS.
+// The final stage publishes the tagged image to GHCR.
 
 pipeline {
     agent any
@@ -27,8 +26,7 @@ pipeline {
 
         IMAGE_REPO = 'ghcr.io/alextsapin/inctagram-frontend'
 
-        // These are public client-side settings baked into the Next.js bundle.
-        // Set production reCAPTCHA site keys before deploying real signup traffic.
+        // Next.js embeds NEXT_PUBLIC_* values, including the public reCAPTCHA site keys, at build time.
         NEXT_PUBLIC_API_URL = 'https://api.blackdragonmedia.info'
         NEXT_PUBLIC_CLIENT_IP_ENABLED = 'false'
         NEXT_PUBLIC_CLIENT_IP_HEADER = 'X-Client-IP'
@@ -41,7 +39,7 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                // Preserve the PR merge ref selected by the existing Jenkins job.
+                // Check out the revision Jenkins selected for this build.
                 checkout scm
             }
         }
