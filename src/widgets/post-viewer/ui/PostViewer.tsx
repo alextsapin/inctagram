@@ -1,5 +1,7 @@
 'use client';
 
+/* eslint-disable no-nested-ternary */
+
 import { useCallback, useState } from 'react';
 
 import {
@@ -17,6 +19,7 @@ import { LikePostButton } from '@/features/like-post';
 import { SavePostButton } from '@/features/save-post';
 import { SharePostButton } from '@/features/share-post';
 import { CommentsSection } from '@/features/view-comments';
+import { Skeleton } from '@/shared/ui/skeleton';
 
 import s from './post-viewer.module.scss';
 
@@ -25,6 +28,7 @@ type Props = {
     onEdit?: () => void;
     onDeleted?: () => void;
     onLikesClick?: () => void;
+    isAuthPending?: boolean;
     isAuthed: boolean;
     isOwnPost: boolean;
 };
@@ -33,6 +37,7 @@ export const PostViewer = ({
     onDeleted,
     onLikesClick,
     post,
+    isAuthPending = false,
     isAuthed,
     isOwnPost,
 }: Props): React.JSX.Element => {
@@ -76,7 +81,9 @@ export const PostViewer = ({
                         <PostHeader
                             size={36}
                             actionSlot={
-                                isAuthed ? (
+                                isAuthPending ? (
+                                    <Skeleton width={24} height={24} />
+                                ) : isAuthed ? (
                                     <PostMenu
                                         isOwnPost={isOwnPost}
                                         isFollow={author.isFollowing ?? false}

@@ -22,7 +22,7 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     const {
         data: currentUser,
         isError: isErrorUser,
-        isLoading: isLoadingUser,
+        isPending: isAuthPending,
     } = useCurrentUser();
     const isAuthed = Boolean(currentUser) && !isErrorUser;
     const isOwnPost = Boolean(
@@ -31,8 +31,8 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
 
     const handleClose = (): void => {
         if (isModal) {
-            // eslint-disable-next-line prettier/prettier
-            const fromEdit = new URLSearchParams(window.location.search).get('fromEdit') === '1';
+            const searchParams = new URLSearchParams(window.location.search);
+            const fromEdit = searchParams.get('fromEdit') === '1';
 
             if (!fromEdit) {
                 router.back();
@@ -41,10 +41,16 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
             }
         }
 
+        if (!isModal && post?.author.username) {
+            router.replace(`/profile/${post.author.username}`);
+
+            return;
+        }
+
         router.replace(isAuthed ? '/feed' : '/');
     };
 
-    if (isLoading || isLoadingUser) {
+    if (isLoading) {
         return isModal ? (
             <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
                 <PostViewerSkeleton />
@@ -95,6 +101,7 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
             onLikesClick={handleLikesClick}
             isAuthed={isAuthed}
             isOwnPost={isOwnPost}
+            isAuthPending={isAuthPending}
         />
     );
 
