@@ -45,6 +45,7 @@ export const PostViewer = ({
     //  null  -  если мы просто пишем коммент, а не отвечаем
     const [replyToId, setReplyToId] = useState<string | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const showAuthActions = isAuthPending || isAuthed;
     const {
         id,
         author,
@@ -111,16 +112,32 @@ export const PostViewer = ({
                         />
                     </div>
                     <div className={s.footer}>
-                        {isAuthed && (
+                        {showAuthActions && (
                             <div className={s['actions-panel']}>
                                 <div className={s['left-actions']}>
-                                    <LikePostButton postId={id} isLiked={isLiked} />
-                                    <SharePostButton postId={id} />
+                                    {isAuthPending ? (
+                                        <>
+                                            <Skeleton width={24} height={24} />
+                                            <Skeleton width={24} height={24} />
+                                        </>
+                                    ) : (
+                                        <>
+                                            <LikePostButton
+                                                postId={id}
+                                                isLiked={isLiked}
+                                            />
+                                            <SharePostButton postId={id} />
+                                        </>
+                                    )}
                                 </div>
-                                <SavePostButton postId={id} isSaved={isSaved} />
+                                {isAuthPending ? (
+                                    <Skeleton width={24} height={24} />
+                                ) : (
+                                    <SavePostButton postId={id} isSaved={isSaved} />
+                                )}
                             </div>
                         )}
-                        <div className={isAuthed ? s.meta : s['meta-guest']}>
+                        <div className={showAuthActions ? s.meta : s['meta-guest']}>
                             <PostMeta
                                 likedBy={likedBy}
                                 likesCount={likesCount}
