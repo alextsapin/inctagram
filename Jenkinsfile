@@ -236,6 +236,16 @@ pipeline {
                 echo "Published ${env.IMAGE_REPO}:${env.IMAGE_TAG} for ${env.IMAGE_CHANNEL == 'dev' ? 'dev.blackdragonmedia.info' : 'blackdragonmedia.info'}."
             }
         }
+
+        stage('Deploy Development') {
+            when {
+                // Checkout assigns dev only to a develop branch build.
+                expression { env.IMAGE_CHANNEL == 'dev' && env.JOB_NAME == 'inctagram-development' }
+            }
+            steps {
+                sh 'sh scripts/deploy-development.sh'
+            }
+        }
     }
 
     post {
