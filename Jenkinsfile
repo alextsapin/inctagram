@@ -128,7 +128,8 @@ pipeline {
 
                     node --version
                     corepack --version
-                    corepack pnpm --version
+                    corepack enable pnpm
+                    pnpm --version
                 '''
             }
         }
