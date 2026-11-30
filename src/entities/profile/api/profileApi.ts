@@ -2,9 +2,14 @@ import { isAxiosError } from 'axios';
 
 import { instance } from '@/shared/api';
 
-import type { Profile, UpdateProfileDto } from '../model/types';
+import type { Profile, UpdateProfileDto, UploadAvatarResponse } from '../model/types';
+
+import { createAvatarFormData } from './createAvatarFormData';
 
 const NOT_FOUND = 404;
+
+// PUT /api/v1/profile/avatar — финальный путь, подтверждён бэкендом 27-28.11.2026
+export const AVATAR_UPLOAD_PATH = '/api/v1/profile/avatar';
 
 // Профиль не найден: username не существует. UI должен показать целое состояние
 // «такого профиля нет», а не шапку с ошибкой и сетку постов рядом.
@@ -41,5 +46,17 @@ export const profileApi = {
     // 204 No Content — тело ответа не читаем.
     async updateProfile(dto: UpdateProfileDto): Promise<void> {
         await instance.put('/api/v1/profile', dto);
+    },
+
+    // PUT AVATAR_UPLOAD_PATH (multipart/form-data, поле avatar).
+    // Access token добавляет interceptor instance. Content-Type для FormData
+    // axios выставляет сам, вручную его не задаём.
+    async uploadAvatar(file: Blob): Promise<UploadAvatarResponse> {
+        const { data } = await instance.put<UploadAvatarResponse>(
+            AVATAR_UPLOAD_PATH,
+            createAvatarFormData(file),
+        );
+
+        return data;
     },
 };
