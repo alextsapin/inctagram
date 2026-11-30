@@ -8,8 +8,6 @@ import { Alert } from '@/shared/ui/alert';
 import { Modal } from '@/shared/ui/modal';
 import { PostViewer, PostViewerSkeleton } from '@/widgets/post-viewer';
 
-import s from './post.module.scss';
-
 type Props = {
     postId: string;
     isModal?: boolean;
@@ -22,7 +20,7 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     const {
         data: currentUser,
         isError: isErrorUser,
-        isLoading: isLoadingUser,
+        isPending: isAuthPending,
     } = useCurrentUser();
     const isAuthed = Boolean(currentUser) && !isErrorUser;
     const isOwnPost = Boolean(
@@ -31,8 +29,8 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
 
     const handleClose = (): void => {
         if (isModal) {
-            // eslint-disable-next-line prettier/prettier
-            const fromEdit = new URLSearchParams(window.location.search).get('fromEdit') === '1';
+            const searchParams = new URLSearchParams(window.location.search);
+            const fromEdit = searchParams.get('fromEdit') === '1';
 
             if (!fromEdit) {
                 router.back();
@@ -41,18 +39,20 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
             }
         }
 
+        if (post?.author.username) {
+            router.replace(`/profile/${post.author.username}`);
+
+            return;
+        }
+
         router.replace(isAuthed ? '/feed' : '/');
     };
 
-    if (isLoading || isLoadingUser) {
-        return isModal ? (
+    if (isLoading) {
+        return (
             <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
                 <PostViewerSkeleton />
             </Modal>
-        ) : (
-            <main className={s.page}>
-                <PostViewerSkeleton />
-            </main>
         );
     }
 
@@ -95,24 +95,13 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
             onLikesClick={handleLikesClick}
             isAuthed={isAuthed}
             isOwnPost={isOwnPost}
+            isAuthPending={isAuthPending}
         />
     );
 
-    return isModal ? (
+    return (
         <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
             {viewer}
         </Modal>
-    ) : (
-        <main className={s.page}>
-            <div className={s.container}>
-                <div className={s.header}>
-                    <h1 className={s.title}>Post</h1>
-                    <button type="button" onClick={handleClose} className={s['back-btn']}>
-                        Back
-                    </button>
-                </div>
-                {viewer}
-            </div>
-        </main>
     );
 };

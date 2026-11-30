@@ -17,6 +17,7 @@ import { LikePostButton } from '@/features/like-post';
 import { SavePostButton } from '@/features/save-post';
 import { SharePostButton } from '@/features/share-post';
 import { CommentsSection } from '@/features/view-comments';
+import { Skeleton } from '@/shared/ui/skeleton';
 
 import s from './post-viewer.module.scss';
 
@@ -25,14 +26,17 @@ type Props = {
     onEdit?: () => void;
     onDeleted?: () => void;
     onLikesClick?: () => void;
+    isAuthPending?: boolean;
     isAuthed: boolean;
     isOwnPost: boolean;
 };
+
 export const PostViewer = ({
     onEdit,
     onDeleted,
     onLikesClick,
     post,
+    isAuthPending = false,
     isAuthed,
     isOwnPost,
 }: Props): React.JSX.Element => {
@@ -40,6 +44,7 @@ export const PostViewer = ({
     //  null  -  если мы просто пишем коммент, а не отвечаем
     const [replyToId, setReplyToId] = useState<string | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const showAuthActions = isAuthPending || isAuthed;
     const {
         id,
         author,
@@ -56,6 +61,7 @@ export const PostViewer = ({
         setIsDeleteModalOpen(false);
         onDeleted?.();
     };
+
     const handleReply = useCallback((commentId: string) => setReplyToId(commentId), []);
     const handleReplyReset = useCallback(() => setReplyToId(null), []);
     const renderCommentActions = useCallback(
@@ -64,6 +70,25 @@ export const PostViewer = ({
         ),
         [],
     );
+
+    const renderPostMenu = (): React.JSX.Element | null => {
+        if (isAuthPending) {
+            return <Skeleton width={24} height={24} />;
+        }
+
+        if (!isAuthed) {
+            return null;
+        }
+
+        return (
+            <PostMenu
+                isOwnPost={isOwnPost}
+                isFollow={author.isFollowing ?? false}
+                onEdit={onEdit}
+                onDelete={() => setIsDeleteModalOpen(true)}
+            />
+        );
+    };
 
     return (
         <section className={s.wrapper}>
@@ -75,16 +100,7 @@ export const PostViewer = ({
                     <div className={s.header}>
                         <PostHeader
                             size={36}
-                            actionSlot={
-                                isAuthed ? (
-                                    <PostMenu
-                                        isOwnPost={isOwnPost}
-                                        isFollow={author.isFollowing ?? false}
-                                        onEdit={onEdit}
-                                        onDelete={() => setIsDeleteModalOpen(true)}
-                                    />
-                                ) : null
-                            }
+                            actionSlot={renderPostMenu()}
                             author={author}
                         />
                     </div>
@@ -104,16 +120,32 @@ export const PostViewer = ({
                         />
                     </div>
                     <div className={s.footer}>
-                        {isAuthed && (
+                        {showAuthActions && (
                             <div className={s['actions-panel']}>
                                 <div className={s['left-actions']}>
-                                    <LikePostButton postId={id} isLiked={isLiked} />
-                                    <SharePostButton postId={id} />
+                                    {isAuthPending ? (
+                                        <>
+                                            <Skeleton width={24} height={24} />
+                                            <Skeleton width={24} height={24} />
+                                        </>
+                                    ) : (
+                                        <>
+                                            <LikePostButton
+                                                postId={id}
+                                                isLiked={isLiked}
+                                            />
+                                            <SharePostButton postId={id} />
+                                        </>
+                                    )}
                                 </div>
-                                <SavePostButton postId={id} isSaved={isSaved} />
+                                {isAuthPending ? (
+                                    <Skeleton width={24} height={24} />
+                                ) : (
+                                    <SavePostButton postId={id} isSaved={isSaved} />
+                                )}
                             </div>
                         )}
-                        <div className={isAuthed ? s.meta : s['meta-guest']}>
+                        <div className={showAuthActions ? s.meta : s['meta-guest']}>
                             <PostMeta
                                 likedBy={likedBy}
                                 likesCount={likesCount}
@@ -122,17 +154,18 @@ export const PostViewer = ({
                                 size={36}
                             />
                         </div>
-                        {isAuthed && (
+                        {showAuthActions && (
                             <div className={s['form-wrapper']}>
-                                <AddCommentForm
-                                    // Пробрасываем id поста и id комментария
-                                    postId={id}
-                                    replyToId={replyToId}
-                                    // функция сброса в форму
-                                    onCancelReply={handleReplyReset}
-                                    // После успешной отправки сбрасываем replyToId
-                                    onSuccess={handleReplyReset}
-                                />
+                                {isAuthPending ? (
+                                    <Skeleton width="100%" height={24} />
+                                ) : (
+                                    <AddCommentForm
+                                        postId={id}
+                                        replyToId={replyToId}
+                                        onCancelReply={handleReplyReset}
+                                        onSuccess={handleReplyReset}
+                                    />
+                                )}
                             </div>
                         )}
                     </div>
