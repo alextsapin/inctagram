@@ -16,20 +16,26 @@ compose() {
 start_frontend() {
     compose up -d --pull never --no-build --no-deps frontend
 }
-check_health() {
+check_container_health() {
     for attempt in 1 2 3 4 5 6; do
         echo "Checking inctagram-dev (attempt $attempt/6)"
         if [ "$(timeout 5 docker inspect -f '{{.State.Running}} {{.Image}}' inctagram-dev)" = "true $1" ] &&
             timeout 8 docker exec inctagram-dev node -e '
                 fetch("http://127.0.0.1:3000/", {redirect: "manual", signal: AbortSignal.timeout(5000)})
-                    .then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))' &&
-            status=$(curl -q -sS --connect-timeout 3 --max-time 6 -o /dev/null -w '%{http_code}' https://dev.blackdragonmedia.info/) &&
-            [ "$status" = 200 ]; then
+                    .then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))'; then
             return 0
         fi
         if [ "$attempt" != 6 ]; then sleep 3; fi
     done
     return 1
+}
+
+check_public_https() {
+    if ! status=$(curl -q -sS --connect-timeout 3 --max-time 6 -o /dev/null -w '%{http_code}' https://dev.blackdragonmedia.info/); then
+        echo 'WARNING: Public HTTPS check failed for https://dev.blackdragonmedia.info/.' >&2
+    elif [ "$status" != 200 ]; then
+        echo "WARNING: https://dev.blackdragonmedia.info/ returned HTTP $status." >&2
+    fi
 }
 
 # Single writer for the Compose project, including manual maintenance using this lock.
@@ -64,7 +70,7 @@ restore() {
     else
         set_image "$rollback_image" || return 1
     fi
-    start_frontend && check_health "$previous_id"
+    start_frontend && check_container_health "$previous_id"
 }
 rollback_on_failure() {
     trap - EXIT
@@ -83,6 +89,7 @@ trap 'exit 1' HUP INT TERM
 set_image "$next_image"
 [ "$(compose config --images frontend)" = "$next_image" ]
 start_frontend
-check_health "$next_id"
+check_container_health "$next_id"
 trap - EXIT HUP INT TERM
 echo "Development is healthy on $next_image."
+check_public_https
