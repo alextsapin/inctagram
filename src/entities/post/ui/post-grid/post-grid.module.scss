@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 /* Сетка постов в профиле: 4 колонки, 3 до 1160px, 2 до 768px.
    Плитка не шире 234px, как в макете: на широком экране не растёт, на узком сжимается */
 .grid {
@@ -21,11 +23,37 @@
     aspect-ratio: 234 / 228;
     border-radius: 2px;
     overflow: hidden;
-    background-color: #d9d9d9;
+
+    /* Тёмный, как под фото в окне поста: на нём прозрачные картинки
+       выглядят так же, как в посте */
+    background-color: $dark;
     cursor: pointer;
+}
+
+/* Пока картинка грузится, плитка серая, как подложка скелетона: тёмная плитка
+   сливается с фоном страницы, и без подложки не видно, где её граница */
+.loading {
+    background-color: var(--color-dark-500);
+}
+
+/* Спиннер по центру плитки */
+.loader {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .image {
     /* Заполняем плитку без искажения пропорций */
     object-fit: cover;
+
+    /* Картинку показываем только целиком загруженной, без кусков и значка ошибки */
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.loaded {
+    opacity: 1;
 }

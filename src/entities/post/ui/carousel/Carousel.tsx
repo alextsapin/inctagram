@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import Image from 'next/image';
+import Link from 'next/link';
 
 import { IconButton } from '@/shared/ui/icon-button/';
 import { ArrowLeftIcon, ArrowRightIcon } from '@/shared/ui/icons';
@@ -10,13 +10,29 @@ import { ArrowLeftIcon, ArrowRightIcon } from '@/shared/ui/icons';
 import { PostImage } from '../../model/type';
 
 import s from './carousel.module.scss';
+import { CarouselSlide } from './CarouselSlide';
+
+// Размер стрелок в пикселях. Обычные для окна поста, маленькие для карточки
+// на главной: по макету там стрелки 24x24
+const ARROW_SIZE = {
+    medium: 40,
+    small: 24,
+};
 
 type Props = {
     slides?: PostImage[];
     initialIndex?: number;
+    // small: маленькие стрелки и точки для карточки на главной
+    size?: 'medium' | 'small';
+    slideHref?: string;
 };
 
-export const Carousel = ({ slides = [], initialIndex = 0 }: Props): React.JSX.Element => {
+export const Carousel = ({
+    slides = [],
+    initialIndex = 0,
+    size = 'medium',
+    slideHref,
+}: Props): React.JSX.Element => {
     const [index, setIndex] = useState(initialIndex);
     const total = slides.length;
 
@@ -40,35 +56,38 @@ export const Carousel = ({ slides = [], initialIndex = 0 }: Props): React.JSX.El
     }
 
     if (total === 1) {
+        const slide = <CarouselSlide key={slides[0].url} slide={slides[0]} />;
+
         return (
             <div className={s.container}>
-                <div className={s.viewport}>
-                    <Image
-                        src={slides[0].url}
-                        alt={slides[0].alt || ''}
-                        fill
-                        sizes="(max-width: 480px) 100vw, 480px"
-                        priority
-                    />
-                </div>
+                {slideHref ? (
+                    <Link
+                        href={slideHref}
+                        className={s['slide-link']}
+                        aria-label="Open post"
+                    >
+                        {slide}
+                    </Link>
+                ) : (
+                    slide
+                )}
             </div>
         );
     }
 
     return (
-        <div className={s.container}>
-            <div className={s.viewport}>
-                <Image
-                    src={slides[index].url}
-                    alt={slides[index].alt || ''}
-                    fill
-                    sizes="(max-width: 480px) 100vw, 480px"
-                    priority
-                />
-            </div>
+        <div className={`${s.container} ${size === 'small' ? s.small : ''}`}>
+            {/* key по ссылке: при переключении фото попытки загрузки считаются заново */}
+            {slideHref ? (
+                <Link href={slideHref} className={s['slide-link']} aria-label="Open post">
+                    <CarouselSlide key={slides[index].url} slide={slides[index]} />
+                </Link>
+            ) : (
+                <CarouselSlide key={slides[index].url} slide={slides[index]} />
+            )}
 
             <IconButton
-                size={40}
+                size={ARROW_SIZE[size]}
                 label="Prev slide"
                 className={s['btn-prev']}
                 onClick={() => goTo(index - 1)}
@@ -77,7 +96,7 @@ export const Carousel = ({ slides = [], initialIndex = 0 }: Props): React.JSX.El
             </IconButton>
 
             <IconButton
-                size={40}
+                size={ARROW_SIZE[size]}
                 label="Next slide"
                 className={s['btn-next']}
                 onClick={() => goTo(index + 1)}

@@ -1,10 +1,7 @@
-/* eslint-disable no-magic-numbers */
+import { PostCard } from '@/widgets/post-card';
 import { RegisteredUsers } from '@/widgets/registered-users';
-import { UserCard } from '@/widgets/user-post-card';
 
 import { getMainPageData } from '../api/getMainPageData';
-import nature from '../assets/nature.jpg';
-import tanya from '../assets/tanya.jpg';
 
 import style from './main.module.scss';
 import { MainClientLayout } from './MainClientLayout';
@@ -12,8 +9,19 @@ import { MainClientLayout } from './MainClientLayout';
 const COUNTER_LENGTH = 6;
 
 export const Main = async (): Promise<React.JSX.Element> => {
-    const { posts, registeredUsersCount } = await getMainPageData();
+    const data = await getMainPageData();
 
+    if (data.source === 'unavailable') {
+        return (
+            <MainClientLayout>
+                <p role="alert">
+                    Publications are temporarily unavailable. Please try again later.
+                </p>
+            </MainClientLayout>
+        );
+    }
+
+    const { posts, registeredUsersCount } = data;
     const registeredUsers = String(registeredUsersCount).padStart(COUNTER_LENGTH, '0');
 
     return (
@@ -25,13 +33,17 @@ export const Main = async (): Promise<React.JSX.Element> => {
                     <p>No posts yet.</p>
                 ) : (
                     posts.map(post => (
-                        <UserCard
+                        <PostCard
                             key={post.id}
+                            postId={post.id}
                             username={post.author.username}
-                            publishedAt={post.createdAt.slice(0, 10)}
-                            postText={post.caption}
-                            postImage={nature}
-                            authorAvatar={tanya}
+                            authorAvatar={post.author.avatarUrl ?? '/profile/avatar.png'}
+                            createdAt={post.createdAt}
+                            postText={post.description}
+                            images={post.photos.map(photo => ({
+                                id: String(photo.id),
+                                url: photo.url,
+                            }))}
                         />
                     ))
                 )}

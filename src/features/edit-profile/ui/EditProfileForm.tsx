@@ -1,16 +1,23 @@
+/* eslint-disable no-console */
+
 'use client';
 
 /* eslint-disable jsx-a11y/label-has-associated-control */
 
+import { useEffect, useState } from 'react';
+
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
+import { Profile } from '@/entities/profile';
 import { Button } from '@/shared/ui/button';
 import { DatePicker } from '@/shared/ui/date-picker';
 import { Input } from '@/shared/ui/input';
 import { Select } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 
+import { isValidDraft } from '../model/isValidDraft';
 import { CITY_OPTIONS, COUNTRY_OPTIONS } from '../model/options';
 import {
     aboutMeRules,
@@ -23,16 +30,15 @@ import type { EditProfileValues } from '../model/types';
 
 import css from './edit-profile-form.module.scss';
 
+const PROFILE_DRAFT_KEY = 'profile-settings-draft';
+
 type EditProfileFormProps = {
-    // Username приходит с сервера. Остальных полей в API пока нет, поэтому они пустые
-    username: string;
-    // Фото профиля слева от полей. Это отдельная фича (change-profile-photo),
-    // а фича не может импортировать другую фичу, поэтому фото передаёт страница
+    user: Profile;
     photo?: React.ReactNode;
 };
 
 export const EditProfileForm = ({
-    username,
+    user,
     photo,
 }: EditProfileFormProps): React.JSX.Element => {
     const {
@@ -40,11 +46,14 @@ export const EditProfileForm = ({
         control,
         handleSubmit,
         setValue,
+        reset,
+        trigger,
+        getValues,
         formState: { errors, isValid },
     } = useForm<EditProfileValues>({
         mode: 'onTouched',
         defaultValues: {
-            username,
+            username: user.username,
             firstName: '',
             lastName: '',
             dateOfBirth: undefined,
@@ -53,7 +62,75 @@ export const EditProfileForm = ({
             aboutMe: '',
         },
     });
+    const searchParams = useSearchParams();
+    const [shouldValidate, setShouldValidate] = useState(false);
 
+    useEffect(() => {
+        const shouldRestore = searchParams?.get('restore') === '1';
+
+        // 1. Если вернулись не через Privacy Policy — удаляем черновик
+        if (!shouldRestore) {
+            removeDraft();
+
+            return;
+        }
+        try {
+            const draft = sessionStorage.getItem(PROFILE_DRAFT_KEY);
+
+            if (draft) {
+                const parsedDraft: unknown = JSON.parse(draft);
+
+                if (isValidDraft(parsedDraft)) {
+                    reset({
+                        ...parsedDraft,
+                        dateOfBirth: parsedDraft.dateOfBirth
+                            ? new Date(parsedDraft.dateOfBirth)
+                            : undefined,
+                    });
+
+                    setShouldValidate(true);
+                }
+            }
+        } catch (error) {
+            console.error('Ошибка восстановления черновика:', error);
+        } finally {
+            removeDraft();
+            window.history.replaceState(null, '', '/profile/settings');
+        }
+    }, [searchParams, reset]);
+
+    useEffect(() => {
+        if (!shouldValidate) return;
+        // Сбрасываем флаг, чтобы валидация не запускалась повторно
+        setShouldValidate(false);
+
+        trigger();
+    }, [shouldValidate, trigger]);
+    const saveDraft = (): void => {
+        try {
+            const values = getValues();
+
+            sessionStorage.setItem(
+                PROFILE_DRAFT_KEY,
+                JSON.stringify({
+                    ...values,
+                    dateOfBirth: values.dateOfBirth
+                        ? values.dateOfBirth.toISOString()
+                        : null,
+                }),
+            );
+        } catch (error) {
+            console.error('Ошибка сохранения черновика:', error);
+        }
+    };
+
+    const removeDraft = (): void => {
+        try {
+            sessionStorage.removeItem(PROFILE_DRAFT_KEY);
+        } catch (error) {
+            console.error('Ошибка удаления черновика:', error);
+        }
+    };
     // Список городов зависит от выбранной страны.
     // useWatch, а не watch: watch не дружит с React Compiler, который включён в проекте
     const country = useWatch({ control, name: 'country' });
@@ -154,8 +231,9 @@ export const EditProfileForm = ({
                             <span className={css.error}>
                                 {errors.dateOfBirth.message}{' '}
                                 <Link
-                                    href="/privacy-policy"
+                                    href="/privacy-policy?from=settings"
                                     className={css['error-link']}
+                                    onClick={saveDraft}
                                 >
                                     Privacy Policy
                                 </Link>

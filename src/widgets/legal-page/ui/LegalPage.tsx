@@ -1,11 +1,7 @@
-import Image from 'next/image';
-import Link from 'next/link';
-
-import arrowBack from '../assets/arrow-back.svg';
+import { Suspense } from 'react';
 
 import css from './legal-page.module.scss';
-
-const ICON_SIZE = 24;
+import { LegalBackLink } from './LegalBackLink';
 
 type LegalPageProps = {
     title: string;
@@ -19,12 +15,9 @@ export const LegalPage = ({ title, paragraphs }: LegalPageProps): React.JSX.Elem
     return (
         <main className="container">
             {/* Пока сюда попадают только с регистрации, поэтому ссылка на /sign-up */}
-            <Link href="/sign-up" className={css.back}>
-                {/* Стрелка для красоты, alt пустой: скринридер прочитает текст ссылки */}
-                <Image src={arrowBack} alt="" width={ICON_SIZE} height={ICON_SIZE} />
-                Back to Sign Up
-            </Link>
-
+            <Suspense fallback={null}>
+                <LegalBackLink />
+            </Suspense>
             <h1 className={css.title}>{title}</h1>
 
             <div className={css.text}>

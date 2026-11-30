@@ -8,9 +8,11 @@ import { Button } from '@/shared/ui/button';
 import { Confirmation } from '@/shared/ui/confirmation';
 import { ArrowLeftIcon } from '@/shared/ui/icons';
 import { Modal } from '@/shared/ui/modal';
+import { useSuccessAlert } from '@/shared/ui/success-alert';
 
 import { createDraft } from '../lib/createDraft';
 import { deleteDraft, saveDraft } from '../lib/draft';
+import { PhotoTooLargeError } from '../lib/fitFileSize';
 import { getAspectRatio } from '../model/aspect';
 import { POST_PHOTO_ERROR, POST_PHOTO_RULES } from '../model/photoRules';
 import { STEP_SETTINGS } from '../model/stepSettings';
@@ -54,9 +56,10 @@ export const CreatePostWindow = ({
         applyFiltersAndContinue,
         setDescription,
     } = useCreatePost();
-    const { mutateAsync: publishPost } = usePublishPost(userId, username);
+    const { mutateAsync: publishPost } = usePublishPost(userId);
     const { title, width, back, next } = STEP_SETTINGS[state.step];
     const savedDraft = useSavedDraft(userId);
+    const showSuccess = useSuccessAlert();
 
     // Next на шагах Cropping и Filters готовит файлы, Publish отправляет пост,
     // Save draft и Discard сохраняют или удаляют черновик.
@@ -111,8 +114,14 @@ export const CreatePostWindow = ({
 
         try {
             await applyFiltersAndContinue();
-        } catch {
-            setError('Failed to apply the filter. Please try again');
+        } catch (error) {
+            // Фото не влезло в лимит даже после уменьшения: показываем текст про размер,
+            // а не про фильтр (фильтра могло и не быть)
+            setError(
+                error instanceof PhotoTooLargeError
+                    ? POST_PHOTO_ERROR
+                    : 'Failed to apply the filter. Please try again',
+            );
         } finally {
             setIsProcessing(false);
         }
@@ -125,6 +134,7 @@ export const CreatePostWindow = ({
 
         try {
             await publishPost({ photos: state.photos, description: state.description });
+            showSuccess('Your post has been published');
             // После успеха кнопки не включаем: окно закроется переходом в профиль,
             // а до этого второй клик по Publish создал бы второй такой же пост
             onGoToProfile();
