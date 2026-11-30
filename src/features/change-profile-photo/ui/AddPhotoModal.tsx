@@ -5,13 +5,9 @@ import { useRef, useState } from 'react';
 import Image from 'next/image';
 import type { Area, Point } from 'react-easy-crop';
 
+import { AVATAR_FORMAT_ERROR_MESSAGE } from '@/entities/profile';
 import imageOutline from '@/shared/assets/image-outline.svg';
-import {
-    ALLOWED_PHOTO_TYPES,
-    getCroppedImage,
-    type PhotoRules,
-    validatePhoto,
-} from '@/shared/lib';
+import { getCroppedImage, type PhotoRules, validatePhoto } from '@/shared/lib';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 import { PhotoCropper } from '@/shared/ui/photo-cropper';
@@ -24,11 +20,14 @@ const AVATAR_MAX_SIZE_MB = 1;
 const INITIAL_CROP: Point = { x: 0, y: 0 }; // фото по центру, без сдвига
 const INITIAL_ZOOM = 1; // без приближения
 
-// Правила для аватара: у каждой ошибки свой текст из макета
+// Правила для аватара: у каждой ошибки свой текст из макета.
+// Бэкенд принимает ещё и webp — только для аватара, посты остаются на общем списке
 const AVATAR_PHOTO_RULES: PhotoRules = {
     maxSizeMb: AVATAR_MAX_SIZE_MB,
-    formatError: 'The format of the uploaded photo must be PNG and JPEG',
+    // Тот же текст, что и для серверного 400: причина одна — формат файла
+    formatError: AVATAR_FORMAT_ERROR_MESSAGE,
     sizeError: `Photo size must be less than ${AVATAR_MAX_SIZE_MB} MB!`,
+    allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
 };
 
 type SelectedPhoto = {
@@ -190,7 +189,7 @@ export const AddPhotoModal = ({
                         <input
                             ref={inputRef}
                             type="file"
-                            accept={ALLOWED_PHOTO_TYPES.join(', ')}
+                            accept={AVATAR_PHOTO_RULES.allowedTypes?.join(', ')}
                             className={css.input}
                             onChange={handleFileChange}
                         />
