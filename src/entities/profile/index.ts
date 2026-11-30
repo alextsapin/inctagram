@@ -1,6 +1,7 @@
 export { profileApi, AVATAR_UPLOAD_PATH, ProfileNotFoundError } from './api/profileApi';
 export { profileQueryKeys } from './api/queryKeys';
 export {
+    AVATAR_FORMAT_ERROR_MESSAGE,
     normalizeAvatarUploadError,
     normalizeProfileError,
     type ProfileError,

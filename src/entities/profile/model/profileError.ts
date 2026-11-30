@@ -56,12 +56,17 @@ export const normalizeProfileError = (error: unknown): ProfileError[] => {
     return [{ message: DEFAULT_ERROR_MESSAGE }];
 };
 
-// Коды ответов — из сообщения бэкенда от 24.11.2026 (POST аватара).
-// TODO(BLD-165): коды и их смысл не подтверждены Swagger'ом — уточнить
-// вместе с финальным путём ручки.
+// Коды ответов — из финального контракта бэкенда от 27-28.11.2026
+// (PUT /api/v1/profile/avatar).
 const PAYLOAD_TOO_LARGE = 413;
 
 const AVATAR_TOO_LARGE_MESSAGE = 'Photo size must be less than 1 MB!';
+
+// Текст ошибки формата. Один и тот же для клиентской проверки в AddPhotoModal
+// (AVATAR_PHOTO_RULES.formatError) и для серверного 400: бэкенд проверяет
+// формат по содержимому файла, поэтому причина та же.
+export const AVATAR_FORMAT_ERROR_MESSAGE =
+    'The format of the uploaded photo must be PNG and JPEG';
 
 // Приводит ошибку загрузки аватара к одной строке. В отличие от
 // normalizeProfileError, полей у этой формы нет: раскладывать ошибку по
@@ -72,6 +77,12 @@ export const normalizeAvatarUploadError = (error: unknown): string => {
     }
 
     const status = error.response?.status;
+
+    // 400 — файла нет, он пустой или формат неверный (проверка по содержимому).
+    // Тело: { errorsMessages: [{ message, field: 'avatar' }] }
+    if (status === BAD_REQUEST) {
+        return AVATAR_FORMAT_ERROR_MESSAGE;
+    }
 
     // 413 — файл больше лимита
     if (status === PAYLOAD_TOO_LARGE) {

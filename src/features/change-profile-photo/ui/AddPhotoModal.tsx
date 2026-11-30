@@ -138,7 +138,11 @@ export const AddPhotoModal = ({
     return (
         <Modal
             open={open}
-            onClose={handleClose}
+            // Пока идёт запрос, окно не закрывается ни одним путём:
+            // крестик, Esc, клик по фону и onCancel в Modal вызывают этот же onClose
+            onClose={() => {
+                if (!isSaving) handleClose();
+            }}
             title="Add a Profile Photo"
             width={ADD_PHOTO_MODAL_WIDTH}
             // Кнопка Save есть только после выбора фото

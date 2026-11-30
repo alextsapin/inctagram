@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Image from 'next/image';
 
@@ -46,6 +46,16 @@ export const ProfilePhoto = ({ avatar = null }: ProfilePhotoProps): React.JSX.El
     // не перезапрошен, а пользователь должен сразу увидеть новое фото
     const displayedUrl = photoUrl ?? avatar;
 
+    // Освобождаем blob-ссылку при смене значения и при размонтировании.
+    // Это покрывает и замену фото, и удаление, и уход со страницы
+    useEffect(() => {
+        return () => {
+            if (photoUrl) {
+                URL.revokeObjectURL(photoUrl);
+            }
+        };
+    }, [photoUrl]);
+
     const deleteErrorText = deleteError
         ? normalizeProfileError(deleteError)[0]?.message ?? null
         : null;
@@ -58,11 +68,7 @@ export const ProfilePhoto = ({ avatar = null }: ProfilePhotoProps): React.JSX.El
             throw new Error(normalizeAvatarUploadError(error));
         }
 
-        // Старая временная ссылка больше не нужна, освобождаем память
-        if (photoUrl) {
-            URL.revokeObjectURL(photoUrl);
-        }
-
+        // Старую blob-ссылку освободит эффект выше при смене photoUrl
         setPhotoUrl(URL.createObjectURL(photo));
     };
 
@@ -76,11 +82,7 @@ export const ProfilePhoto = ({ avatar = null }: ProfilePhotoProps): React.JSX.El
         }
 
         // Успех: локальный blob больше не нужен, серверный avatar придёт
-        // из пропа после перезапроса профиля
-        if (photoUrl) {
-            URL.revokeObjectURL(photoUrl);
-        }
-
+        // из пропа после перезапроса профиля. Blob-ссылку освободит эффект
         setPhotoUrl(null);
         setIsDeleteOpen(false);
     };

@@ -10,10 +10,11 @@ export type UpdateProfileDto = {
     description?: string | null;
 };
 
-// TODO(BLD-165): подтверждено только имя поля avatarUrl, полная
-// структура ответа (обёртка, соседние поля) — нет
+// Ответ PUT /api/v1/profile/avatar. Форма подтверждена бэкендом 27-28.11.2026:
+// других полей нет.
 export type UploadAvatarResponse = {
     avatarUrl: string;
+    avatarPreviewUrl: string;
 };
 
 // Ответ GET /api/v1/{username}/profile (ProfileResponseDto).
