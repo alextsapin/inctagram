@@ -40,3 +40,6 @@ next-env.d.ts
 
 .idea
 *.log
+# Personal AI agent instructions
+/AGENTS.md
+/.github/copilot-instructions.md
