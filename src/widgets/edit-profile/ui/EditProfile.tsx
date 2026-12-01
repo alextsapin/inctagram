@@ -15,7 +15,7 @@ type EditProfileProps = {
 };
 
 export const EditProfile = ({ username }: EditProfileProps): React.JSX.Element => {
-    const { data: profile, isPending, isError, error } = useProfile(username);
+    const { data: profile, isPending, error } = useProfile(username);
     const router = useRouter();
 
     if (isPending) {
@@ -26,7 +26,7 @@ export const EditProfile = ({ username }: EditProfileProps): React.JSX.Element =
         );
     }
 
-    if (isError || !profile) {
+    if (!profile) {
         return (
             <Alert
                 open
