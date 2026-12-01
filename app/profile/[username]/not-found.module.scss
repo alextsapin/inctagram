@@ -1,3 +1,5 @@
+@use '@/shared/styles/link-button' as *;
+
 /* Отступ сверху как у страниц с сайдбаром (там его даёт ProfileLayout) */
 .root {
     display: flex;
@@ -19,32 +21,5 @@
 
 /* Ссылка в виде синей кнопки, как на общей странице 404 */
 .link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 36px;
-    padding: 0 24px;
-    border-radius: 2px;
-    background-color: #397df6;
-    color: #fff;
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 24px;
-    text-decoration: none;
-    transition: background-color 0.15s ease;
-
-    &:hover {
-        background-color: #73a5ff;
-        text-decoration: none;
-    }
-
-    &:active {
-        background-color: #2f68cc;
-        color: #edf3fa;
-    }
-
-    &:focus-visible {
-        outline: 2px solid #2f68cc;
-        outline-offset: 2px;
-    }
+    @include link-button;
 }
