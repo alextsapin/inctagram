@@ -43,12 +43,12 @@ export const ProfileSettings = ({
     const isUnauthorized =
         isAxiosError(errorUser) && errorUser.response?.status === UNAUTHORIZED;
 
-    // Определяем ошибки, которые не относятся к отсутствию авторизации.
-    const isRealUserError = isErrorUser && !isUnauthorized;
+    // При временной ошибке используем ранее полученные данные пользователя.
+    const isInitialUserError = !user && isErrorUser && !isUnauthorized;
 
     // Пользователь считается гостем, если запрос завершился без пользователя
     // либо сервер явно сообщил об отсутствии авторизации (401).
-    const isGuest = !isUserLoading && (isUnauthorized || (!user && !isRealUserError));
+    const isGuest = !isUserLoading && (isUnauthorized || (!user && !isInitialUserError));
 
     // Перенаправляем гостя на страницу входа.
     // Остальные состояния запроса здесь не обрабатываем.
@@ -107,7 +107,7 @@ export const ProfileSettings = ({
     }
 
     // Обрабатываем ошибки получения текущего пользователя.
-    if (isRealUserError) {
+    if (isInitialUserError) {
         return (
             <Alert
                 open
