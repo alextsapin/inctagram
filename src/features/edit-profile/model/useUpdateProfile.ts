@@ -17,13 +17,12 @@ import { currentUserQueryKey, type Me } from '@/entities/session';
  * Username до сохранения хук читает из кэша `/me` в момент вызова мутации:
  * по нему удаляется старый ключ профиля при смене username.
  *
- * При успехе инвалидирует `/me`, профиль и все посты. При ошибке пробрасывает
- * исходную ошибку axios — для текста и раскладки по полям используй
+ * При успехе инвалидирует `/me`, профиль, свой профиль и все посты. При ошибке
+ * пробрасывает исходную ошибку axios — для текста и раскладки по полям используй
  * `normalizeProfileError` из `@/entities/profile`.
  *
  * Имена полей ответа бэкенда не совпадают с именами полей формы: `description`
- * на бэкенде — это `aboutMe` в форме. Соответствие полей настраивает задача 7;
- * хук эту таблицу не задаёт.
+ * на бэкенде — это `aboutMe` в форме. Соответствие полей — в `profileFormValues.ts`.
  */
 export const useUpdateProfile = (): UseMutationResult<
     string | undefined,
@@ -78,7 +77,10 @@ export const useUpdateProfile = (): UseMutationResult<
                 }
             }
 
-            // 3. Посты: username/avatar автора лежат внутри каждого поста в кэше,
+            // 3. Свой профиль: форма настроек показывает сохранённые данные.
+            queryClient.invalidateQueries({ queryKey: profileQueryKeys.own() });
+
+            // 4. Посты: username/avatar автора лежат внутри каждого поста в кэше,
             // включая postQueryKeys.detail(id). Точечно инвалидировать посты
             // пользователя нельзя без знания id, поэтому инвалидируем все.
             queryClient.invalidateQueries({ queryKey: postQueryKeys.all });

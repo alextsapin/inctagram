@@ -2,12 +2,39 @@
 // Все поля необязательные: отсутствует — не меняем, null — очищаем.
 // В Swagger username тоже nullable, но null бэкенд игнорирует, поэтому в типе
 // оставляем string, чтобы случайно не отправить null.
-// TODO(BLD-162): в Swagger у UpdateProfileDto пока нет firstName, lastName,
-// dateOfBirth, country и city. Когда бэкенд их добавит, расширить тип и форму.
+// firstName, lastName, dateOfBirth, country и city — по контракту, который бэкенд
+// согласовал для задачи «Сохранение General Information». В Swagger их пока нет.
 export type UpdateProfileDto = {
     username?: string;
-    avatar?: string | null;
+    // Обязательные в форме, очистить нельзя, поэтому без null
+    firstName?: string;
+    lastName?: string;
+    // Дата без времени: 'YYYY-MM-DD'
+    dateOfBirth?: string | null;
+    country?: string | null;
+    city?: string | null;
+    // «About me»
     description?: string | null;
+    // Только null: удаляет загруженный аватар. Файл загружает uploadAvatar
+    avatar?: null;
+};
+
+// Ответ GET /api/v1/profile: свой профиль для формы настроек, нужен токен.
+// В публичном профиле имени и даты рождения нет: это личные данные.
+// Незаполненные поля приходят null. Эндпоинт по согласованному контракту,
+// в Swagger его пока нет.
+export type OwnProfile = {
+    uid: string;
+    username: string;
+    firstName: string | null;
+    lastName: string | null;
+    // Дата без времени: 'YYYY-MM-DD'
+    dateOfBirth: string | null;
+    country: string | null;
+    city: string | null;
+    // «About me»
+    description: string | null;
+    avatar: string | null;
 };
 
 // Ответ PUT /api/v1/profile/avatar. Форма подтверждена бэкендом 27-28.11.2026:

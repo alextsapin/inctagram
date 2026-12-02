@@ -10,25 +10,20 @@
 
 Таб состоит из двух фич: форма (`edit-profile`) и фото (`change-profile-photo`).
 По правилам FSD фича не может импортировать другую фичу, поэтому их соединяет
-страница: передаёт фото в форму через проп `photo`.
+виджет `widgets/edit-profile`: загружает свой профиль и передаёт фото в форму
+через проп `photo`.
 
 ```tsx
-import { useCurrentUser } from '@/entities/session';
-import { ProfilePhoto } from '@/features/change-profile-photo';
-import { EditProfileForm } from '@/features/edit-profile';
+const { data: profile } = useOwnProfile();
 
-const { data: user } = useCurrentUser();
-
-// под табом General information
-<main>
-    {user && <EditProfileForm username={user.username} photo={<ProfilePhoto />} />}
-</main>;
+<EditProfileForm profile={profile} photo={<ProfilePhoto avatar={profile.avatar} />} />;
 ```
 
--   `username` — из `GET /api/v1/auth/me`. Остальных полей профиля в API пока нет,
-    поэтому они открываются пустыми.
+-   `profile` — свой профиль из `GET /api/v1/profile` (нужен вход). Пока он
+    грузится, виджет показывает спиннер, поэтому форма появляется уже с данными.
 -   `photo` — необязательный. Без него форма работает, просто без колонки с фото.
--   Сама страница настроек с табами — отдельная задача.
+-   Страница настроек `ProfileSettings` показывает `<EditProfile />` на табе
+    General information.
 
 ## Структура файлов
 
@@ -39,8 +34,10 @@ src/
 │   ├── model/types.ts                  # тип значений формы EditProfileValues
 │   ├── model/rules.ts                  # правила полей и тексты ошибок
 │   ├── model/options.ts                # временный список стран и городов
+│   ├── model/profileFormValues.ts      # профиль ↔ значения формы, имена полей ошибок
+│   ├── model/useUpdateProfile.ts       # сохранение профиля (PUT /api/v1/profile)
 │   ├── ui/EditProfileForm.tsx          # форма
-│   └── index.ts                        # export { EditProfileForm }
+│   └── index.ts                        # export { EditProfileForm, useUpdateProfile }
 ├── features/change-profile-photo/      # фото профиля
 │   ├── assets/                         # иконки из Figma
 │   ├── ui/ProfilePhoto.tsx             # аватарка, кнопка загрузки, крестик удаления
@@ -86,6 +83,41 @@ Privacy Policy на `/privacy-policy`, как в макете.
     это наши компоненты, а не обычные `<input>`. У них свои `value` и `onChange`,
     а значение даты — объект `Date`, а не строка.
 
+### Сохранение
+
+Save Changes отправляет форму через `useUpdateProfile` (`PUT /api/v1/profile`).
+Пока идёт запрос, кнопка неактивна. Пользователь остаётся на странице.
+
+В запрос попадают **только изменённые поля**: так договорились с бэкендом, поле,
+которого нет в запросе, он не меняет. `null` очищает поле. Если ничего не
+изменилось, запрос не отправляется, сразу показывается сообщение об успехе.
+
+-   **Успех:** зелёное сообщение «Your settings are saved!» (`useSuccessAlert`).
+-   **Ошибка поля:** `409` (username занят) и `400` со списком `errorsMessages`
+    показываются под своим полем через `setError`. Ошибки страны, города и даты
+    рождения — в `Alert`: под страной и городом нет места для текста, а под датой
+    стоит ссылка Privacy Policy для ошибки возраста.
+-   **Остальные ошибки:** красный `Alert` «Server is not available!».
+
+Значения формы и API переводит `model/profileFormValues.ts`:
+
+| Форма         | API           | Как переводим                                        |
+| ------------- | ------------- | ---------------------------------------------------- |
+| `username`    | `username`    | как есть                                             |
+| `firstName`   | `firstName`   | как есть                                             |
+| `lastName`    | `lastName`    | как есть                                             |
+| `dateOfBirth` | `dateOfBirth` | `Date` ↔ строка `YYYY-MM-DD`, пустое поле — `null`   |
+| `country`     | `country`     | название из списка, пустое поле — `null`             |
+| `city`        | `city`        | название из списка, пустое поле — `null`             |
+| `aboutMe`     | `description` | пустое поле — `null` (по контракту очищает About me) |
+
+-   Дату в строку переводит `format(date, 'yyyy-MM-dd')` из date-fns, а не
+    `toISOString()`: тот переводит в UTC, и в наших часовых поясах ушёл бы
+    предыдущий день. Обратно — `parseISO`, он читает дату по местному времени.
+-   Ошибки бэкенда приходят с его именами полей, поэтому `toFormField` переводит
+    `description` в `aboutMe`. Для `dateOfBirth`, `country` и `city` он
+    возвращает `undefined`, и ошибка уходит в `Alert`.
+
 ## features/change-profile-photo — фото
 
 ### Как работает
@@ -96,14 +128,15 @@ Privacy Policy на `/privacy-policy`, как в макете.
     ошибка.
 4.  Подходящее фото показывается под круглой маской: его можно двигать мышью,
     пальцем или стрелками и приближать до 3 раз.
-5.  «Save» вырезает выбранную область, и она становится аватаркой.
+5.  «Save» вырезает выбранную область и загружает её на сервер
+    (`PUT /api/v1/profile/avatar`, поле `avatar`).
 6.  Красный крестик на аватарке открывает окно «Delete Photo». «Yes» удаляет
-    фото, «No» закрывает окно.
+    фото (`PUT /api/v1/profile` с `avatar: null`), «No» закрывает окно.
 
 | Проверка          | Текст ошибки                                                 |
 | ----------------- | ------------------------------------------------------------ |
 | только PNG и JPEG | Error! The format of the uploaded photo must be PNG and JPEG |
-| меньше 10 MB      | Error! Photo size must be less than 10 MB!                   |
+| меньше 1 MB       | Error! Photo size must be less than 1 MB!                    |
 
 ### Как устроено
 
@@ -133,40 +166,39 @@ Privacy Policy на `/privacy-policy`, как в макете.
     `lib/maskDate.ts`, превращение текста в дату — в `lib/parseDate.ts`.
     `onChange` теперь получает и `undefined`, когда поле очистили.
 
-## API профиля (задача 6)
+## API профиля
 
-Слой API лежит в `entities/profile` и `features/edit-profile`. Форма к нему пока
-не подключена — это задача 7.
+Слой API лежит в `entities/profile` и `features/edit-profile`.
 
+-   **`profileApi.getOwnProfile()`** — `GET /api/v1/profile`, свой профиль со
+    всеми полями формы. Незаполненные поля приходят `null`. Хук —
+    `useOwnProfile()`, ключ — `profileQueryKeys.own()`.
 -   **`profileApi.updateProfile(dto)`** — `PUT /api/v1/profile` с телом
     `UpdateProfileDto`. Бэкенд отвечает `204 No Content`, тело не читаем.
--   **`UpdateProfileDto`** — `username?`, `avatar?`, `description?`. Отсутствующее
-    поле не меняется, `null` очищает `avatar` и `description`.
--   **`useUpdateProfile()`** — мутация. Принимает только изменённые поля DTO
-    (`mutate(data)`). Username до сохранения хук читает из кэша `/me` в момент
-    вызова мутации. При успехе инвалидирует `/me`, профиль и все посты
-    (`postQueryKeys.all`): `postQueryKeys.detail(id)` тоже хранит username и
-    аватар автора, а id постов пользователя хуку неизвестны. При ошибке
-    пробрасывает исходную ошибку axios.
+-   **`UpdateProfileDto`** — `username?`, `firstName?`, `lastName?`,
+    `dateOfBirth?`, `country?`, `city?`, `description?`, `avatar?`. Отсутствующее
+    поле не меняется, `null` очищает поле. `avatar` принимает только `null`
+    (удалить аватар), файл загружает `uploadAvatar`.
+-   **`useUpdateProfile()`** — мутация. Username до сохранения хук читает из кэша
+    `/me` в момент вызова мутации. При успехе инвалидирует `/me`, профиль, свой
+    профиль и все посты (`postQueryKeys.all`): `postQueryKeys.detail(id)` тоже
+    хранит username и аватар автора, а id постов пользователя хуку неизвестны.
+    При ошибке пробрасывает исходную ошибку axios.
 -   **`normalizeProfileError(error)`** — приводит ошибку к `ProfileError[]`
     (`{ field?, message }`): `400` — по элементу на каждое поле из
-    `errorsMessages`, но текст нейтральный (`Invalid value`), а не серверный:
-    финальные формулировки по полям задаёт задача 7; `403` — сообщение о
-    неподтверждённом email; `409` — ошибка на поле `username`; остальные —
-    общее сообщение.
--   Имена полей бэкенда и формы различаются: `description` на бэкенде — это
-    `aboutMe` в форме. Соответствие полей задаёт задача 7, хук его не навязывает.
+    `errorsMessages` с нейтральным текстом `Invalid value` (текст сервера на экран
+    не выводим); `403` — сообщение о неподтверждённом email; `409` — ошибка на
+    поле `username`; остальные — «Server is not available!».
 
 ## Ограничения и что дальше
 
--   **Сохранение профиля ещё не подключено к форме.** Эндпоинт
-    `PUT /api/v1/profile` и хук `useUpdateProfile` готовы, но форма их не
-    вызывает — это задача 7. Загрузка аватарки реализована по предварительному
-    контракту от бэкенда (путь и форма ответа не финальны), ждём подтверждения.
+-   **Поля профиля по контракту, а не по Swagger.** `firstName`, `lastName`,
+    `dateOfBirth`, `country`, `city` и `GET /api/v1/profile` бэкенд согласовал, но
+    на 1 декабря в Swagger их ещё нет. Пока бэкенд их не выкатит, таб General
+    information показывает ошибку загрузки профиля.
 -   **Страны и города — временный список** из четырёх стран в `model/options.ts`.
-    Когда в API появится справочник, список заменим на запрос через `useQuery`.
--   **Имя, фамилия, дата рождения, страна и город** не приходят с сервера:
-    `GET /api/v1/auth/me` возвращает только `userId`, `username` и `email`, а
-    `GET /api/v1/{username}/profile` — `description` и `avatar`.
+    Значение совпадает с названием (`Belarus`, `Minsk`): по контракту бэкенд
+    хранит название. Когда в API появится справочник, список заменим на запрос
+    через `useQuery`.
 -   **Отличия от макета:** круг обрезки 332px вместо 316px. Поле даты рождения
     принимает ввод с клавиатуры, в макете его нет.

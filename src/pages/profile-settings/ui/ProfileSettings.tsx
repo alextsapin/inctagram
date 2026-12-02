@@ -132,9 +132,7 @@ export const ProfileSettings = ({
                     fullWidth
                     aria-label="Profile settings tabs"
                 >
-                    {activeTab === 'info' && user && (
-                        <EditProfile username={user.username} />
-                    )}
+                    {activeTab === 'info' && user && <EditProfile />}
 
                     {/* остальные вкладки */}
                 </Tabs>

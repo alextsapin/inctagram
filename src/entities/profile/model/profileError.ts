@@ -6,6 +6,8 @@ const FORBIDDEN = 403;
 const CONFLICT = 409;
 
 const DEFAULT_ERROR_MESSAGE = 'Something went wrong. Please try again later';
+// Текст из ТЗ для формы General Information: «Error!» Alert дописывает сам
+const SERVER_UNAVAILABLE_MESSAGE = 'Server is not available!';
 const INVALID_VALUE_MESSAGE = 'Invalid value';
 const EMAIL_NOT_CONFIRMED_MESSAGE =
     'Your email is not confirmed. Please check your email';
@@ -22,11 +24,12 @@ export type ProfileError = {
 
 // Приводит ошибку axios к понятному виду. Для 400 возвращает по элементу на
 // каждое невалидное поле, чтобы форма разложила их по своим полям. Текст от
-// сервера не используем: финальные формулировки по полям задаёт задача 7.
+// сервера не используем (см. docs/api.md): те же правила форма проверяет до
+// отправки, поэтому 400 встретится редко, и общего текста достаточно.
 // Для 403, 409 и остальных — одну общую ошибку (409 привязан к полю username).
 export const normalizeProfileError = (error: unknown): ProfileError[] => {
     if (!isAxiosError(error)) {
-        return [{ message: DEFAULT_ERROR_MESSAGE }];
+        return [{ message: SERVER_UNAVAILABLE_MESSAGE }];
     }
 
     const status = error.response?.status;
@@ -42,7 +45,7 @@ export const normalizeProfileError = (error: unknown): ProfileError[] => {
             }));
         }
 
-        return [{ message: DEFAULT_ERROR_MESSAGE }];
+        return [{ message: SERVER_UNAVAILABLE_MESSAGE }];
     }
 
     if (status === FORBIDDEN) {
@@ -53,7 +56,7 @@ export const normalizeProfileError = (error: unknown): ProfileError[] => {
         return [{ field: 'username', message: USERNAME_TAKEN_MESSAGE }];
     }
 
-    return [{ message: DEFAULT_ERROR_MESSAGE }];
+    return [{ message: SERVER_UNAVAILABLE_MESSAGE }];
 };
 
 // Коды ответов — из финального контракта бэкенда от 27-28.11.2026
