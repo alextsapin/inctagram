@@ -1,49 +1,131 @@
-# Production CI/CD Pipeline
+# Развёртывание production
 
-## Overview
-Автоматизированный процесс сборки и деплоя Inctagram на production-сервер (`blackdragonmedia.info`).
+Автоматическая сборка и деплой Inctagram на основной домен
+<https://blackdragonmedia.info>. Устроено так же, как
+[развёртывание development](development-deployment.md), и использует тот же
+`Jenkinsfile`. Где выполняются сборки, описано в
+[jenkins-agent.md](jenkins-agent.md).
 
-## Architecture
-- **CI Server**: Jenkins 2.580.3
-- **Build Agent**: `frontend-builder` (Docker container, 1 executor)
-- **Registry**: GitHub Container Registry (`ghcr.io/alextsapin/inctagram-frontend`)
-- **Deploy Target**: `/opt/inctagram-deploy` on VPS
+## Автоматический запуск CI/CD
 
-## Pipeline Stages
-1. **Checkout** — клонирование кода, определение канала (`dev`/`prod`/`ci`)
-2. **Prepare Node.js** — установка Node.js v22.23.4 с проверкой SHA-256
-3. **Check toolchain** — верификация pnpm и corepack
-4. **Install dependencies** — `pnpm install --frozen-lockfile`
-5. **TypeScript** — генерация типов Next.js + `tsc --noEmit`
-6. **ESLint & Stylelint** — линтинг кода и стилей
-7. **Next.js build** — оптимизированная сборка (Turbopack)
-8. **Build Docker image** — multi-stage build для linux/amd64
-9. **Push Docker image** — публикация в GHCR (только dev/prod)
-10. **Deploy Development** — деплой на dev.blackdragonmedia.info (ветка develop)
-11. **Deploy Production** — деплой на blackdragonmedia.info (ветка main)
+| Параметр        | Значение                                                                               |
+| --------------- | -------------------------------------------------------------------------------------- |
+| Задание Jenkins | `inctagram-production`                                                                 |
+| Исходная ветка  | `main`                                                                                 |
+| Production URL  | <https://blackdragonmedia.info>                                                        |
+| Реестр образов  | `ghcr.io/alextsapin/inctagram-frontend`                                                |
+| Тег образа      | `prod-<build-number>-<commit-sha>`, где SHA берётся из `git rev-parse --short=12 HEAD` |
+| Агент           | `frontend-builder`, 1 executor                                                         |
+| Poll SCM        | `H/5 * * * *`                                                                          |
 
-## Key Constraints
-- ⚠️ **No parallel builds**: агент имеет 1 executor → dev и prod сборки выполняются последовательно
-- 🔄 **Auto-rollback**: скрипт деплоя автоматически откатывается при failed health check
-- 🔒 **Atomic updates**: замена `.env` через `mv` для минимизации downtime
-- 📋 **Backup**: предыдущая конфигурация сохраняется в `/opt/inctagram-deploy/backups/`
+Изменения попадают в `main` релизным PR `develop` → `main`. Jenkins раз в пять
+минут проверяет `main` и после мержа сам ставит сборку в очередь.
 
-## Deploy Script Details
-Файл: `scripts/deploy-production.sh`
+GitHub hook для запуска не подходит: Jenkins слушает только `127.0.0.1:8080`, и
+сигнал от GitHub до него не доходит. Открывать Jenkins наружу не нужно.
 
-Требования к окружению:
-- Каталог `/opt/inctagram-deploy` с правами UID 1000
-- Файлы: `compose.yaml`, `.env` (с переменной `FRONTEND_IMAGE=`)
-- Контейнер: `inctagram` (сервис `frontend` в проекте `inctagram-deploy`)
-- Health check: HTTP 200 на `http://127.0.0.1:3000/` + публичный HTTPS check
+Сборки `develop` и `main` идут на одном агенте с одним executor, поэтому никогда
+не выполняются одновременно: вторая ждёт в очереди.
 
-## Jenkins Jobs
-| Job | Branch | Trigger | Agent |
-|-----|--------|---------|-------|
-| `inctagram-development` | `develop` | GitHub hook | `frontend-builder` |
-| `inctagram-production` | `main` | GitHub hook | `frontend-builder` |
+На 2 декабря 2026 production-сборка на агенте ещё не запускалась: `Jenkinsfile`
+со стадией `Deploy Production` попадёт в `main` с ближайшим релизом. Первая такая
+сборка заменит тестовый образ `bootstrap-test` на основном домене.
 
-## Troubleshooting
-- Если сборка висит — возможно, агент занят другой сборкой (1 executor)
-- Если деплой падает с Permission denied — проверить права UID 1000 на `/opt/inctagram-deploy`
-- Логи деплоя: Console Output в Jenkins → стадия Deploy Production
+## Этапы pipeline
+
+1. **Checkout**: получение кода и выбор канала. `develop` даёт `dev`, `main` даёт
+   `prod`, остальные ветки дают `ci`.
+2. **Prepare Node.js**: установка Node.js `22.23.4` с проверкой SHA-256.
+3. **Check toolchain**: проверка Node.js, corepack и pnpm.
+4. **Install dependencies**: `pnpm install --frozen-lockfile`.
+5. **TypeScript**: генерация типов Next.js и `tsc --noEmit`.
+6. **ESLint and Stylelint**: `pnpm lint`.
+7. **Next.js build**: `pnpm build`.
+8. **Build Docker image**: multi-stage сборка образа для `linux/amd64`.
+9. **Push Docker image**: публикация в GHCR, только для `dev` и `prod`.
+10. **Deploy Development**: только задание `inctagram-development`, ветка `develop`.
+11. **Deploy Production**: только задание `inctagram-production`, ветка `main`,
+    скрипт `scripts/deploy-production.sh`.
+
+## Однократная подготовка на VPS
+
+Выполнено 2 декабря 2026. Повторять нужно, только если production-окружение
+создаётся заново.
+
+1.  В `/opt/inctagram-deploy/compose.yaml` образ берётся из переменной:
+
+    ```yaml
+    services:
+        frontend:
+            image: '${FRONTEND_IMAGE:?Set FRONTEND_IMAGE in .env}'
+            container_name: inctagram
+            restart: unless-stopped
+            ports:
+                - '127.0.0.1:3000:3000'
+    ```
+
+    Копия файла до изменения: `compose.yaml.before-agent`.
+
+2.  В `/opt/inctagram-deploy/.env` ровно одна строка `FRONTEND_IMAGE=...` с
+    образом, который сейчас работает. До первой production-сборки это
+    `ghcr.io/alextsapin/inctagram-frontend:bootstrap-test`. Перед деплоем скрипт
+    проверяет, что Compose видит тот же образ и тот же контейнер, что работают:
+
+    ```sh
+    cd /opt/inctagram-deploy
+    docker compose -p inctagram-deploy --env-file .env -f compose.yaml config --images frontend
+    docker compose -p inctagram-deploy --env-file .env -f compose.yaml ps -q frontend
+    docker inspect -f '{{.Id}}' inctagram
+    ```
+
+    Первая команда выводит образ из `.env`, две последние одинаковый ID контейнера.
+
+3.  Права для агента (UID `1000`), как в каталоге development:
+
+    ```sh
+    chown 1000:1000 /opt/inctagram-deploy /opt/inctagram-deploy/.env
+    chmod 600 /opt/inctagram-deploy/.env
+    ```
+
+    `compose.yaml` остаётся за `root`: агент его только читает. В каталоге агент
+    создаёт `.deploy.lock`, `backups/` и заменяет `.env`.
+
+4.  Каталог подключён к агенту по тому же пути, в `/opt/jenkins-agent/compose.yaml`:
+
+    ```yaml
+    - /opt/inctagram-deploy:/opt/inctagram-deploy:rw
+    ```
+
+    Проверка изнутри агента описана в [jenkins-agent.md](jenkins-agent.md#проверка-агента).
+
+## Обновление и откат
+
+Скрипт `scripts/deploy-production.sh` устроен так же, как скрипт development:
+
+-   сверяет работающий контейнер `inctagram` с сервисом `frontend` проекта
+    `inctagram-deploy` и ID его образа с конфигурацией на диске;
+-   до обновления сохраняет `compose.yaml`, `.env` и сведения об образе в
+    `backups/<тег-сборки>.<суффикс>/`, а предыдущий образ удерживает локальным
+    тегом `inctagram-rollback:<ID>`;
+-   обновляет только сервис `frontend` из локального образа и до шести раз
+    проверяет, что контейнер запущен с новым образом, а `http://127.0.0.1:3000/`
+    изнутри контейнера отвечает HTTP 200;
+-   при ошибке восстанавливает сохранённый `.env`, запускает предыдущий образ,
+    повторяет проверку и завершает задание с ошибкой.
+
+После успешной проверки скрипт один раз запрашивает
+`https://blackdragonmedia.info/`. Ошибка этого запроса даёт только `WARNING` без
+отката. Сейчас он всегда заканчивается таймаутом: сервер не открывает свой же
+публичный адрес, так же и для development. Сайт снаружи при этом доступен.
+
+## Если что-то пошло не так
+
+-   **Сборка висит в очереди.** Агент занят другой сборкой (1 executor) или
+    `frontend-builder` в состоянии `offline`, см. [jenkins-agent.md](jenkins-agent.md).
+    Ещё одна причина: в `main` `Jenkinsfile` без `agent { label 'frontend-builder' }`.
+-   **`Unexpected Compose service/container`.** Контейнер `inctagram` запущен не из
+    проекта `inctagram-deploy` или не как сервис `frontend`. Проверить командами из
+    шага 2 подготовки.
+-   **`Permission denied`.** Проверить владельца `/opt/inctagram-deploy` и `.env`:
+    должен быть UID `1000`.
+-   **Логи деплоя:** Console Output сборки, стадия `Deploy Production`.
