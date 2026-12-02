@@ -2,7 +2,7 @@
 // Only branch builds from develop and main publish to GHCR.
 
 pipeline {
-    agent any
+    agent { label 'frontend-builder' }
 
     options {
         skipDefaultCheckout(true)
@@ -244,6 +244,16 @@ pipeline {
             }
             steps {
                 sh 'sh scripts/deploy-development.sh'
+            }
+        }
+
+        stage('Deploy Production') {
+            when {
+                // Checkout assigns prod only to a main branch build.
+                expression { env.IMAGE_CHANNEL == 'prod' && env.JOB_NAME == 'inctagram-production' }
+            }
+            steps {
+                sh 'sh scripts/deploy-production.sh'
             }
         }
     }
