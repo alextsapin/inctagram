@@ -556,3 +556,5 @@ _Источник архитектурных схем и деревьев: `inct
 -   [API — axios instance, access token, переменные окружения](docs/api.md).
 -   [Вход в систему (Sign In) — бизнес-логика и структура слайсов](docs/sign-in.md).
 -   [General Information — форма настроек профиля и фото профиля](docs/general-information.md).
+-   [Jenkins Build Agent: где собирается и выкладывается сайт](docs/jenkins-agent.md).
+-   [Развёртывание development](docs/development-deployment.md) и [production](docs/production-deployment.md).

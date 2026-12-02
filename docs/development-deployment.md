@@ -44,7 +44,7 @@
    docker compose -p inctagram-dev-deploy --env-file .env -f compose.yaml ps -q frontend
    ```
 
-3. На агенте, выполняющем задание, смонтируйте **каталог целиком** с хоста по тому же абсолютному пути. Для Jenkins в контейнере запись в разделе `volumes` его Compose-сервиса выглядит так:
+3. На агенте, выполняющем задание, смонтируйте **каталог целиком** с хоста по тому же абсолютному пути. Сборки выполняет агент `frontend-builder`, его настройки описаны в [jenkins-agent.md](jenkins-agent.md). Для Jenkins в контейнере запись в разделе `volumes` его Compose-сервиса выглядит так:
 
    ```yaml
    - /opt/inctagram-dev-deploy:/opt/inctagram-dev-deploy:rw
