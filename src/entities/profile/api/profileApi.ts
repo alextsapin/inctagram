@@ -53,6 +53,7 @@ export const profileApi = {
 
         return data;
     },
+
     // PUT /api/v1/profile (UpdateProfileDto). Access token добавляет
     // interceptor instance, вручную его не передаём.
     // 204 No Content — тело ответа не читаем.

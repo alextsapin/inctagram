@@ -28,7 +28,7 @@ import {
 } from '../model/profileFormValues';
 import {
     aboutMeRules,
-    dateOfBirthRules,
+    getDateOfBirthRules,
     firstNameRules,
     lastNameRules,
     usernameRules,
@@ -96,7 +96,7 @@ export const EditProfileForm = ({
                         ...parsedDraft,
                         dateOfBirth: parsedDraft.dateOfBirth
                             ? new Date(parsedDraft.dateOfBirth)
-                            : undefined,
+                            : null,
                     });
 
                     setShouldValidate(true);
@@ -248,13 +248,14 @@ export const EditProfileForm = ({
                         <Controller
                             name="dateOfBirth"
                             control={control}
-                            rules={dateOfBirthRules}
+                            rules={getDateOfBirthRules(profile.dateOfBirth !== null)}
                             render={({ field }) => (
                                 <DatePicker
                                     id="dateOfBirth"
-                                    value={field.value}
+                                    value={field.value ?? undefined}
                                     onChange={date => {
-                                        field.onChange(date);
+                                        // Пустую дату храним как null (см. EditProfileValues)
+                                        field.onChange(date ?? null);
                                         // У календаря нет blur. Вызываем onBlur сами,
                                         // чтобы форма сразу проверила дату (режим onTouched)
                                         field.onBlur();
@@ -267,13 +268,17 @@ export const EditProfileForm = ({
                         {errors.dateOfBirth && (
                             <span className={css.error}>
                                 {errors.dateOfBirth.message}{' '}
-                                <Link
-                                    href="/privacy-policy?from=settings"
-                                    className={css['error-link']}
-                                    onClick={saveDraft}
-                                >
-                                    Privacy Policy
-                                </Link>
+                                {/* Ссылка нужна только к ошибке возраста (type validate),
+                                    а не к пустому полю (type required) */}
+                                {errors.dateOfBirth.type === 'validate' && (
+                                    <Link
+                                        href="/privacy-policy?from=settings"
+                                        className={css['error-link']}
+                                        onClick={saveDraft}
+                                    >
+                                        Privacy Policy
+                                    </Link>
+                                )}
                             </span>
                         )}
                     </div>

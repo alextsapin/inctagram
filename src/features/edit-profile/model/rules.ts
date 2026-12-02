@@ -51,13 +51,19 @@ const getNameRules = (
 export const firstNameRules = getNameRules('First Name');
 export const lastNameRules = getNameRules('Last Name');
 
-export const dateOfBirthRules: RegisterOptions<EditProfileValues, 'dateOfBirth'> = {
-    // Дата необязательная: пустое поле считаем правильным
+// По ТЗ дата необязательная. Но уже сохранённую дату бэкенд стереть не даёт
+// (решение команды), поэтому после первого сохранения поле становится
+// обязательным: isSaved — дата уже есть в профиле на сервере
+export const getDateOfBirthRules = (
+    isSaved: boolean,
+): RegisterOptions<EditProfileValues, 'dateOfBirth'> => ({
+    required: isSaved ? 'Date of birth is required' : false,
+    // Пустое поле здесь не проверяем: за него отвечает required
     validate: date =>
         !date ||
         getAge(date) >= MIN_AGE ||
         `A user under ${MIN_AGE} cannot create a profile.`,
-};
+});
 
 export const aboutMeRules: RegisterOptions<EditProfileValues, 'aboutMe'> = {
     maxLength: {

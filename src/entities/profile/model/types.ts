@@ -2,38 +2,37 @@
 // Все поля необязательные: отсутствует — не меняем, null — очищаем.
 // В Swagger username тоже nullable, но null бэкенд игнорирует, поэтому в типе
 // оставляем string, чтобы случайно не отправить null.
-// firstName, lastName, dateOfBirth, country и city — по контракту, который бэкенд
-// согласовал для задачи «Сохранение General Information». В Swagger их пока нет.
 export type UpdateProfileDto = {
     username?: string;
     // Обязательные в форме, очистить нельзя, поэтому без null
     firstName?: string;
     lastName?: string;
-    // Дата без времени: 'YYYY-MM-DD'
-    dateOfBirth?: string | null;
+    // Дата без времени в формате 'dd.mm.yyyy', например '31.12.1995'.
+    // Без null: сохранённую дату бэкенд стереть не даёт
+    dateOfBirth?: string;
     country?: string | null;
     city?: string | null;
-    // «About me»
-    description?: string | null;
+    // «About me». В Swagger есть и старое имя description, но aboutMe главнее
+    aboutMe?: string | null;
     // Только null: удаляет загруженный аватар. Файл загружает uploadAvatar
     avatar?: null;
 };
 
-// Ответ GET /api/v1/profile: свой профиль для формы настроек, нужен токен.
-// В публичном профиле имени и даты рождения нет: это личные данные.
-// Незаполненные поля приходят null. Эндпоинт по согласованному контракту,
-// в Swagger его пока нет.
+// Ответ GET /api/v1/profile (OwnProfileResponseDto): свой профиль для формы
+// настроек, нужен токен. Дата рождения есть только здесь, в публичном профиле
+// её нет. Незаполненные поля приходят null. Описаны только поля, которые нужны
+// форме.
 export type OwnProfile = {
     uid: string;
     username: string;
     firstName: string | null;
     lastName: string | null;
-    // Дата без времени: 'YYYY-MM-DD'
+    // Дата без времени в формате 'dd.mm.yyyy', например '31.12.1995'
     dateOfBirth: string | null;
     country: string | null;
     city: string | null;
     // «About me»
-    description: string | null;
+    aboutMe: string | null;
     avatar: string | null;
 };
 

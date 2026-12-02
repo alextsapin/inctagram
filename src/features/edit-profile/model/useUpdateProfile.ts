@@ -21,8 +21,8 @@ import { currentUserQueryKey, type Me } from '@/entities/session';
  * пробрасывает исходную ошибку axios — для текста и раскладки по полям используй
  * `normalizeProfileError` из `@/entities/profile`.
  *
- * Имена полей ответа бэкенда не совпадают с именами полей формы: `description`
- * на бэкенде — это `aboutMe` в форме. Соответствие полей — в `profileFormValues.ts`.
+ * Перевод значений формы в тело запроса и имён полей ошибок — в
+ * `profileFormValues.ts`.
  */
 export const useUpdateProfile = (): UseMutationResult<
     string | undefined,

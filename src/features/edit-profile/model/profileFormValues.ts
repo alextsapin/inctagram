@@ -1,33 +1,35 @@
-import { format, parseISO } from 'date-fns';
+import { format, parse } from 'date-fns';
 
 import type { OwnProfile, UpdateProfileDto } from '@/entities/profile';
 
 import type { EditProfileValues } from './types';
 
-// Формат даты в API: только день, без времени
-const API_DATE_FORMAT = 'yyyy-MM-dd';
+// Формат даты в API: день.месяц.год, например 31.12.1995
+const API_DATE_FORMAT = 'dd.MM.yyyy';
 
 // Пустая строка в форме — «поле не заполнено». На сервер такое поле уходит как
-// null: по контракту null очищает поле
+// null: null очищает поле
 const emptyToNull = (value: string): string | null => (value === '' ? null : value);
 
 // Профиль с сервера → значения формы. В форме нет null: пустое поле — это ''.
-// parseISO читает '1995-12-31' как полночь по местному времени, поэтому день
-// не сдвигается (new Date('1995-12-31') взял бы полночь по UTC)
+// parse читает '31.12.1995' как полночь по местному времени, поэтому день
+// не сдвигается
 export const toFormValues = (profile: OwnProfile): EditProfileValues => ({
     username: profile.username,
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
-    dateOfBirth: profile.dateOfBirth ? parseISO(profile.dateOfBirth) : undefined,
+    dateOfBirth: profile.dateOfBirth
+        ? parse(profile.dateOfBirth, API_DATE_FORMAT, new Date())
+        : null,
     country: profile.country ?? '',
     city: profile.city ?? '',
-    aboutMe: profile.description ?? '',
+    aboutMe: profile.aboutMe ?? '',
 });
 
 // Значения формы → тело PUT /api/v1/profile. Только изменённые поля: так
 // договорились с бэкендом, поля, которого нет в запросе, он не меняет.
-// Сравниваем уже в виде для сервера (дата строкой, пустое поле — null), поэтому
-// если поле поменяли и вернули прежнее значение, оно не уйдёт.
+// Сравниваем уже в виде для сервера (дата строкой, пустое текстовое поле — null),
+// поэтому если поле поменяли и вернули прежнее значение, оно не уйдёт.
 // format, а не toISOString(): toISOString переводит дату в UTC, и в наших
 // часовых поясах на сервер ушёл бы предыдущий день
 export const toUpdateProfileDto = (
@@ -38,30 +40,34 @@ export const toUpdateProfileDto = (
 
     const dateOfBirth = values.dateOfBirth
         ? format(values.dateOfBirth, API_DATE_FORMAT)
-        : null;
+        : undefined;
     const country = emptyToNull(values.country);
     const city = emptyToNull(values.city);
-    const description = emptyToNull(values.aboutMe);
+    const aboutMe = emptyToNull(values.aboutMe);
 
     if (values.username !== profile.username) dto.username = values.username;
     if (values.firstName !== profile.firstName) dto.firstName = values.firstName;
     if (values.lastName !== profile.lastName) dto.lastName = values.lastName;
-    if (dateOfBirth !== profile.dateOfBirth) dto.dateOfBirth = dateOfBirth;
+    // Пустую дату не отправляем: стереть сохранённую дату бэкенд не даёт,
+    // форма это тоже не пропустит (см. getDateOfBirthRules)
+    if (dateOfBirth && dateOfBirth !== profile.dateOfBirth) dto.dateOfBirth = dateOfBirth;
     if (country !== profile.country) dto.country = country;
     if (city !== profile.city) dto.city = city;
-    if (description !== profile.description) dto.description = description;
+    if (aboutMe !== profile.aboutMe) dto.aboutMe = aboutMe;
 
     return dto;
 };
 
-// Имя поля в ошибке бэкенда → имя поля формы. About me на бэкенде — description.
+// Имя поля в ошибке бэкенда → имя поля формы.
 // Здесь только поля, под которыми форма показывает текст ошибки. Под страной и
-// городом места для текста нет, а под датой всегда стоит ссылка Privacy Policy
-// для ошибки возраста, поэтому их ошибки показываем в Alert
+// городом места для текста нет, а под датой показываем только свои проверки
+// (обязательность и возраст), поэтому ошибки этих полей от бэкенда — в Alert.
+// description — старое имя aboutMe на бэкенде, ошибка может прийти с ним
 const API_FIELD_TO_FORM_FIELD: Record<string, keyof EditProfileValues> = {
     username: 'username',
     firstName: 'firstName',
     lastName: 'lastName',
+    aboutMe: 'aboutMe',
     description: 'aboutMe',
 };
 
