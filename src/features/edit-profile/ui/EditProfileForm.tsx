@@ -65,7 +65,7 @@ export const EditProfileForm = ({
     } = useForm<EditProfileValues>({
         mode: 'onTouched',
         // Форма появляется на экране, когда профиль уже загружен (это делает
-        // EditProfile), поэтому хватает начальных значений: reset не нужен
+        // EditProfile). Когда профиль обновится, поля обновит эффект ниже
         defaultValues: toFormValues(profile),
     });
     const { mutate: updateProfile, isPending } = useUpdateProfile();
@@ -75,6 +75,22 @@ export const EditProfileForm = ({
 
     const searchParams = useSearchParams();
     const [shouldValidate, setShouldValidate] = useState(false);
+
+    // Профиль обновился: сохранили или перезапросили при возврате на вкладку.
+    // Нетронутые поля берут свежие данные, а то, что пользователь уже начал
+    // менять, остаётся (keepDirtyValues). Иначе форма показывала бы старые
+    // значения и отправила бы их, хотя пользователь их не трогал.
+    // keepErrors и keepTouched: без них reset стёр бы показанные ошибки,
+    // например «младше 13 лет», и кнопка была бы неактивна без объяснения.
+    // Этот эффект стоит до восстановления черновика: при первом показе формы
+    // сначала профиль, потом черновик поверх него
+    useEffect(() => {
+        reset(toFormValues(profile), {
+            keepDirtyValues: true,
+            keepErrors: true,
+            keepTouched: true,
+        });
+    }, [profile, reset]);
 
     useEffect(() => {
         const shouldRestore = searchParams?.get('restore') === '1';
@@ -92,12 +108,18 @@ export const EditProfileForm = ({
                 const parsedDraft: unknown = JSON.parse(draft);
 
                 if (isValidDraft(parsedDraft)) {
-                    reset({
-                        ...parsedDraft,
-                        dateOfBirth: parsedDraft.dateOfBirth
-                            ? new Date(parsedDraft.dateOfBirth)
-                            : null,
-                    });
+                    // keepDefaultValues: исходными остаются данные профиля, а поля
+                    // черновика считаются изменёнными. Тогда обновление профиля
+                    // (эффект выше) их не затрёт
+                    reset(
+                        {
+                            ...parsedDraft,
+                            dateOfBirth: parsedDraft.dateOfBirth
+                                ? new Date(parsedDraft.dateOfBirth)
+                                : null,
+                        },
+                        { keepDefaultValues: true },
+                    );
 
                     setShouldValidate(true);
                 }

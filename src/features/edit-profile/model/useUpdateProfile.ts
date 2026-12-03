@@ -7,7 +7,12 @@ import {
 } from '@tanstack/react-query';
 
 import { postQueryKeys } from '@/entities/post';
-import { profileApi, profileQueryKeys, type UpdateProfileDto } from '@/entities/profile';
+import {
+    type OwnProfile,
+    profileApi,
+    profileQueryKeys,
+    type UpdateProfileDto,
+} from '@/entities/profile';
 import { currentUserQueryKey, type Me } from '@/entities/session';
 
 /**
@@ -77,7 +82,13 @@ export const useUpdateProfile = (): UseMutationResult<
                 }
             }
 
-            // 3. Свой профиль: форма настроек показывает сохранённые данные.
+            // 3. Свой профиль. Сразу кладём отправленные поля в кэш: имена полей
+            // в запросе и в ответе GET совпадают. Так форма сравнивает следующую
+            // правку уже с сохранёнными данными, даже если повторный GET ещё не
+            // пришёл или упал. Инвалидация потом подтянет данные с сервера.
+            queryClient.setQueryData<OwnProfile>(profileQueryKeys.own(), previous =>
+                previous ? { ...previous, ...data } : previous,
+            );
             queryClient.invalidateQueries({ queryKey: profileQueryKeys.own() });
 
             // 4. Посты: username/avatar автора лежат внутри каждого поста в кэше,
