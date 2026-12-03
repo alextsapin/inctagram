@@ -2,13 +2,10 @@
 
 import { useEffect, useState } from 'react';
 
-import Image from 'next/image';
-
 import { normalizeAvatarUploadError, normalizeProfileError } from '@/entities/profile';
-import imageOutline from '@/shared/assets/image-outline.svg';
 import { Button } from '@/shared/ui/button';
+import { CloseSmallIcon, ImageIcon } from '@/shared/ui/icons';
 
-import closeOutline from '../assets/close-outline.svg';
 import { useDeleteAvatar } from '../model/useDeleteAvatar';
 import { useUploadAvatar } from '../model/useUploadAvatar';
 
@@ -108,21 +105,15 @@ export const ProfilePhoto = ({ avatar = null }: ProfilePhotoProps): React.JSX.El
                             aria-label="Delete photo"
                             onClick={() => setIsDeleteOpen(true)}
                         >
-                            <Image
-                                src={closeOutline}
-                                alt=""
+                            <CloseSmallIcon
                                 width={CLOSE_ICON_SIZE}
                                 height={CLOSE_ICON_SIZE}
+                                aria-hidden="true"
                             />
                         </button>
                     </>
                 ) : (
-                    <Image
-                        src={imageOutline}
-                        alt=""
-                        width={ICON_SIZE}
-                        height={ICON_SIZE}
-                    />
+                    <ImageIcon width={ICON_SIZE} height={ICON_SIZE} aria-hidden="true" />
                 )}
             </div>
 

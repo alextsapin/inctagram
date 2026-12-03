@@ -19,6 +19,7 @@
     height: 192px;
     border-radius: 50%;
     background-color: $color-dark-500;
+    color: $color-light-100;
 }
 
 .image {
@@ -42,6 +43,7 @@
     border: 4px solid $color-dark-700;
     border-radius: 50%;
     background-color: $color-danger-500;
+    color: $color-light-100;
     cursor: pointer;
 
     /* Рамка фокуса только при работе с клавиатуры, после клика мышью её нет */

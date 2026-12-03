@@ -1,0 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
+.icon:not([color]) {
+    color: $color-danger-500;
+}
