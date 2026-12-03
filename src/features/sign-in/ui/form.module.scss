@@ -24,16 +24,7 @@
     justify-content: flex-end;
     margin-top: 20px;
     margin-bottom: 8px;
-
-    a {
-        color: $color-light-900;
-        text-decoration: none;
-        font-size: 14px;
-
-        &:hover {
-            text-decoration: underline;
-        }
-    }
+    font-size: 14px;
 }
 
 .redirect {
@@ -44,13 +35,4 @@
     gap: 6px;
     color: $color-light-100;
     font-size: 14px;
-
-    a {
-        color: $color-accent-500;
-        text-decoration: none;
-
-        &:hover {
-            text-decoration: underline;
-        }
-    }
 }

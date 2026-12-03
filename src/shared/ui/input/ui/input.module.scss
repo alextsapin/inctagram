@@ -25,8 +25,8 @@
     }
 
     &:focus-visible {
-        border-color: $color-accent-500;
-        outline: 1px solid $color-accent-500;
+        border-color: $color-accent-300;
+        outline: 1px solid $color-accent-300;
     }
 
     &:disabled {
@@ -85,7 +85,7 @@
     }
 
     &:focus-visible {
-        outline: 1px solid $color-accent-500;
+        outline: 1px solid $color-accent-300;
         outline-offset: 2px;
         border-radius: 2px;
     }
