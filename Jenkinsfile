@@ -56,6 +56,7 @@ pipeline {
                             fi
                         ''').trim()
                     }
+                    env.SITE_URL = env.IMAGE_CHANNEL == 'prod' ? 'https://blackdragonmedia.info' : 'https://dev.blackdragonmedia.info'
                 }
             }
         }
@@ -196,6 +197,7 @@ pipeline {
                         --load \
                         --provenance=false \
                         --sbom=false \
+                        --build-arg "SITE_URL=$SITE_URL" \
                         --build-arg "SERVER_API_URL=${SERVER_API_URL:-}" \
                         --build-arg "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-}" \
                         --build-arg "NEXT_PUBLIC_CLIENT_IP_ENABLED=$NEXT_PUBLIC_CLIENT_IP_ENABLED" \

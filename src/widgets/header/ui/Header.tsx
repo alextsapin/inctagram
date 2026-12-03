@@ -96,7 +96,13 @@ export const Header = (): React.JSX.Element => {
             >
                 {showLogo && (
                     <Link href="/" className={css.logo}>
-                        <Image src={logo} width={180} height={45} priority alt="logo" />
+                        <Image
+                            src={logo}
+                            width={180}
+                            height={45}
+                            priority
+                            alt="Inctagram"
+                        />
                     </Link>
                 )}
 
