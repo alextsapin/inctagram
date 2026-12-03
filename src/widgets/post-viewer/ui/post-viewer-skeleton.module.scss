@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 // Анимация пульсации
 @keyframes pulse {
     0% {
@@ -15,7 +17,7 @@
 
 // Базовый класс для всех скелетон-блоков
 .skeleton {
-    background-color: #363636; // Темно-серый цвет заглушки
+    background-color: $color-dark-300; // Темно-серый цвет заглушки
     border-radius: 4px;
     animation: pulse 1.5s ease-in-out infinite;
 }
@@ -34,8 +36,8 @@
     width: 100%;
     max-width: 975px;
     height: 560px;
-    background: var(--color-dark-300, #262626);
-    border: 1px solid var(--color-dark-100, #363636);
+    background: $color-dark-300;
+    border: 1px solid $color-dark-100;
     border-radius: 4px;
     overflow: hidden;
 }
@@ -45,13 +47,13 @@
     max-width: 490px;
     flex-shrink: 0;
     height: 100%;
-    border-right: 1px solid var(--color-dark-100, #363636);
+    border-right: 1px solid $color-dark-100;
 }
 
 .image-skeleton {
     width: 100%;
     height: 100%;
-    background-color: #1a1a1a; // Чуть темнее основного фона
+    background-color: $color-dark-500; // Чуть темнее основного фона
     animation: pulse 1.5s ease-in-out infinite;
 }
 
@@ -70,7 +72,7 @@
     align-items: center;
     gap: 12px;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--color-dark-100, #363636);
+    border-bottom: 1px solid $color-dark-100;
 }
 
 .comments {
@@ -97,7 +99,7 @@
 .footer {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid var(--color-dark-100, #363636);
+    border-top: 1px solid $color-dark-100;
     padding-top: 8px;
 }
 
@@ -126,7 +128,7 @@
 
 .form-wrapper {
     padding: 16px;
-    border-top: 1px solid var(--color-dark-100, #363636);
+    border-top: 1px solid $color-dark-100;
 }
 
 // ================= РАЗМЕРЫ БЛОКОВ =================
@@ -143,7 +145,7 @@
     height: 24px;
     border-radius: 50%;
     margin-left: -8px;
-    border: 2px solid var(--color-dark-300, #262626); // Чтобы накладывались красиво
+    border: 2px solid $color-dark-300; // Чтобы накладывались красиво
 
     &:first-child {
         margin-left: 0;

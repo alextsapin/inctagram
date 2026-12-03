@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .wrapper {
     position: relative;
     width: 100%;
@@ -8,14 +10,14 @@
     width: 100%;
     height: 36px;
     padding: 8px 10px;
-    border: 1px solid #4c4c4c;
+    border: 1px solid $color-dark-100;
     border-radius: 2px;
-    background-color: #171717;
-    color: #fff;
+    background-color: $color-dark-500;
+    color: $color-light-100;
     font: inherit;
 
     &::placeholder {
-        color: #8d9094;
+        color: $color-light-900;
     }
 
     &:focus {
@@ -23,26 +25,26 @@
     }
 
     &:focus-visible {
-        border-color: #397df6;
-        outline: 1px solid #397df6;
+        border-color: $color-accent-500;
+        outline: 1px solid $color-accent-500;
     }
 
     &:disabled {
-        border-color: #333;
-        background-color: #0d0d0d;
-        color: #8d9094;
+        border-color: $color-dark-300;
+        background-color: $color-dark-700;
+        color: $color-light-900;
         cursor: not-allowed;
     }
 
     &:read-only:not(:disabled) {
-        border-color: #4c4c4c;
-        background-color: #212121;
-        color: #d5d5d5;
+        border-color: $color-dark-100;
+        background-color: $color-dark-200;
+        color: $color-light-700;
         cursor: default;
     }
 
     &:hover:not(:disabled, :read-only) {
-        border-color: #8d9094;
+        border-color: $color-light-900;
     }
 }
 
@@ -51,16 +53,16 @@
 }
 
 .error {
-    border-color: #cc1439;
-    outline: 1px solid #cc1439;
+    border-color: $color-danger-500;
+    outline: 1px solid $color-danger-500;
 
     &:focus-visible {
-        border-color: #cc1439;
-        outline: 1px solid #cc1439;
+        border-color: $color-danger-500;
+        outline: 1px solid $color-danger-500;
     }
 
     &:hover:not(:disabled, :read-only) {
-        border-color: #cc1439;
+        border-color: $color-danger-500;
     }
 }
 
@@ -82,7 +84,7 @@
     }
 
     &:focus-visible {
-        outline: 1px solid #397df6;
+        outline: 1px solid $color-accent-500;
         outline-offset: 2px;
         border-radius: 2px;
     }

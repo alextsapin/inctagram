@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .container {
     width: 100%;
     display: flex;
@@ -8,7 +10,7 @@
     .date {
         font-weight: 400;
         font-size: 12px;
-        color: var(--color-light-900);
+        color: $color-light-900;
     }
 }
 
@@ -28,7 +30,7 @@
     span {
         font-weight: 400;
         font-size: 14px;
-        color: var(--color-light-100);
+        color: $color-light-100;
     }
 
     &:disabled {

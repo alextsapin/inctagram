@@ -1,7 +1,9 @@
+@use '@/shared/styles/vars' as *;
+
 .skeleton {
     display: block;
     flex-shrink: 0;
-    background-color: var(--color-dark-100, #363636);
+    background-color: $color-dark-100;
     animation: pulse 1.5s ease-in-out infinite;
 }
 

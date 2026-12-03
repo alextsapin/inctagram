@@ -39,13 +39,13 @@
 }
 
 .label {
-    color: #8d9094;
+    color: $color-light-900;
     font-size: 14px;
     line-height: 24px;
 }
 
 .required {
-    color: $error;
+    color: $color-danger-500;
 }
 
 /* Страна и город в одну строку */
@@ -59,7 +59,7 @@
 }
 
 .error {
-    color: $error;
+    color: $color-danger-500;
     font-size: 12px;
     line-height: 16px;
 }
@@ -74,5 +74,5 @@
     display: flex;
     justify-content: flex-end;
     padding-top: 24px;
-    border-top: 1px solid $gray;
+    border-top: 1px solid $color-dark-300;
 }

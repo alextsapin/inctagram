@@ -1,3 +1,6 @@
+@use 'sass:color';
+@use '@/shared/styles/vars' as *;
+
 /* Размеры, отступы и цвета из макета: блок 156×152, строки по 24px через 12px */
 .menu {
     display: flex;
@@ -8,7 +11,7 @@
     padding: 10px 12px;
     box-sizing: border-box;
     border-radius: 2px;
-    background-color: rgb(23 23 23 / 80%);
+    background-color: color.change($color-dark-500, $alpha: 0.8);
     list-style: none;
 }
 
@@ -21,25 +24,25 @@
     padding: 0;
     border: none;
     background: none;
-    color: #8d9094;
+    color: $color-light-900;
     font: inherit;
     font-size: 16px;
     line-height: 24px;
     cursor: pointer;
 
     &:hover {
-        color: #fff;
+        color: $color-light-100;
     }
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
         outline-offset: 2px;
     }
 }
 
 /* Выбранный пункт белый и полужирный */
 .active {
-    color: #fff;
+    color: $color-light-100;
     font-weight: 600;
 }
 

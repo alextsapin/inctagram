@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .checkbox {
     appearance: none;
     position: relative;
@@ -20,7 +22,7 @@
         box-sizing: border-box;
         width: 16px;
         height: 16px;
-        border: 2px solid #fff;
+        border: 2px solid $color-light-100;
         border-radius: 3px;
         background-color: transparent;
         transform: translate(-50%, -50%);
@@ -33,15 +35,15 @@
         left: 50%;
         width: 9px;
         height: 5px;
-        border-left: 2px solid #0d0d0d;
-        border-bottom: 2px solid #0d0d0d;
+        border-left: 2px solid $color-dark-700;
+        border-bottom: 2px solid $color-dark-700;
         opacity: 0;
         transform: translate(-50%, -50%) rotate(-45deg);
     }
 
     &:checked::before {
-        border-color: #fff;
-        background-color: #fff;
+        border-color: $color-light-100;
+        background-color: $color-light-100;
     }
 
     &:checked::after {
@@ -53,34 +55,34 @@
     }
 
     &:focus-visible {
-        background-color: #171717;
+        background-color: $color-dark-500;
         outline: none;
-        box-shadow: 0 0 0 2px #fff;
+        box-shadow: 0 0 0 2px $color-light-100;
     }
 
     &:disabled {
         cursor: not-allowed;
 
         &::before {
-            border-color: #4c4c4c;
+            border-color: $color-dark-100;
             background-color: transparent;
         }
 
         &::after {
-            border-color: #333;
+            border-color: $color-dark-300;
         }
 
         &:checked::before {
-            border-color: #4c4c4c;
-            background-color: #4c4c4c;
+            border-color: $color-dark-100;
+            background-color: $color-dark-100;
         }
     }
 
     &:hover:not(:disabled) {
-        background-color: #333;
+        background-color: $color-dark-300;
     }
 
     &:active:not(:disabled) {
-        background-color: #4c4c4c;
+        background-color: $color-dark-100;
     }
 }

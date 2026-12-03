@@ -14,10 +14,10 @@
     flex-direction: column;
     gap: 6px;
     font-size: 14px;
-    color: #8d9094;
+    color: $color-light-900;
 }
 
 .error {
-    color: $error;
+    color: $color-danger-500;
     font-size: 12px;
 }

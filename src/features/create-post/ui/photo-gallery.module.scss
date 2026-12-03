@@ -1,4 +1,6 @@
+@use 'sass:color';
 @use '@/shared/styles/scroll' as *;
+@use '@/shared/styles/vars' as *;
 
 /* Панель галереи: миниатюры в ряд и плюс справа. Отступы и цвета из макета */
 .gallery {
@@ -8,7 +10,7 @@
     max-width: 468px; /* не шире окна: 492px минус по 12px с боков */
     padding: 12px;
     border-radius: 2px;
-    background-color: rgb(23 23 23 / 80%);
+    background-color: color.change($color-dark-500, $alpha: 0.8);
 }
 
 /* Если миниатюры не помещаются, ряд прокручивается вбок.
@@ -34,11 +36,11 @@
     height: 82px;
     padding: 0;
     border: none;
-    background-color: #171717;
+    background-color: $color-dark-500;
     cursor: pointer;
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
         outline-offset: -2px;
     }
 }
@@ -64,12 +66,12 @@
     padding: 0;
     border: none;
     border-radius: 2px;
-    background-color: rgb(23 23 23 / 80%);
-    color: #fff;
+    background-color: color.change($color-dark-500, $alpha: 0.8);
+    color: $color-light-100;
     cursor: pointer;
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
     }
 }
 
@@ -80,16 +82,16 @@
     border: none;
     border-radius: 50%;
     background: none;
-    color: #fff;
+    color: $color-light-100;
     cursor: pointer;
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
     }
 
     /* Фото уже 10: плюс серый и не нажимается */
     &:disabled {
-        color: #8d9094;
+        color: $color-light-900;
         cursor: not-allowed;
     }
 }

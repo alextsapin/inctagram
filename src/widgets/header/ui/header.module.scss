@@ -11,8 +11,8 @@
     /* Минимальная высота по макету (Header fill×60). Нужна, чтобы шапка
        не схлопывалась на странице профиля, где логотип скрыт. */
     min-height: 60px;
-    border-bottom: 1px solid $gray;
-    background-color: $dark;
+    border-bottom: 1px solid $color-dark-300;
+    background-color: $color-dark-700;
 }
 
 .logo {
@@ -47,10 +47,10 @@
     justify-content: center;
     width: 24px;
     height: 24px;
-    color: #fff;
+    color: $color-light-100;
 
     &:hover {
-        color: #397df6;
+        color: $color-accent-500;
     }
 }
 
@@ -65,8 +65,8 @@
     height: 13px;
     padding: 0 3px;
     border-radius: 50%;
-    background-color: $error;
-    color: #fff;
+    background-color: $color-danger-500;
+    color: $color-light-100;
     font-size: 10px;
     font-weight: 500;
     line-height: 1;
@@ -105,8 +105,8 @@
     padding: 0 24px;
     border: none;
     border-radius: 2px;
-    background-color: #397df6;
-    color: #fff;
+    background-color: $color-accent-500;
+    color: $color-light-100;
     font: inherit;
     font-size: 14px;
     font-weight: 600;
@@ -115,23 +115,23 @@
     transition: background-color 0.15s ease;
 
     &:hover:not(:disabled, [aria-disabled='true']) {
-        background-color: #73a5ff;
+        background-color: $color-accent-100;
     }
 
     &:active:not(:disabled, [aria-disabled='true']) {
-        background-color: #2f68cc;
-        color: #edf3fa;
+        background-color: $color-accent-700;
+        color: $color-light-500;
     }
 
     &:focus-visible {
-        outline: 2px solid #2f68cc;
+        outline: 2px solid $color-accent-700;
         outline-offset: 2px;
     }
 
     &:disabled,
     &[aria-disabled='true'] {
-        background-color: #234e99;
-        color: #8d9094;
+        background-color: $color-accent-900;
+        color: $color-light-900;
         cursor: not-allowed;
     }
 }
@@ -144,7 +144,7 @@
     background: transparent;
     border: none;
     border-radius: 2px;
-    color: #397df6;
+    color: $color-accent-500;
     font: inherit;
     font-size: 14px;
     font-weight: 600;
@@ -153,20 +153,20 @@
     transition: color 0.15s ease;
 
     &:hover:not([aria-disabled='true']) {
-        color: #73a5ff;
+        color: $color-accent-100;
     }
 
     &:active:not([aria-disabled='true']) {
-        color: #2f68cc;
+        color: $color-accent-700;
     }
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
         outline-offset: 2px;
     }
 
     &[aria-disabled='true'] {
-        color: #234e99;
+        color: $color-accent-900;
         cursor: not-allowed;
     }
 }

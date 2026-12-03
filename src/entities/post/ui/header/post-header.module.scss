@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .header {
     display: flex;
     align-items: center;
@@ -11,7 +13,7 @@
     gap: 12px;
     font-weight: 600;
     font-size: 16px;
-    color: var(--color-light-100);
+    color: $color-light-100;
 }
 
 .author-link {
@@ -25,7 +27,7 @@
 .subtext {
     font-weight: 400;
     font-size: 12px;
-    color: var(--color-light-900);
+    color: $color-light-900;
 }
 
 .subtext {

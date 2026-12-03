@@ -11,9 +11,9 @@
     width: 100%;
     margin-bottom: 24px;
     padding: 6px 24px 5px;
-    border: 1px solid $error;
+    border: 1px solid $color-danger-500;
     border-radius: 2px;
-    background-color: #660a1d;
+    background-color: $color-danger-900;
     font-size: 14px;
     line-height: 24px;
     text-align: center;
@@ -27,7 +27,7 @@
     height: 228px;
     margin-bottom: 60px;
     border-radius: 2px;
-    background-color: #171717;
+    background-color: $color-dark-500;
 }
 
 /* По макету от фото до кнопки Save 36px. 18px уже даёт блок кнопок в Modal, добавляем ещё 18 */

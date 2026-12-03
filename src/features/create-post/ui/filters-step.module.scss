@@ -1,4 +1,5 @@
 @use '@/shared/styles/scroll' as *;
+@use '@/shared/styles/vars' as *;
 
 /* Слева фото, справа плитки. Высота окна под шапкой из макета */
 .step {
@@ -34,14 +35,14 @@
     padding: 0;
     border: none;
     background: none;
-    color: #fff;
+    color: $color-light-100;
     font: inherit; /* кнопка сама шрифт страницы не берёт */
     font-size: 16px;
     line-height: 24px;
     cursor: pointer;
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
         outline-offset: 2px;
     }
 

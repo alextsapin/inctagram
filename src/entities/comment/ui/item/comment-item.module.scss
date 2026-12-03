@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .item {
     display: flex;
     gap: 12px;
@@ -7,7 +9,7 @@
 .wrapper {
     flex: 1;
     font-weight: 300;
-    color: var(--color-light-100);
+    color: $color-light-100;
     min-width: 0;
     line-height: 1.6;
 }
@@ -32,7 +34,7 @@
     display: flex;
     gap: 12px;
     font-size: 12px;
-    color: var(--color-light-900);
+    color: $color-light-900;
     font-weight: 400;
 
     span {
@@ -49,11 +51,11 @@
     cursor: pointer;
 
     &:hover {
-        color: var(--color-light-100);
+        color: $color-light-100;
     }
 
     &:focus-visible {
-        outline: 2px solid var(--color-accent-500, #fff);
+        outline: 2px solid $color-accent-500;
         outline-offset: 2px;
         border-radius: 2px;
     }

@@ -1,3 +1,6 @@
+@use 'sass:color';
+@use '@/shared/styles/vars' as *;
+
 /* Шаг занимает всё окно под шапкой: кнопки лежат поверх фото */
 .step {
     position: relative;
@@ -34,17 +37,17 @@
     padding: 0;
     border: none;
     border-radius: 2px;
-    background-color: rgb(23 23 23 / 80%);
-    color: #fff;
+    background-color: color.change($color-dark-500, $alpha: 0.8);
+    color: $color-light-100;
     cursor: pointer;
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
         outline-offset: 2px;
     }
 
     &[aria-expanded='true'] {
-        color: #397df6;
+        color: $color-accent-500;
     }
 }
 
@@ -87,10 +90,10 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background-color: #8d9094;
+    background-color: $color-light-900;
 }
 
 /* Точка фото, которое сейчас на экране */
 .current {
-    background-color: #397df6;
+    background-color: $color-accent-500;
 }
