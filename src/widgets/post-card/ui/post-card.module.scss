@@ -1,9 +1,10 @@
+@use 'sass:color';
 @use 'sass:math';
+@use '@/shared/styles/vars' as *;
 
 $card-width: 234px;
 $post-height: 240px;
 $avatar-size: 36px;
-$accent: #397df6;
 
 /* Отступы по макету: фото, строка автора и блок с датой и текстом идут
    через 12px. Сверху 16px: вместе с нижним отступом счётчика (20px)
@@ -28,7 +29,7 @@ $accent: #397df6;
     height: $avatar-size;
     overflow: hidden;
     border-radius: 50%;
-    background-color: $accent;
+    background-color: $color-accent-500;
 }
 
 .carousel-wrapper {
@@ -84,7 +85,7 @@ $accent: #397df6;
 
     /* По макету между датой и текстом поста 3px */
     margin-bottom: 3px;
-    color: rgb(255 255 255 / 60%);
+    color: color.change($color-light-100, $alpha: 0.6);
 }
 
 .author-name {
@@ -101,7 +102,7 @@ $accent: #397df6;
     padding: 0;
     border: 0;
     background: none;
-    color: $accent;
+    color: $color-accent-500;
     font: inherit;
     cursor: pointer;
 }

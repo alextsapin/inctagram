@@ -23,7 +23,7 @@ export const LikeCommentButton = ({ commentId, isLiked }: Props): React.JSX.Elem
             onClick={toggleLike}
             isActive={isLike}
         >
-            {isLike ? <HeartFilledIcon color="red" /> : <HeartIcon />}
+            {isLike ? <HeartFilledIcon /> : <HeartIcon />}
         </IconButton>
     );
 };

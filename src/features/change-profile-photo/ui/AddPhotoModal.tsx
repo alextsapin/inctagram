@@ -2,13 +2,12 @@
 
 import { useRef, useState } from 'react';
 
-import Image from 'next/image';
 import type { Area, Point } from 'react-easy-crop';
 
 import { AVATAR_FORMAT_ERROR_MESSAGE } from '@/entities/profile';
-import imageOutline from '@/shared/assets/image-outline.svg';
 import { getCroppedImage, type PhotoRules, validatePhoto } from '@/shared/lib';
 import { Button } from '@/shared/ui/button';
+import { ImageIcon } from '@/shared/ui/icons';
 import { Modal } from '@/shared/ui/modal';
 import { PhotoCropper } from '@/shared/ui/photo-cropper';
 
@@ -176,11 +175,10 @@ export const AddPhotoModal = ({
                 ) : (
                     <>
                         <div className={css.placeholder}>
-                            <Image
-                                src={imageOutline}
-                                alt=""
+                            <ImageIcon
                                 width={ICON_SIZE}
                                 height={ICON_SIZE}
+                                aria-hidden="true"
                             />
                         </div>
 

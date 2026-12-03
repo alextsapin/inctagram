@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 // src/features/edit-post/ui/EditPostForm.module.scss
 .form {
     display: flex;
@@ -13,30 +15,30 @@
 }
 
 .label {
-    color: var(--color-light-900, #8d9094);
+    color: $color-light-900;
     font-size: 14px;
 }
 
 .textarea {
     width: 100%;
     min-height: 120px;
-    background: var(--color-dark-500, #171717);
-    border: 1px solid #4c4c4c;
+    background: $color-dark-500;
+    border: 1px solid $color-dark-100;
     border-radius: 4px;
-    color: var(--color-light-100, white);
+    color: $color-light-100;
     padding: 12px;
     font-family: inherit;
     resize: none;
     outline: none;
 
     &:focus {
-        border-color: var(--color-accent-300, #4c8dff);
+        border-color: $color-accent-300;
     }
 }
 
 .counter {
     text-align: right;
-    color: var(--color-light-900, #8d9094);
+    color: $color-light-900;
     font-size: 12px;
     margin-top: 8px;
 }

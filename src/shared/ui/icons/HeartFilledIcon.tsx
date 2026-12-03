@@ -1,7 +1,12 @@
 import type { SVGProps } from 'react';
 import React from 'react';
 
-export const HeartFilledIcon = (props: SVGProps<SVGSVGElement>): React.JSX.Element => {
+import css from './heart-filled-icon.module.scss';
+
+export const HeartFilledIcon = ({
+    className,
+    ...props
+}: SVGProps<SVGSVGElement>): React.JSX.Element => {
     return (
         <svg
             width="20"
@@ -9,6 +14,7 @@ export const HeartFilledIcon = (props: SVGProps<SVGSVGElement>): React.JSX.Eleme
             viewBox="0 0 20 17"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
+            className={className ? `${css.icon} ${className}` : css.icon}
             {...props}
         >
             <path

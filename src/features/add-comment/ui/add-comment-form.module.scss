@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .form {
     display: flex;
     align-items: center;
@@ -10,12 +12,12 @@
     background: transparent;
     border: none;
     outline: none;
-    color: var(--color-light-100, white);
+    color: $color-light-100;
     font-size: 14px;
     line-height: 1.5;
 
     &::placeholder {
-        color: var(--color-light-900, #8e8e8e);
+        color: $color-light-900;
     }
 
     &:disabled {
@@ -26,7 +28,7 @@
 .submit-btn {
     background: transparent;
     border: none;
-    color: var(--color-accent-500, #0095f6);
+    color: $color-accent-500;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
@@ -35,7 +37,7 @@
     flex-shrink: 0;
 
     &:disabled {
-        color: var(--color-accent-500, #0095f6);
+        color: $color-accent-500;
         opacity: 0.3;
         cursor: default;
     }

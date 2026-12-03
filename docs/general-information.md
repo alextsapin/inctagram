@@ -39,7 +39,6 @@ src/
 │   ├── ui/EditProfileForm.tsx          # форма
 │   └── index.ts                        # export { EditProfileForm, useUpdateProfile }
 ├── features/change-profile-photo/      # фото профиля
-│   ├── assets/                         # иконки из Figma
 │   ├── ui/ProfilePhoto.tsx             # аватарка, кнопка загрузки, крестик удаления
 │   ├── ui/AddPhotoModal.tsx            # окно «Add a Profile Photo»
 │   ├── ui/DeletePhotoModal.tsx         # окно «Delete Photo»
@@ -47,7 +46,7 @@ src/
 ├── shared/lib/validatePhoto.ts         # проверка формата и размера фото, общая с постами
 ├── shared/lib/getCroppedImage.ts       # вырезает выбранную область фото, общая с постами
 ├── shared/ui/photo-cropper/            # фото под рамкой обрезки, общее с постами
-├── shared/assets/image-outline.svg     # иконка заглушки, общая с постами
+├── shared/ui/icons/                    # иконки фото и удаления, общие с постами
 └── shared/ui/date-picker/              # проп fullWidth и ввод даты с маской
 ```
 

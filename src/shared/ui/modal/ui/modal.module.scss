@@ -1,14 +1,17 @@
+@use 'sass:color';
+@use '@/shared/styles/vars' as *;
+
 .modal {
     box-sizing: border-box;
     max-width: calc(100vw - 32px);
     padding: 0;
-    border: 1px solid #4c4c4c;
+    border: 1px solid $color-dark-100;
     border-radius: 2px;
-    background-color: #333;
-    color: #fff;
+    background-color: $color-dark-300;
+    color: $color-light-100;
 
     &::backdrop {
-        background-color: rgb(0 0 0 / 60%);
+        background-color: color.change($color-dark-900, $alpha: 0.6);
     }
 }
 
@@ -18,7 +21,7 @@
     justify-content: space-between;
     gap: 16px;
     padding: 12px 24px;
-    border-bottom: 1px solid #4c4c4c;
+    border-bottom: 1px solid $color-dark-100;
 }
 
 /* Своя шапка: три колонки, заголовок ровно по центру */
@@ -49,7 +52,7 @@
     padding: 0;
     border: none;
     background: none;
-    color: #fff;
+    color: $color-light-100;
     cursor: pointer;
 
     &:focus {
@@ -57,12 +60,12 @@
     }
 
     &:focus-visible {
-        outline: 1px solid #397df6;
+        outline: 1px solid $color-accent-500;
         border-radius: 2px;
     }
 
     &:hover {
-        color: #8d9094;
+        color: $color-light-900;
     }
 }
 

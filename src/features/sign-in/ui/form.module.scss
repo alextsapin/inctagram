@@ -15,7 +15,7 @@
 }
 
 .error {
-    color: $error;
+    color: $color-danger-500;
     font-size: 12px;
 }
 
@@ -24,16 +24,7 @@
     justify-content: flex-end;
     margin-top: 20px;
     margin-bottom: 8px;
-
-    a {
-        color: #8c8c8c;
-        text-decoration: none;
-        font-size: 14px;
-
-        &:hover {
-            text-decoration: underline;
-        }
-    }
+    font-size: 14px;
 }
 
 .redirect {
@@ -42,15 +33,6 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    color: #fff;
+    color: $color-light-100;
     font-size: 14px;
-
-    a {
-        color: #397df6;
-        text-decoration: none;
-
-        &:hover {
-            text-decoration: underline;
-        }
-    }
 }

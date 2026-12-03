@@ -1,3 +1,6 @@
+@use 'sass:color';
+@use '@/shared/styles/vars' as *;
+
 .root {
     position: relative;
     width: 100%;
@@ -13,10 +16,10 @@
     width: 100%;
     height: 36px;
     padding: 6px 12px;
-    border: 1px solid #4c4c4c;
+    border: 1px solid $color-dark-100;
     border-radius: 2px;
     background-color: transparent;
-    color: #fff;
+    color: $color-light-100;
     font: inherit;
     font-size: 16px;
     line-height: 24px;
@@ -28,24 +31,24 @@
     }
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
     }
 
     /* Hover не действует на открытый список: у него своя белая рамка */
     &:hover:not(:disabled, .open) {
-        border-color: #8d9094;
+        border-color: $color-light-900;
     }
 
     &:disabled {
-        color: #4c4c4c;
+        color: $color-dark-100;
         cursor: not-allowed;
     }
 }
 
 /* Открытый список: поле и список сливаются в один белый блок */
 .open {
-    border-color: #fff;
-    background-color: #171717;
+    border-color: $color-light-100;
+    background-color: $color-dark-500;
 }
 
 .value {
@@ -58,12 +61,12 @@
 }
 
 .placeholder {
-    color: #8d9094;
+    color: $color-light-900;
 }
 
 .arrow {
     flex-shrink: 0;
-    color: #fff;
+    color: $color-light-100;
 }
 
 /* В открытом списке стрелка смотрит вверх */
@@ -83,10 +86,12 @@
     margin: 0;
     padding: 0;
     overflow-y: auto;
-    border: 1px solid #fff;
+    border: 1px solid $color-light-100;
     border-radius: 0 0 2px 2px;
-    background-color: #171717;
-    box-shadow: -1px -1px 2px rgb(0 0 0 / 10%), 1px 1px 2px rgb(0 0 0 / 10%);
+    background-color: $color-dark-500;
+    box-shadow:
+        -1px -1px 2px color.change($color-dark-900, $alpha: 0.1),
+        1px 1px 2px color.change($color-dark-900, $alpha: 0.1);
     list-style: none;
 }
 
@@ -97,7 +102,7 @@
     gap: 12px;
     height: 36px;
     padding: 6px 12px;
-    color: #fff;
+    color: $color-light-100;
     font-size: 16px;
     line-height: 24px;
     cursor: pointer;
@@ -105,6 +110,6 @@
 
 /* Подсвеченный пункт: мышь или стрелки */
 .active {
-    background-color: #333;
-    color: #397df6;
+    background-color: $color-dark-300;
+    color: $color-accent-500;
 }

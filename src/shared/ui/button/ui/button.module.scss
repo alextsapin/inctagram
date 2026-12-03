@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .button {
     display: inline-flex;
     align-items: center;
@@ -7,7 +9,7 @@
     border: 1px solid transparent;
     border-radius: 2px;
     background-color: transparent;
-    color: #fff;
+    color: $color-light-100;
     font: inherit;
     font-size: 14px;
     font-weight: 600;
@@ -16,7 +18,7 @@
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 
     &:focus-visible {
-        outline: 2px solid #2f68cc;
+        outline: 2px solid $color-accent-700;
         outline-offset: 0;
     }
 
@@ -26,82 +28,82 @@
 }
 
 .primary {
-    background-color: #397df6;
+    background-color: $color-accent-500;
 
     &:hover:not(:disabled) {
-        background-color: #73a5ff;
+        background-color: $color-accent-100;
     }
 
     &:active:not(:disabled) {
-        background-color: #2f68cc;
-        color: #edf3fa;
+        background-color: $color-accent-700;
+        color: $color-light-500;
     }
 
     &:disabled {
-        background-color: #234e99;
-        color: #8d9094;
+        background-color: $color-accent-900;
+        color: $color-light-900;
     }
 }
 
 .secondary {
-    background-color: #333;
+    background-color: $color-dark-300;
 
     &:hover:not(:disabled) {
-        background-color: #4c4c4c;
+        background-color: $color-dark-100;
     }
 
     &:active:not(:disabled) {
-        background-color: #212121;
+        background-color: $color-dark-200;
     }
 
     &:focus-visible {
-        outline: 1px solid #4c8dff;
+        outline: 1px solid $color-accent-300;
     }
 
     &:disabled {
-        background-color: #171717;
-        color: #8d9094;
+        background-color: $color-dark-500;
+        color: $color-light-900;
     }
 }
 
 .outlined {
-    border-color: #397df6;
-    color: #397df6;
+    border-color: $color-accent-500;
+    color: $color-accent-500;
 
     &:hover:not(:disabled) {
-        border-color: #73a5ff;
-        color: #73a5ff;
+        border-color: $color-accent-100;
+        color: $color-accent-100;
     }
 
     &:active:not(:disabled) {
-        border-color: #2f68cc;
-        color: #2f68cc;
+        border-color: $color-accent-700;
+        color: $color-accent-700;
     }
 
     &:focus-visible {
-        border-color: #2f68cc;
-        color: #2f68cc;
+        border-color: $color-accent-700;
+        color: $color-accent-700;
     }
 
     &:disabled {
-        border-color: #234e99;
-        color: #234e99;
+        border-color: $color-accent-900;
+        color: $color-accent-900;
     }
 }
 
 .text {
-    color: #397df6;
+    color: $color-accent-500;
 
     &:hover:not(:disabled) {
-        color: #73a5ff;
+        color: $color-accent-100;
     }
 
     &:active:not(:disabled) {
-        color: #2f68cc;
+        color: $color-accent-700;
     }
 
     &:disabled {
-        color: #234e99;
+        color: $color-accent-900;
     }
 }
 

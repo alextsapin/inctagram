@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .page {
     min-height: 100vh;
     display: flex;
@@ -9,8 +11,8 @@
 .container {
     width: 100%;
     max-width: 972px;
-    background: var(--color-dark-300, #8d9094);
-    border: 1px solid var(--color-dark-300, #363636);
+    background: $color-dark-300;
+    border: 1px solid $color-dark-300;
     border-radius: 5px;
     overflow: hidden;
     display: flex;
@@ -23,7 +25,7 @@
     align-items: center;
     gap: 24px;
     padding: 16px 24px;
-    border-bottom: 1px solid var(--color-dark-100, #363636);
+    border-bottom: 1px solid $color-dark-100;
 }
 
 .back-btn {
@@ -33,7 +35,7 @@
     background: none;
     border: none;
     padding: 0;
-    color: var(--color-light-900, #8e8e8e);
+    color: $color-light-900;
     font-size: 14px;
     font-weight: 500;
     font-family: inherit;
@@ -41,7 +43,7 @@
     transition: color 0.2s ease;
 
     &:hover {
-        color: var(--color-light-100, #fff);
+        color: $color-light-100;
         text-decoration: none;
     }
 }
@@ -50,5 +52,5 @@
     margin: 0;
     font-size: 20px;
     font-weight: 600;
-    color: var(--color-light-100, #fff);
+    color: $color-light-100;
 }

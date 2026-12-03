@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .language {
     display: flex;
     align-items: center;
@@ -6,19 +8,19 @@
     max-width: 163px;
     height: 36px;
     padding: 0 12px;
-    border: 1px solid #4c4c4c;
+    border: 1px solid $color-dark-100;
     background: transparent;
-    color: #fff;
+    color: $color-light-100;
     font: inherit;
     font-size: 14px;
     cursor: pointer;
 
     &:hover {
-        border-color: #999;
+        border-color: $color-light-900;
     }
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
         outline-offset: 2px;
     }
 }
@@ -43,8 +45,8 @@
     left: 0;
     z-index: 10;
     width: 100%;
-    background: #171717;
-    border: 1px solid #4c4c4c;
+    background: $color-dark-500;
+    border: 1px solid $color-dark-100;
 }
 
 .option {
@@ -55,18 +57,18 @@
     padding: 10px 12px;
     background: transparent;
     border: none;
-    color: #fff;
+    color: $color-light-100;
     font: inherit;
     font-size: 14px;
     text-align: left;
     cursor: pointer;
 
     &:hover {
-        background: #333;
+        background: $color-dark-300;
     }
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
         outline-offset: -2px;
     }
 }

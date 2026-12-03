@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .list {
     display: flex;
     flex-direction: column;
@@ -7,6 +9,6 @@
 .empty {
     padding: 32px 16px;
     text-align: center;
-    color: var(--color-light-900, #8e8e8e);
+    color: $color-light-900;
     font-size: 14px;
 }
