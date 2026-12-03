@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { useCurrentUser } from '@/entities/session';
 import { Language } from '@/features/change-language';
 import { Skeleton } from '@/shared/ui/skeleton';
-import logo from '@/widgets/header/assets/logo.svg';
+import logo from '@/widgets/header/assets/logo.png';
 import css from '@/widgets/header/ui/header.module.scss';
 
 const AUTH_LINK_WIDTH = 68;
@@ -96,7 +96,7 @@ export const Header = (): React.JSX.Element => {
             >
                 {showLogo && (
                     <Link href="/" className={css.logo}>
-                        <Image src={logo} width={124} height={25} priority alt="logo" />
+                        <Image src={logo} width={180} height={45} priority alt="logo" />
                     </Link>
                 )}
 
