@@ -57,13 +57,6 @@ $avatar-size: 36px;
     color: inherit;
 }
 
-.author-avatar {
-    flex-shrink: 0;
-    width: $avatar-size;
-    height: $avatar-size;
-    border-radius: 50%;
-}
-
 @mixin text($weight, $size, $line-height) {
     margin: 0;
     font-family: Inter, sans-serif;
