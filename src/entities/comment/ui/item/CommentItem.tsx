@@ -27,7 +27,7 @@ export const CommentItem = ({
             <div className={s.wrapper}>
                 <div className={s.content}>
                     <p className={s.text}>
-                        <span className={s.username}>{author.username} </span>
+                        <span className={s.username}>{`${author.username} `}</span>
                         {text}
                     </p>
 
@@ -35,10 +35,10 @@ export const CommentItem = ({
                 </div>
                 <div className={s.meta}>
                     <time dateTime={createdAt} suppressHydrationWarning>
-                        {formatRelativeTime(createdAt)}{' '}
+                        {`${formatRelativeTime(createdAt)} `}
                     </time>
 
-                    {likesCount > 0 && <span> Like: {likesCount}</span>}
+                    {likesCount > 0 && <span>{` Like: ${likesCount}`}</span>}
 
                     {onReply && (
                         <button

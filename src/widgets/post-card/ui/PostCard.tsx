@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from 'react';
 
-import Image from 'next/image';
 import Link from 'next/link';
 
 import { Carousel, type PostImage } from '@/entities/post';
 import { formatRelativeTime } from '@/shared/lib/formatRelativeTime';
+import { Avatar } from '@/shared/ui/avatar';
 
 import styles from './post-card.module.scss';
 
@@ -69,13 +69,7 @@ export const PostCard = ({
                 className={styles.author}
             >
                 <div className={styles['author-avatar-wrapper']}>
-                    <Image
-                        className={styles['author-avatar']}
-                        src={authorAvatar}
-                        alt={`${username} avatar`}
-                        fill
-                        sizes="36px"
-                    />
+                    <Avatar src={authorAvatar} alt={`${username} avatar`} size={36} />
                 </div>
                 <h3 className={styles['author-name']}>{username}</h3>
             </Link>
@@ -85,8 +79,7 @@ export const PostCard = ({
                 </time>
 
                 <p className={styles['post-text']}>
-                    {visibleText}
-                    {isTextTruncated && '...'}{' '}
+                    {`${visibleText}${isTextTruncated ? '...' : ''} `}
                     {text.length > INITIAL_TEXT_LENGTH && (
                         <button
                             type="button"

@@ -8,13 +8,7 @@ type Props = {
     size?: number;
 };
 
-export const Avatar = ({ src, alt, size }: Props): React.JSX.Element => (
-    <Image
-        src={src}
-        alt={alt}
-        width={size}
-        height={size}
-        sizes={`${size}px`}
-        className={s.avatar}
-    />
+// eslint-disable-next-line no-magic-numbers
+export const Avatar = ({ src, alt, size = 36 }: Props): React.JSX.Element => (
+    <Image src={src} alt={alt} width={size} height={size} className={s.avatar} />
 );
