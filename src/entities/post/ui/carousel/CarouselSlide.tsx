@@ -13,18 +13,33 @@ const SPINNER_SIZE = 40;
 
 type Props = {
     slide: PostImage;
-    sizes: string;
+    size: 'small' | 'medium';
 };
 
 // Одно фото карусели. Пока фото не загрузилось, на тёмном фоне крутится спиннер,
 // а не значок «сломанной» картинки. Сразу после публикации фото ещё нет в хранилище
 // (ссылка отвечает 404), поэтому хук повторяет загрузку
-export const CarouselSlide = ({ slide, sizes }: Props): React.JSX.Element => {
-    const { attempt, isLoaded, isWaiting, isGivenUp, handleLoad, handleError } =
-        useImageRetry();
+export const CarouselSlide = ({ slide, size }: Props): React.JSX.Element => {
+    // eslint-disable-next-line prettier/prettier
+    const { attempt, isLoaded, isWaiting, isGivenUp, handleLoad, handleError } = useImageRetry();
+
+    const SMALL_IMAGE_WIDTH = 234;
+    const SMALL_IMAGE_HEIGHT = 240;
+    const MEDIUM_IMAGE_SIZES = '(max-width: 480px) 100vw, 480px';
 
     // Время вышло: спиннер убираем, остаётся тёмный фон
     const isLoading = !isLoaded && !isGivenUp;
+
+    const imageDimensions =
+        size === 'small'
+            ? {
+                  width: SMALL_IMAGE_WIDTH,
+                  height: SMALL_IMAGE_HEIGHT,
+              }
+            : {
+                  fill: true as const,
+                  sizes: MEDIUM_IMAGE_SIZES,
+              };
 
     return (
         <div className={s.viewport}>
@@ -41,8 +56,7 @@ export const CarouselSlide = ({ slide, sizes }: Props): React.JSX.Element => {
                     key={`${slide.url}-${attempt}`}
                     src={slide.url}
                     alt={slide.alt || ''}
-                    fill
-                    sizes={sizes}
+                    {...imageDimensions}
                     priority
                     className={`${s.image} ${isLoaded ? s.loaded : ''}`}
                     onLoad={handleLoad}

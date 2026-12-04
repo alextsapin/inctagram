@@ -35,7 +35,6 @@ export const Carousel = ({
 }: Props): React.JSX.Element => {
     const [index, setIndex] = useState(initialIndex);
     const total = slides.length;
-    const imageSizes = size === 'small' ? '234px' : '(max-width: 480px) 100vw, 480px';
 
     const goTo = (next: number): void => {
         if (total === 0) return;
@@ -53,9 +52,7 @@ export const Carousel = ({
     }
 
     if (total === 1) {
-        const slide = (
-            <CarouselSlide key={slides[0].url} slide={slides[0]} sizes={imageSizes} />
-        );
+        const slide = <CarouselSlide key={slides[0].url} slide={slides[0]} size={size} />;
 
         return (
             <div className={s.container}>
@@ -82,14 +79,14 @@ export const Carousel = ({
                     <CarouselSlide
                         key={slides[index].url}
                         slide={slides[index]}
-                        sizes={imageSizes}
+                        size={size}
                     />
                 </Link>
             ) : (
                 <CarouselSlide
                     key={slides[index].url}
                     slide={slides[index]}
-                    sizes={imageSizes}
+                    size={size}
                 />
             )}
 
