@@ -79,8 +79,7 @@ export const PostCard = ({
                 </time>
 
                 <p className={styles['post-text']}>
-                    {visibleText}
-                    {isTextTruncated && '...'}{' '}
+                    {`${visibleText}${isTextTruncated ? '...' : ''} `}
                     {text.length > INITIAL_TEXT_LENGTH && (
                         <button
                             type="button"
