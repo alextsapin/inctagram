@@ -45,12 +45,8 @@ export const Carousel = ({
 
     if (total === 0) {
         return (
-            <div
-                className={s['no-image']}
-                role="img"
-                aria-label="Изображения отсутствуют"
-            >
-                <span>Нет изображений</span>
+            <div className={s['no-image']} role="img" aria-label="No images">
+                <span>No images</span>
             </div>
         );
     }

@@ -22,7 +22,7 @@ export const CommentsSection = ({
     const comments = MOCK_COMMENTS.filter(c => c.postId === postId);
 
     if (comments.length === 0) {
-        return <div className={s.empty}>Пока нет комментариев. Будь первым!</div>;
+        return <div className={s.empty}>No comments yet. Be the first!</div>;
     }
 
     return (
