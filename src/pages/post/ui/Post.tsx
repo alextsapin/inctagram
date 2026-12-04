@@ -8,11 +8,14 @@ import { Alert } from '@/shared/ui/alert';
 import { Modal } from '@/shared/ui/modal';
 import { PostViewer, PostViewerSkeleton } from '@/widgets/post-viewer';
 
+import css from './post.module.scss';
+
 type Props = {
     postId: string;
     isModal?: boolean;
 };
-const POST_MODAL_WIDTH = 975;
+// Ширина окна поста из макета
+const POST_MODAL_WIDTH = 972;
 
 export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     const router = useRouter();
@@ -26,6 +29,10 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     const isOwnPost = Boolean(
         currentUser && post && currentUser.userId === post.author.id,
     );
+    // Сайдбар на странице под окном есть у вошедшего пользователя, а пока вход
+    // проверяется, на его месте скелетон. Тогда окно встаёт по центру контента
+    // справа от сайдбара, над колонкой профиля, как в макете
+    const modalClass = isAuthed || isAuthPending ? css['with-sidebar'] : undefined;
 
     const handleClose = (): void => {
         if (isModal) {
@@ -50,7 +57,13 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
 
     if (isLoading) {
         return (
-            <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
+            <Modal
+                open
+                onClose={handleClose}
+                width={POST_MODAL_WIDTH}
+                closeOutside
+                className={modalClass}
+            >
                 <PostViewerSkeleton />
             </Modal>
         );
@@ -100,7 +113,13 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     );
 
     return (
-        <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
+        <Modal
+            open
+            onClose={handleClose}
+            width={POST_MODAL_WIDTH}
+            closeOutside
+            className={modalClass}
+        >
             {viewer}
         </Modal>
     );

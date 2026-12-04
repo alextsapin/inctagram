@@ -33,7 +33,8 @@ type ModalProps = {
     noPadding?: boolean; // тело без отступов: фото прилегает к краям окна
     actions?: React.ReactNode; // кнопки внизу окна (OK, Yes / No)
     actionsAlign?: 'end' | 'between'; // кнопки справа или по краям
-    closeOutside?: boolean; // крестик снаружи окна, в правом верхнем углу экрана
+    closeOutside?: boolean; // крестик снаружи окна, у его правого верхнего угла
+    className?: string; // свой класс окна, например чтобы сдвинуть его
     children: React.ReactNode;
 };
 
@@ -49,6 +50,7 @@ export const Modal = ({
     actions,
     actionsAlign = 'end',
     closeOutside = false,
+    className,
     children,
 }: ModalProps): React.JSX.Element => {
     const dialogRef = useRef<HTMLDialogElement>(null);
@@ -110,6 +112,10 @@ export const Modal = ({
         .filter(Boolean)
         .join(' ');
 
+    const modalClass = [css.modal, closeOutside && css['modal-close-outside'], className]
+        .filter(Boolean)
+        .join(' ');
+
     const actionsClass = [
         css.actions,
         actionsAlign === 'between' && css['actions-between'],
@@ -134,7 +140,7 @@ export const Modal = ({
         // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
         <dialog
             ref={dialogRef}
-            className={css.modal}
+            className={modalClass}
             style={{ width }}
             aria-labelledby={title ? titleId : undefined}
             onKeyDown={handleKeyDown}
