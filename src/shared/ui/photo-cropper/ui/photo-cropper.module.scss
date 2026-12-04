@@ -1,9 +1,12 @@
+@use 'sass:color';
+@use '@/shared/styles/vars' as *;
+
 /* Область с фото. Её размеры задаёт родитель через className,
    а внутри библиотека сама растягивает свой блок на всю площадь */
 .cropper {
     position: relative;
     overflow: hidden;
-    background-color: #171717;
+    background-color: $color-dark-500;
 }
 
 /* Затемнение вокруг рамки, цвет из макета.
@@ -11,5 +14,5 @@
    в <head> после наших, и с одним классом они бы перебили наши */
 .cropper .crop-area {
     border: none;
-    color: rgb(23 23 23 / 87%);
+    color: color.change($color-dark-500, $alpha: 0.87);
 }

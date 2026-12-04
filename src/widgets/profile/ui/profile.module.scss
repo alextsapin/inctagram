@@ -43,7 +43,7 @@
     width: clamp(96px, 18vw, 204px);
     height: clamp(96px, 18vw, 204px);
     border-radius: 50%;
-    background-color: #d9d9d9;
+    background-color: $color-light-700;
     animation: pulse 1.5s ease-in-out infinite;
 }
 
@@ -59,7 +59,7 @@
     width: 30%;
     height: 36px;
     border-radius: 4px;
-    background-color: #d9d9d9;
+    background-color: $color-light-700;
     animation: pulse 1.5s ease-in-out infinite;
 }
 
@@ -67,7 +67,7 @@
     width: 60%;
     height: 24px;
     border-radius: 4px;
-    background-color: #d9d9d9;
+    background-color: $color-light-700;
     animation: pulse 1.5s ease-in-out infinite;
 }
 
@@ -75,7 +75,7 @@
     width: 80%;
     height: 24px;
     border-radius: 4px;
-    background-color: #d9d9d9;
+    background-color: $color-light-700;
     animation: pulse 1.5s ease-in-out infinite;
 }
 
@@ -101,7 +101,7 @@
     align-items: center;
     gap: 12px;
     padding: 32px 0;
-    color: $error;
+    color: $color-danger-500;
     font-size: 16px;
     line-height: 24px;
 }
@@ -111,19 +111,19 @@
     padding: 0 24px;
     border-radius: 2px;
     border: none;
-    background-color: #397df6;
-    color: #fff;
+    background-color: $color-accent-500;
+    color: $color-light-100;
     font-size: 16px;
     font-weight: 600;
     line-height: 24px;
     cursor: pointer;
 
     &:hover {
-        background-color: #73a5ff;
+        background-color: $color-accent-100;
     }
 
     &:active {
-        background-color: #2f68cc;
+        background-color: $color-accent-700;
     }
 }
 

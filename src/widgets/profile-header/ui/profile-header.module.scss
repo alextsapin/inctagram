@@ -20,7 +20,7 @@
     height: clamp(96px, 18vw, 204px);
     border-radius: 50%;
     overflow: hidden;
-    background-color: #d9d9d9;
+    background-color: $color-light-700;
 }
 
 .content {
@@ -58,7 +58,7 @@
 
 .badge {
     flex-shrink: 0;
-    color: #397df6;
+    color: $color-accent-500;
 }
 
 .actions {

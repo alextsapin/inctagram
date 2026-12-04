@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 /* ---------- Поле ---------- */
 
 .root {
@@ -23,10 +25,10 @@
     min-width: 158px;
     height: 36px;
     padding: 6px 12px;
-    border: 1px solid #4c4c4c;
+    border: 1px solid $color-dark-100;
     border-radius: 2px;
-    background-color: #171717;
-    color: #fff;
+    background-color: $color-dark-500;
+    color: $color-light-100;
     font: inherit;
     font-size: 16px;
     line-height: 24px;
@@ -38,36 +40,36 @@
     }
 
     &:focus-visible {
-        border-color: #397df6;
-        outline: 1px solid #397df6;
+        border-color: $color-accent-500;
+        outline: 1px solid $color-accent-500;
     }
 
     &:disabled {
-        color: #4c4c4c;
+        color: $color-dark-100;
         cursor: not-allowed;
     }
 
     &:hover:not(:disabled) {
-        border-color: #8d9094;
+        border-color: $color-light-900;
     }
 }
 
 .error {
-    border-color: #cc1439;
-    color: #cc1439;
+    border-color: $color-danger-500;
+    color: $color-danger-500;
 
     &:focus-visible {
-        border-color: #cc1439;
-        outline-color: #cc1439;
+        border-color: $color-danger-500;
+        outline-color: $color-danger-500;
     }
 
     &:hover:not(:disabled) {
-        border-color: #cc1439;
+        border-color: $color-danger-500;
     }
 }
 
 .placeholder {
-    color: #8d9094;
+    color: $color-light-900;
 }
 
 /* Поле DatePicker с вводом с клавиатуры: рамка общая, внутри input и кнопка-иконка.
@@ -76,13 +78,13 @@
     cursor: text;
 
     &:focus-within {
-        border-color: #397df6;
-        outline: 1px solid #397df6;
+        border-color: $color-accent-500;
+        outline: 1px solid $color-accent-500;
     }
 
     &.error:focus-within {
-        border-color: #cc1439;
-        outline-color: #cc1439;
+        border-color: $color-danger-500;
+        outline-color: $color-danger-500;
     }
 }
 
@@ -100,11 +102,11 @@
     }
 
     &::placeholder {
-        color: #8d9094;
+        color: $color-light-900;
     }
 
     &:disabled {
-        color: #4c4c4c;
+        color: $color-dark-100;
         cursor: not-allowed;
     }
 }
@@ -125,11 +127,11 @@
     /* Видно, что фокус именно на иконке, а не в поле ввода */
     &:focus-visible {
         border-radius: 2px;
-        outline: 1px solid #397df6;
+        outline: 1px solid $color-accent-500;
     }
 
     &:disabled {
-        color: #4c4c4c;
+        color: $color-dark-100;
         cursor: not-allowed;
     }
 }
@@ -147,10 +149,10 @@
     box-sizing: border-box;
     width: 300px;
     padding: 16px 24px;
-    border: 1px solid #333;
+    border: 1px solid $color-dark-300;
     border-radius: 2px;
-    background-color: #171717;
-    color: #fff;
+    background-color: $color-dark-500;
+    color: $color-light-100;
     font-size: 16px;
     line-height: 24px;
 }
@@ -176,7 +178,7 @@
     padding: 0;
     border: none;
     border-radius: 50%;
-    background-color: #333;
+    background-color: $color-dark-300;
     cursor: pointer;
 
     &:focus {
@@ -184,18 +186,18 @@
     }
 
     &:focus-visible {
-        outline: 1px solid #397df6;
+        outline: 1px solid $color-accent-500;
     }
 
     &:hover {
-        background-color: #4c4c4c;
+        background-color: $color-dark-100;
     }
 }
 
 .chevron {
     width: 16px;
     height: 16px;
-    fill: #fff;
+    fill: $color-light-100;
 }
 
 .caption {
@@ -215,7 +217,7 @@
     width: 36px;
     height: 24px;
     padding: 0;
-    color: #8d9094;
+    color: $color-light-900;
     font-weight: 400;
 }
 
@@ -229,15 +231,15 @@
 }
 
 .weekend {
-    color: #f23d61;
+    color: $color-danger-300;
 }
 
 .outside {
-    color: #8d9094;
+    color: $color-light-900;
 }
 
 .today {
-    color: #397df6;
+    color: $color-accent-500;
     font-weight: 700;
 }
 
@@ -254,18 +256,18 @@
 }
 
 .selected .day-button {
-    background-color: #234e99;
-    color: #fff;
+    background-color: $color-accent-900;
+    color: $color-light-100;
 }
 
 /* Период: полоса от начала до конца, края скруглены */
 
 .range-start {
-    background: linear-gradient(to right, transparent 50%, #234e99 50%);
+    background: linear-gradient(to right, transparent 50%, $color-accent-900 50%);
 }
 
 .range-end {
-    background: linear-gradient(to left, transparent 50%, #234e99 50%);
+    background: linear-gradient(to left, transparent 50%, $color-accent-900 50%);
 }
 
 .range-start.range-end {
@@ -273,7 +275,7 @@
 }
 
 .range-middle {
-    background-color: #234e99;
+    background-color: $color-accent-900;
 }
 
 .range-middle .day-button {
@@ -288,10 +290,10 @@
 }
 
 .day .day-button:focus-visible {
-    outline: 1px solid #397df6;
+    outline: 1px solid $color-accent-500;
 }
 
 .day .day-button:hover {
-    background-color: #397df6;
-    color: #fff;
+    background-color: $color-accent-500;
+    color: $color-light-100;
 }

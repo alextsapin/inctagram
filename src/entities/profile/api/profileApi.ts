@@ -2,7 +2,12 @@ import { isAxiosError } from 'axios';
 
 import { instance } from '@/shared/api';
 
-import type { Profile, UpdateProfileDto, UploadAvatarResponse } from '../model/types';
+import type {
+    OwnProfile,
+    Profile,
+    UpdateProfileDto,
+    UploadAvatarResponse,
+} from '../model/types';
 
 import { createAvatarFormData } from './createAvatarFormData';
 
@@ -39,6 +44,14 @@ export const profileApi = {
 
             throw error;
         }
+    },
+
+    // GET /api/v1/profile — свой профиль со всеми полями формы настроек.
+    // Access token добавляет interceptor instance.
+    async getOwnProfile(): Promise<OwnProfile> {
+        const { data } = await instance.get<OwnProfile>('/api/v1/profile');
+
+        return data;
     },
 
     // PUT /api/v1/profile (UpdateProfileDto). Access token добавляет

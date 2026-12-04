@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 /* Слева фото, справа автор и описание. Высота окна под шапкой из макета */
 .step {
     display: flex;
@@ -12,7 +14,7 @@
     flex-grow: 1;
     align-self: flex-start;
     padding: 24px 24px 18px;
-    border-bottom: 1px solid #4c4c4c;
+    border-bottom: 1px solid $color-dark-100;
 
     /* Поле высотой 120px, как в макете, и размер не меняется.
        Правило внутри .details сильнее resize: vertical у общего Textarea,
@@ -38,7 +40,7 @@
 }
 
 .label {
-    color: #8d9094;
+    color: $color-light-900;
     font-size: 14px;
     line-height: 24px;
 }
@@ -46,7 +48,7 @@
 /* Счётчик справа под полем */
 .counter {
     margin: 0;
-    color: #8d9094;
+    color: $color-light-900;
     font-size: 12px;
     line-height: 16px;
     text-align: right;

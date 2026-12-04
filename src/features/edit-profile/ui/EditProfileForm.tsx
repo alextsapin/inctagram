@@ -10,35 +10,46 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
-import { Profile } from '@/entities/profile';
+import { normalizeProfileError, type OwnProfile } from '@/entities/profile';
+import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { DatePicker } from '@/shared/ui/date-picker';
 import { Input } from '@/shared/ui/input';
 import { Select } from '@/shared/ui/select';
+import { useSuccessAlert } from '@/shared/ui/success-alert';
 import { Textarea } from '@/shared/ui/textarea';
 
 import { isValidDraft } from '../model/isValidDraft';
 import { CITY_OPTIONS, COUNTRY_OPTIONS } from '../model/options';
 import {
+    toFormField,
+    toFormValues,
+    toUpdateProfileDto,
+} from '../model/profileFormValues';
+import {
     aboutMeRules,
-    dateOfBirthRules,
+    getDateOfBirthRules,
     firstNameRules,
     lastNameRules,
     usernameRules,
 } from '../model/rules';
 import type { EditProfileValues } from '../model/types';
+import { useUpdateProfile } from '../model/useUpdateProfile';
 
 import css from './edit-profile-form.module.scss';
 
 const PROFILE_DRAFT_KEY = 'profile-settings-draft';
+// Текст из ТЗ. «Success!» перед ним Alert дописывает сам
+const SAVED_MESSAGE = 'Your settings are saved!';
 
 type EditProfileFormProps = {
-    user: Profile;
+    // Свой профиль из GET /api/v1/profile: им заполняются поля
+    profile: OwnProfile;
     photo?: React.ReactNode;
 };
 
 export const EditProfileForm = ({
-    user,
+    profile,
     photo,
 }: EditProfileFormProps): React.JSX.Element => {
     const {
@@ -49,21 +60,37 @@ export const EditProfileForm = ({
         reset,
         trigger,
         getValues,
+        setError,
         formState: { errors, isValid },
     } = useForm<EditProfileValues>({
         mode: 'onTouched',
-        defaultValues: {
-            username: user.username,
-            firstName: '',
-            lastName: '',
-            dateOfBirth: undefined,
-            country: '',
-            city: '',
-            aboutMe: '',
-        },
+        // Форма появляется на экране, когда профиль уже загружен (это делает
+        // EditProfile). Когда профиль обновится, поля обновит эффект ниже
+        defaultValues: toFormValues(profile),
     });
+    const { mutate: updateProfile, isPending } = useUpdateProfile();
+    const showSuccess = useSuccessAlert();
+    // Ошибка, которую не к чему привязать под полем: сервер недоступен и т. п.
+    const [serverError, setServerError] = useState<string | null>(null);
+
     const searchParams = useSearchParams();
     const [shouldValidate, setShouldValidate] = useState(false);
+
+    // Профиль обновился: сохранили или перезапросили при возврате на вкладку.
+    // Нетронутые поля берут свежие данные, а то, что пользователь уже начал
+    // менять, остаётся (keepDirtyValues). Иначе форма показывала бы старые
+    // значения и отправила бы их, хотя пользователь их не трогал.
+    // keepErrors и keepTouched: без них reset стёр бы показанные ошибки,
+    // например «младше 13 лет», и кнопка была бы неактивна без объяснения.
+    // Этот эффект стоит до восстановления черновика: при первом показе формы
+    // сначала профиль, потом черновик поверх него
+    useEffect(() => {
+        reset(toFormValues(profile), {
+            keepDirtyValues: true,
+            keepErrors: true,
+            keepTouched: true,
+        });
+    }, [profile, reset]);
 
     useEffect(() => {
         const shouldRestore = searchParams?.get('restore') === '1';
@@ -81,12 +108,18 @@ export const EditProfileForm = ({
                 const parsedDraft: unknown = JSON.parse(draft);
 
                 if (isValidDraft(parsedDraft)) {
-                    reset({
-                        ...parsedDraft,
-                        dateOfBirth: parsedDraft.dateOfBirth
-                            ? new Date(parsedDraft.dateOfBirth)
-                            : undefined,
-                    });
+                    // keepDefaultValues: исходными остаются данные профиля, а поля
+                    // черновика считаются изменёнными. Тогда обновление профиля
+                    // (эффект выше) их не затрёт
+                    reset(
+                        {
+                            ...parsedDraft,
+                            dateOfBirth: parsedDraft.dateOfBirth
+                                ? new Date(parsedDraft.dateOfBirth)
+                                : null,
+                        },
+                        { keepDefaultValues: true },
+                    );
 
                     setShouldValidate(true);
                 }
@@ -136,8 +169,34 @@ export const EditProfileForm = ({
     const country = useWatch({ control, name: 'country' });
     const cityOptions = CITY_OPTIONS[country] ?? [];
 
-    const onSubmit = (): void => {
-        // TODO: отправить данные, когда в API появится эндпоинт обновления профиля
+    const onSubmit = (values: EditProfileValues): void => {
+        setServerError(null);
+
+        const dto = toUpdateProfileDto(values, profile);
+
+        // Ничего не изменилось: запрос не нужен, данные на сервере уже такие
+        if (Object.keys(dto).length === 0) {
+            showSuccess(SAVED_MESSAGE);
+
+            return;
+        }
+
+        updateProfile(dto, {
+            onSuccess: () => showSuccess(SAVED_MESSAGE),
+            onError: error => {
+                normalizeProfileError(error).forEach(({ field, message }) => {
+                    const formField = field ? toFormField(field) : undefined;
+
+                    // Ошибку поля (409 — username занят, 400 — неверное значение)
+                    // показываем под этим полем, остальные — в Alert
+                    if (formField) {
+                        setError(formField, { message });
+                    } else {
+                        setServerError(message);
+                    }
+                });
+            },
+        });
     };
 
     return (
@@ -211,13 +270,14 @@ export const EditProfileForm = ({
                         <Controller
                             name="dateOfBirth"
                             control={control}
-                            rules={dateOfBirthRules}
+                            rules={getDateOfBirthRules(profile.dateOfBirth !== null)}
                             render={({ field }) => (
                                 <DatePicker
                                     id="dateOfBirth"
-                                    value={field.value}
+                                    value={field.value ?? undefined}
                                     onChange={date => {
-                                        field.onChange(date);
+                                        // Пустую дату храним как null (см. EditProfileValues)
+                                        field.onChange(date ?? null);
                                         // У календаря нет blur. Вызываем onBlur сами,
                                         // чтобы форма сразу проверила дату (режим onTouched)
                                         field.onBlur();
@@ -230,13 +290,17 @@ export const EditProfileForm = ({
                         {errors.dateOfBirth && (
                             <span className={css.error}>
                                 {errors.dateOfBirth.message}{' '}
-                                <Link
-                                    href="/privacy-policy?from=settings"
-                                    className={css['error-link']}
-                                    onClick={saveDraft}
-                                >
-                                    Privacy Policy
-                                </Link>
+                                {/* Ссылка нужна только к ошибке возраста (type validate),
+                                    а не к пустому полю (type required) */}
+                                {errors.dateOfBirth.type === 'validate' && (
+                                    <Link
+                                        href="/privacy-policy?from=settings"
+                                        className={css['error-link']}
+                                        onClick={saveDraft}
+                                    >
+                                        Privacy Policy
+                                    </Link>
+                                )}
                             </span>
                         )}
                     </div>
@@ -309,11 +373,21 @@ export const EditProfileForm = ({
             </div>
 
             <div className={css.footer}>
-                {/* Кнопка неактивна, пока в форме есть ошибки или пустые обязательные поля */}
-                <Button type="submit" disabled={!isValid}>
+                {/* Кнопка неактивна, пока в форме есть ошибки или пустые обязательные
+                    поля, и пока идёт сохранение */}
+                <Button type="submit" disabled={!isValid || isPending}>
                     Save Changes
                 </Button>
             </div>
+
+            {serverError && (
+                <Alert
+                    open
+                    onClose={() => setServerError(null)}
+                    type="error"
+                    message={serverError}
+                />
+            )}
         </form>
     );
 };

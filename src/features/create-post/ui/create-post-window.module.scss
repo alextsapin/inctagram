@@ -1,9 +1,11 @@
+@use '@/shared/styles/vars' as *;
+
 .back {
     display: flex;
     padding: 0;
     border: none;
     background: none;
-    color: #fff;
+    color: $color-light-100;
     cursor: pointer;
 
     /* Неактивна, пока Next готовит файлы или Publish отправляет пост */

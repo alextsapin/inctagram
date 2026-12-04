@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .container {
     width: 100%;
     height: auto;
@@ -30,7 +32,7 @@
 
 .forma {
     padding: 18px 0;
-    border-bottom: 1px solid var(--color-dark-300, #f7fbff);
+    border-bottom: 1px solid $color-dark-300;
 }
 
 .meta-wrapper {
@@ -45,7 +47,7 @@
     border: none;
     padding: 0;
     margin-bottom: 12px;
-    color: var(--color-light-900, #8e8e8e);
+    color: $color-light-900;
     font-size: 14px;
     font-weight: 500;
     font-family: inherit;
@@ -53,11 +55,11 @@
     transition: color 0.2s ease;
 
     &:hover {
-        color: var(--color-light-100, #fff);
+        color: $color-light-100;
     }
 
     &:focus-visible {
-        outline: 2px solid var(--color-accent-500, #0095f6);
+        outline: 2px solid $color-accent-500;
         outline-offset: 2px;
         border-radius: 2px;
     }

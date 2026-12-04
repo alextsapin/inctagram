@@ -1,5 +1,7 @@
+@use '@/shared/styles/vars' as *;
+
 @mixin alert-variant($background-color, $border-color) {
-    color: white;
+    color: $color-light-100;
     background-color: $background-color;
     border-color: $border-color;
 }
@@ -22,11 +24,11 @@
     z-index: 500;
 
     &.success {
-        @include alert-variant(#0a6638, #14cc70);
+        @include alert-variant($color-success-900, $color-success-500);
     }
 
     &.error {
-        @include alert-variant(#660a1d, #cc1439);
+        @include alert-variant($color-danger-900, $color-danger-500);
     }
 }
 
@@ -41,7 +43,7 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: #fff;
+    color: $color-light-100;
     cursor: pointer;
 
     &:focus-visible {

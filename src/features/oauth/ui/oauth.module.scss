@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .buttons {
     display: flex;
     align-items: center;
@@ -22,7 +24,7 @@
     }
 
     &:focus-visible {
-        outline: 2px solid #397df6;
+        outline: 2px solid $color-accent-500;
         outline-offset: 3px;
     }
 }

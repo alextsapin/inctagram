@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .sidebar {
     display: flex;
     flex-direction: column;
@@ -5,8 +7,8 @@
     width: 220px;
     min-height: 660px;
     padding: 60px 0 24px;
-    border-right: 1px solid #333;
-    background-color: #0d0d0d;
+    border-right: 1px solid $color-dark-300;
+    background-color: $color-dark-700;
 
     /* Сайдбар прилипает при прокрутке контента справа (только на десктопе).
        top: 65px — высота шапки, чтобы сайдбар не перекрывал её.
@@ -39,17 +41,17 @@
     align-items: center;
     gap: 12px;
     padding: 0 24px;
-    color: #fff;
+    color: $color-light-100;
     font-size: 14px;
     font-weight: 500;
     line-height: 24px;
     text-decoration: none;
 
     &:hover {
-        color: #397df6;
+        color: $color-accent-500;
     }
 }
 
 .item-active {
-    color: #397df6;
+    color: $color-accent-500;
 }

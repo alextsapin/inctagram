@@ -6,5 +6,11 @@ export {
     normalizeProfileError,
     type ProfileError,
 } from './model/profileError';
-export type { Profile, UpdateProfileDto, UploadAvatarResponse } from './model/types';
+export type {
+    OwnProfile,
+    Profile,
+    UpdateProfileDto,
+    UploadAvatarResponse,
+} from './model/types';
+export { useOwnProfile } from './model/useOwnProfile';
 export { useProfile, type UseProfileResult } from './model/useProfile';

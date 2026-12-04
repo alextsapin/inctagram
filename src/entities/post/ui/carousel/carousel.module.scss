@@ -1,3 +1,4 @@
+@use 'sass:color';
 @use '@/shared/styles/vars' as *;
 
 .no-image {
@@ -6,9 +7,9 @@
     justify-content: center;
     width: 100%;
     aspect-ratio: 480 / 560;
-    background-color: var(--color-dark-200, #262626);
-    border: 1px solid var(--color-dark-100, #333);
-    color: var(--color-light-900, #8e8e8e);
+    background-color: $color-dark-200;
+    border: 1px solid $color-dark-100;
+    color: $color-light-900;
     font-size: 14px;
     font-weight: 500;
 }
@@ -30,7 +31,7 @@
     position: relative;
     width: 100%;
     height: 100%;
-    background-color: $dark;
+    background-color: $color-dark-700;
 
     img {
         object-fit: contain;
@@ -71,8 +72,8 @@
     transform: translateY(-50%);
     z-index: 10;
     border-radius: 0;
-    color: var(--color-light-100, #8e8e8e);
-    background: color-mix(in srgb, var(--color-dark-300, #000) 50%, transparent);
+    color: $color-light-100;
+    background: color-mix(in srgb, $color-dark-300 50%, transparent);
 }
 
 .btn-prev {
@@ -93,7 +94,7 @@
     gap: 12px;
     padding: 9px 10px;
     border-radius: 999px;
-    background: var(--color-dark-300);
+    background: $color-dark-300;
 
     button {
         padding: 0;
@@ -101,16 +102,16 @@
         width: 8px;
         height: 8px;
         border-radius: 50%;
-        background: var(--color-light-100, #fff);
+        background: $color-light-100;
         cursor: pointer;
         transition: background 0.2s ease, transform 0.2s ease;
 
         &:hover {
-            background: rgb(255 255 255 / 70%);
+            background: color.change($color-light-100, $alpha: 0.7);
         }
 
         &.active {
-            background: var(--color-accent-500);
+            background: $color-accent-500;
             transform: scale(1.2);
         }
     }
@@ -139,7 +140,7 @@
     gap: 8px;
     padding: 3px 8px;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--color-dark-300) 50%, transparent);
+    background: color-mix(in srgb, $color-dark-300 50%, transparent);
 
     button {
         width: 6px;

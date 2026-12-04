@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 @keyframes pulse {
     0% {
         opacity: 0.6;
@@ -13,7 +15,7 @@
 }
 
 .skeleton {
-    background-color: #363636; /* Темно-серый цвет заглушек */
+    background-color: $color-dark-300; /* Темно-серый цвет заглушек */
     border-radius: 4px;
     animation: pulse 1.5s ease-in-out infinite;
 }
@@ -24,8 +26,8 @@
     max-height: 560px;
     width: 100%;
     max-width: 972px;
-    background: #262626;
-    border: 1px solid #363636;
+    background: $color-dark-200;
+    border: 1px solid $color-dark-300;
     border-radius: 4px;
     overflow: hidden;
 }
@@ -35,13 +37,13 @@
     width: 100%;
     max-width: 490px;
     flex-shrink: 0;
-    border-right: 1px solid #363636;
+    border-right: 1px solid $color-dark-300;
 }
 
 .image-skeleton {
     width: 100%;
     height: 100%;
-    background-color: #1a1a1a;
+    background-color: $color-dark-500;
     animation: pulse 1.5s ease-in-out infinite;
 }
 
@@ -58,7 +60,7 @@
     align-items: center;
     gap: 12px;
     padding: 16px 24px;
-    border-bottom: 1px solid #363636;
+    border-bottom: 1px solid $color-dark-300;
 }
 
 .avatar {

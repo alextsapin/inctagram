@@ -1,3 +1,5 @@
+@use '@/shared/styles/vars' as *;
+
 .logout-btn {
     display: inline-flex;
     align-items: center;
@@ -6,7 +8,7 @@
     border: none;
     margin: 0;
     padding: 0 24px;
-    color: #fff;
+    color: $color-light-100;
     font-size: 16px;
     font-weight: 500;
     font-family: inherit;
@@ -15,18 +17,18 @@
     transition: opacity 0.2s ease, background-color 0.2s ease;
 
     &:hover {
-        color: #397df6;
+        color: $color-accent-500;
         text-decoration: underline;
     }
 
     &:focus-visible {
-        outline: 2px solid #fff;
+        outline: 2px solid $color-light-100;
         outline-offset: 2px;
     }
 }
 
 .error {
-    color: #ff4d4f;
+    color: $color-danger-300;
     font-size: 14px;
     margin-top: 12px;
     font-weight: 500;

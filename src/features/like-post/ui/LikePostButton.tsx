@@ -23,7 +23,7 @@ export const LikePostButton = ({ postId, isLiked }: Props): React.JSX.Element =>
             disabled={isPending}
             onClick={toggleLike}
         >
-            {isLike ? <HeartFilledIcon color="red" /> : <HeartIcon />}
+            {isLike ? <HeartFilledIcon /> : <HeartIcon />}
         </IconButton>
     );
 };

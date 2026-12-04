@@ -2,11 +2,9 @@
 
 import { useRef, useState } from 'react';
 
-import Image from 'next/image';
-
-import imageOutline from '@/shared/assets/image-outline.svg';
 import { ALLOWED_PHOTO_TYPES, validatePhoto } from '@/shared/lib';
 import { Button } from '@/shared/ui/button';
+import { ImageIcon } from '@/shared/ui/icons';
 
 import { POST_PHOTO_ERROR, POST_PHOTO_RULES } from '../model/photoRules';
 
@@ -69,7 +67,7 @@ export const AddPhotoStep = ({
             )}
 
             <div className={css.placeholder}>
-                <Image src={imageOutline} alt="" width={ICON_SIZE} height={ICON_SIZE} />
+                <ImageIcon width={ICON_SIZE} height={ICON_SIZE} aria-hidden="true" />
             </div>
 
             <div className={css.buttons}>
