@@ -8,7 +8,7 @@ type Props = {
 };
 export const PostGrid = ({ posts }: Props): React.JSX.Element => {
     if (posts.length === 0) {
-        return <div className={s.empty}>Постов пока нет</div>;
+        return <div className={s.empty}>No posts yet.</div>;
     }
 
     return (

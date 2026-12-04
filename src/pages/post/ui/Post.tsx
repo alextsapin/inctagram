@@ -62,7 +62,7 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
                 open
                 onClose={handleClose}
                 type="error"
-                message={error?.message || 'Не удалось загрузить пост'}
+                message={error?.message || 'Failed to load the post'}
             />
         );
     }
