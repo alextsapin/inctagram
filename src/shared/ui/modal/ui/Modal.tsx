@@ -34,7 +34,7 @@ type ModalProps = {
     actions?: React.ReactNode; // кнопки внизу окна (OK, Yes / No)
     actionsAlign?: 'end' | 'between'; // кнопки справа или по краям
     closeOutside?: boolean; // крестик снаружи окна, у его правого верхнего угла
-    className?: string; // свой класс окна, например чтобы сдвинуть его
+    centerOnContent?: boolean; // по центру контента справа от сайдбара, а не экрана
     children: React.ReactNode;
 };
 
@@ -50,7 +50,7 @@ export const Modal = ({
     actions,
     actionsAlign = 'end',
     closeOutside = false,
-    className,
+    centerOnContent = false,
     children,
 }: ModalProps): React.JSX.Element => {
     const dialogRef = useRef<HTMLDialogElement>(null);
@@ -112,7 +112,11 @@ export const Modal = ({
         .filter(Boolean)
         .join(' ');
 
-    const modalClass = [css.modal, closeOutside && css['modal-close-outside'], className]
+    const modalClass = [
+        css.modal,
+        closeOutside && css['modal-close-outside'],
+        centerOnContent && css['center-on-content'],
+    ]
         .filter(Boolean)
         .join(' ');
 

@@ -100,7 +100,12 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
 
     const renderSkeleton = (): React.JSX.Element =>
         isModal ? (
-            <Modal open onClose={navigateToPost} width={EDIT_POST_MODAL_WIDTH}>
+            <Modal
+                open
+                onClose={navigateToPost}
+                width={EDIT_POST_MODAL_WIDTH}
+                centerOnContent
+            >
                 <PostEditSkeleton />
             </Modal>
         ) : (
@@ -162,6 +167,7 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                     onClose={handleCloseAttempt}
                     width={EDIT_POST_MODAL_WIDTH}
                     closeOutside={false}
+                    centerOnContent
                 >
                     <PostEdit
                         post={post}

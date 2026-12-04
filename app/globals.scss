@@ -72,3 +72,13 @@ a {
 html:has(dialog:modal) {
     overflow: hidden;
 }
+
+/* Ширина сайдбара для модальных окон: на странице с сайдбаром окна встают по центру
+   контента справа от него, а не по центру экрана (src/shared/ui/modal/ui/modal.module.scss).
+   Сайдбар и его скелетон помечены атрибутом data-sidebar.
+   На экране до 768px сайдбар стоит над контентом, и окна остаются по центру экрана */
+@media (min-width: 769px) {
+    html:has([data-sidebar]) {
+        --sidebar-width: 220px;
+    }
+}
