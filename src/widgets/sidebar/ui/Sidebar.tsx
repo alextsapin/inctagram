@@ -119,10 +119,13 @@ const StatisticsIcon = (): React.JSX.Element => (
     </svg>
 );
 
+const MY_PROFILE_HREF = '/profile';
+const PROFILE_SETTINGS_HREF = '/profile/settings';
+
 const navItems: NavItem[] = [
     { label: 'Feed', href: '/feed', icon: <FeedIcon /> },
     { label: 'Create', href: '/create', icon: <CreateIcon /> },
-    { label: 'My Profile', href: '/profile', icon: <ProfileIcon /> },
+    { label: 'My Profile', href: MY_PROFILE_HREF, icon: <ProfileIcon /> },
     { label: 'Messenger', href: '/messenger', icon: <MessengerIcon /> },
     { label: 'Search', href: '/search', icon: <SearchIcon /> },
 ];
@@ -136,8 +139,24 @@ export const Sidebar = (): React.JSX.Element => {
     const pathname = usePathname();
     const { data: currentUser } = useCurrentUser();
 
-    const isActive = (href: string): boolean =>
-        pathname === href || Boolean(pathname?.startsWith(`${href}/`));
+    // My Profile ведёт сразу на /profile/<ник>. Через /profile был бы лишний шаг:
+    // эта страница сначала показывает «Loading profile…», а потом сама переходит в профиль.
+    // Пока пользователь не загрузился, оставляем /profile, она перенаправит сама.
+    const getHref = (href: string): string =>
+        href === MY_PROFILE_HREF && currentUser
+            ? `/profile/${encodeURIComponent(currentUser.username)}`
+            : href;
+
+    const isActive = (href: string): boolean => {
+        // Настройки профиля тоже относятся к своему профилю: My Profile остаётся подсвеченным
+        if (href === MY_PROFILE_HREF && pathname === PROFILE_SETTINGS_HREF) {
+            return true;
+        }
+
+        const target = getHref(href);
+
+        return pathname === target || Boolean(pathname?.startsWith(`${target}/`));
+    };
 
     return (
         <nav className={css.sidebar}>
@@ -145,7 +164,7 @@ export const Sidebar = (): React.JSX.Element => {
                 {navItems.map(item => (
                     <li key={item.label}>
                         <Link
-                            href={item.href}
+                            href={getHref(item.href)}
                             className={
                                 isActive(item.href)
                                     ? `${css.item} ${css['item-active']}`

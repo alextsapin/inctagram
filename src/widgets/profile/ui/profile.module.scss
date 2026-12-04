@@ -24,8 +24,10 @@
     line-height: 24px;
 }
 
-/* ============ Skeleton шапки (loading) ============ */
+/* ============ Скелетон профиля (ProfileSkeleton) ============ */
 
+/* Расположение как у шапки профиля (ProfileHeader): фото слева, строки справа,
+   на узком экране фото над строками. Сами серые блоки: общий Skeleton */
 .skeleton {
     display: flex;
     gap: 38px;
@@ -38,59 +40,12 @@
     }
 }
 
-.skeleton-avatar {
-    flex-shrink: 0;
-    width: clamp(96px, 18vw, 204px);
-    height: clamp(96px, 18vw, 204px);
-    border-radius: 50%;
-    background-color: $color-light-700;
-    animation: pulse 1.5s ease-in-out infinite;
-}
-
 .skeleton-content {
     display: flex;
     flex-direction: column;
     gap: 20px;
     width: 100%;
     min-width: 0;
-}
-
-.skeleton-name {
-    width: 30%;
-    height: 36px;
-    border-radius: 4px;
-    background-color: $color-light-700;
-    animation: pulse 1.5s ease-in-out infinite;
-}
-
-.skeleton-stats {
-    width: 60%;
-    height: 24px;
-    border-radius: 4px;
-    background-color: $color-light-700;
-    animation: pulse 1.5s ease-in-out infinite;
-}
-
-.skeleton-description {
-    width: 80%;
-    height: 24px;
-    border-radius: 4px;
-    background-color: $color-light-700;
-    animation: pulse 1.5s ease-in-out infinite;
-}
-
-@keyframes pulse {
-    0% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: 0.4;
-    }
-
-    100% {
-        opacity: 1;
-    }
 }
 
 /* ============ Ошибка загрузки профиля ============ */
