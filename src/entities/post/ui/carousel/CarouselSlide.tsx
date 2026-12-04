@@ -13,12 +13,13 @@ const SPINNER_SIZE = 40;
 
 type Props = {
     slide: PostImage;
+    sizes: string;
 };
 
 // Одно фото карусели. Пока фото не загрузилось, на тёмном фоне крутится спиннер,
 // а не значок «сломанной» картинки. Сразу после публикации фото ещё нет в хранилище
 // (ссылка отвечает 404), поэтому хук повторяет загрузку
-export const CarouselSlide = ({ slide }: Props): React.JSX.Element => {
+export const CarouselSlide = ({ slide, sizes }: Props): React.JSX.Element => {
     const { attempt, isLoaded, isWaiting, isGivenUp, handleLoad, handleError } =
         useImageRetry();
 
@@ -41,7 +42,7 @@ export const CarouselSlide = ({ slide }: Props): React.JSX.Element => {
                     src={slide.url}
                     alt={slide.alt || ''}
                     fill
-                    sizes="(max-width: 480px) 100vw, 480px"
+                    sizes={sizes}
                     priority
                     className={`${s.image} ${isLoaded ? s.loaded : ''}`}
                     onLoad={handleLoad}

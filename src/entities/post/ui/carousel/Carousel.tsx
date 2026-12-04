@@ -35,6 +35,7 @@ export const Carousel = ({
 }: Props): React.JSX.Element => {
     const [index, setIndex] = useState(initialIndex);
     const total = slides.length;
+    const imageSizes = size === 'small' ? '234px' : '(max-width: 480px) 100vw, 480px';
 
     const goTo = (next: number): void => {
         if (total === 0) return;
@@ -52,7 +53,9 @@ export const Carousel = ({
     }
 
     if (total === 1) {
-        const slide = <CarouselSlide key={slides[0].url} slide={slides[0]} />;
+        const slide = (
+            <CarouselSlide key={slides[0].url} slide={slides[0]} sizes={imageSizes} />
+        );
 
         return (
             <div className={s.container}>
@@ -76,10 +79,18 @@ export const Carousel = ({
             {/* key по ссылке: при переключении фото попытки загрузки считаются заново */}
             {slideHref ? (
                 <Link href={slideHref} className={s['slide-link']} aria-label="Open post">
-                    <CarouselSlide key={slides[index].url} slide={slides[index]} />
+                    <CarouselSlide
+                        key={slides[index].url}
+                        slide={slides[index]}
+                        sizes={imageSizes}
+                    />
                 </Link>
             ) : (
-                <CarouselSlide key={slides[index].url} slide={slides[index]} />
+                <CarouselSlide
+                    key={slides[index].url}
+                    slide={slides[index]}
+                    sizes={imageSizes}
+                />
             )}
 
             <IconButton
