@@ -6,6 +6,9 @@
 }
 
 html {
+    --font-inter: var(--font-inter-core), var(--font-inter-cyrillic-extended),
+        var(--font-inter-vietnamese), var(--font-inter-latin-extended), var(--font-inter-greek);
+
     height: 100%;
 }
 
@@ -25,6 +28,13 @@ body {
     line-height: 24px;
     color: $color-light-100;
     background: $color-dark-700;
+}
+
+button,
+input,
+textarea,
+select {
+    font-family: inherit;
 }
 
 h1 {
