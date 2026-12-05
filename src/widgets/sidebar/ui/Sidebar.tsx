@@ -154,6 +154,12 @@ export const Sidebar = (): React.JSX.Element => {
             : href;
 
     const isActive = (href: string): boolean => {
+        // Пока идёт переход в свой профиль, подсвечен только My Profile. На месте контента
+        // уже скелетон профиля, и старый пункт (например, Feed) подсвечивать незачем
+        if (isProfilePending) {
+            return href === MY_PROFILE_HREF;
+        }
+
         // Настройки профиля тоже относятся к своему профилю: My Profile остаётся подсвеченным
         if (href === MY_PROFILE_HREF && pathname === PROFILE_SETTINGS_HREF) {
             return true;
