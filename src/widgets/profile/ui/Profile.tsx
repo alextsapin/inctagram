@@ -6,6 +6,7 @@ import { InfinitePostGrid } from '@/entities/post';
 import { useProfile } from '@/entities/profile';
 import { ProfileHeader } from '@/widgets/profile-header';
 import { ProfileLayout } from '@/widgets/profile-layout';
+import { ProfileSkeleton } from '@/widgets/profile-skeleton';
 
 import css from './profile.module.scss';
 
@@ -51,14 +52,11 @@ export const Profile = ({
         );
     }
 
-    // Первичная загрузка шапки: skeleton на месте фото+username+About me,
-    // не весь экран, потому что посты загружаются параллельно.
+    // Первичная загрузка профиля: скелетон шапки и сетки постов
     if (isPending) {
         return (
             <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
-                <div className={css.content}>
-                    <ProfileHeaderSkeleton />
-                </div>
+                <ProfileSkeleton />
             </ProfileLayout>
         );
     }
@@ -136,15 +134,3 @@ export const Profile = ({
         </ProfileLayout>
     );
 };
-
-// Скелетон шапки: фото+username+About me в виде пульсирующих блоков.
-const ProfileHeaderSkeleton = (): React.JSX.Element => (
-    <div className={css.skeleton} role="status" aria-label="Loading profile">
-        <div className={css['skeleton-avatar']} />
-        <div className={css['skeleton-content']}>
-            <div className={css['skeleton-name']} />
-            <div className={css['skeleton-stats']} />
-            <div className={css['skeleton-description']} />
-        </div>
-    </div>
-);
