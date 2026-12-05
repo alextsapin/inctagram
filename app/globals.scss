@@ -1,4 +1,5 @@
 @use '@/shared/styles/reset.css';
+@use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
 * {
@@ -7,6 +8,13 @@
 
 html {
     height: 100%;
+
+    /* Место под полосу прокрутки занято всегда. Когда открыта модалка и полоса
+       прячется (overflow: hidden ниже), страница под окном не сдвигается */
+    scrollbar-gutter: stable;
+
+    /* Полоса прокрутки всей страницы в стиле проекта, а не стандартная браузерная */
+    @include custom-scrollbar;
 }
 
 html,
