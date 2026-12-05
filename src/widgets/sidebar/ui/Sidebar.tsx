@@ -1,11 +1,15 @@
 'use client';
 
+import { useState } from 'react';
+
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { useCurrentUser } from '@/entities/session';
 import { LogoutButton } from '@/features/log-out';
 
+import { LinkPendingSpinner } from './LinkPendingSpinner';
+import { ProfilePendingSkeleton } from './ProfilePendingSkeleton';
 import css from './sidebar.module.scss';
 
 type NavItem = {
@@ -138,6 +142,8 @@ const bottomItems: NavItem[] = [
 export const Sidebar = (): React.JSX.Element => {
     const pathname = usePathname();
     const { data: currentUser } = useCurrentUser();
+    // Идёт переход в свой профиль по ссылке My Profile (сообщает LinkPendingSpinner)
+    const [isProfilePending, setIsProfilePending] = useState(false);
 
     // My Profile ведёт сразу на /profile/<ник>. Через /profile был бы лишний шаг:
     // эта страница сначала показывает «Loading profile…», а потом сама переходит в профиль.
@@ -174,6 +180,13 @@ export const Sidebar = (): React.JSX.Element => {
                         >
                             {item.icon}
                             <span>{item.label}</span>
+                            {/* Профиль собирается на сервере: пока ждём ответа, крутим
+                                спиннер и показываем скелетон профиля */}
+                            {item.href === MY_PROFILE_HREF && (
+                                <LinkPendingSpinner
+                                    onPendingChange={setIsProfilePending}
+                                />
+                            )}
                         </Link>
                     </li>
                 ))}
@@ -200,6 +213,11 @@ export const Sidebar = (): React.JSX.Element => {
                 </ul>
             </div>
             {currentUser && <LogoutButton userEmail={currentUser.email} />}
+
+            {/* Если уже в своём профиле, скелетон не нужен: он закрыл бы тот же профиль */}
+            {isProfilePending && pathname !== getHref(MY_PROFILE_HREF) && (
+                <ProfilePendingSkeleton />
+            )}
         </nav>
     );
 };

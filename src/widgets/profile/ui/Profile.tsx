@@ -6,9 +6,9 @@ import { InfinitePostGrid } from '@/entities/post';
 import { useProfile } from '@/entities/profile';
 import { ProfileHeader } from '@/widgets/profile-header';
 import { ProfileLayout } from '@/widgets/profile-layout';
+import { ProfileSkeleton } from '@/widgets/profile-skeleton';
 
 import css from './profile.module.scss';
-import { ProfileSkeleton } from './ProfileSkeleton';
 
 type ProfileProps = {
     username: string;

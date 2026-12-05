@@ -24,30 +24,6 @@
     line-height: 24px;
 }
 
-/* ============ Скелетон профиля (ProfileSkeleton) ============ */
-
-/* Расположение как у шапки профиля (ProfileHeader): фото слева, строки справа,
-   на узком экране фото над строками. Сами серые блоки: общий Skeleton */
-.skeleton {
-    display: flex;
-    gap: 38px;
-    max-width: 972px;
-    margin-bottom: 48px;
-
-    @media (max-width: 900px) {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-}
-
-.skeleton-content {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    width: 100%;
-    min-width: 0;
-}
-
 /* ============ Ошибка загрузки профиля ============ */
 
 .error {
