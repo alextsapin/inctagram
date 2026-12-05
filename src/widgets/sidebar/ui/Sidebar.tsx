@@ -153,6 +153,12 @@ export const Sidebar = (): React.JSX.Element => {
             ? `/profile/${encodeURIComponent(currentUser.username)}`
             : href;
 
+    // Открыт ли свой профиль. Ник сравниваем без учёта регистра, как в UserProfile:
+    // бэкенд находит профиль по нику в любом регистре, поэтому /profile/Anna
+    // и /profile/anna открывают один и тот же профиль
+    const isOwnProfileOpen =
+        pathname?.toLowerCase() === getHref(MY_PROFILE_HREF).toLowerCase();
+
     const isActive = (href: string): boolean => {
         // Пока идёт переход в свой профиль, подсвечен только My Profile. На месте контента
         // уже скелетон профиля, и старый пункт (например, Feed) подсвечивать незачем
@@ -162,6 +168,10 @@ export const Sidebar = (): React.JSX.Element => {
 
         // Настройки профиля тоже относятся к своему профилю: My Profile остаётся подсвеченным
         if (href === MY_PROFILE_HREF && pathname === PROFILE_SETTINGS_HREF) {
+            return true;
+        }
+
+        if (href === MY_PROFILE_HREF && isOwnProfileOpen) {
             return true;
         }
 
@@ -221,9 +231,7 @@ export const Sidebar = (): React.JSX.Element => {
             {currentUser && <LogoutButton userEmail={currentUser.email} />}
 
             {/* Если уже в своём профиле, скелетон не нужен: он закрыл бы тот же профиль */}
-            {isProfilePending && pathname !== getHref(MY_PROFILE_HREF) && (
-                <ProfilePendingSkeleton />
-            )}
+            {isProfilePending && !isOwnProfileOpen && <ProfilePendingSkeleton />}
         </nav>
     );
 };

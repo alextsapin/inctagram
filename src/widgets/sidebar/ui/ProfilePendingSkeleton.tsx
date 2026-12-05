@@ -11,14 +11,20 @@ import css from './sidebar.module.scss';
 // старую страницу.
 // Ставим скелетон туда, где у текущей страницы начинается <main>: справа от сайдбара
 // и под шапкой (на узком экране под сайдбаром). Там же потом появится профиль.
-// scrollY прибавляем, потому что после перехода страница прокрутится наверх.
+// Если начало <main> ушло выше экрана, после перехода Next прокрутит страницу наверх,
+// и профиль встанет сразу под шапкой: туда и ставим скелетон (прибавляем scrollY).
+// Если начало <main> ещё на экране (страница прокручена меньше высоты шапки), Next
+// её не прокручивает, и профиль встанет там же, где сейчас <main>.
 // Через портал в body: сайдбар прилипает при прокрутке (position: sticky), и всё,
 // что внутри него, рисуется под контентом страницы даже с большим z-index.
 // Показывается только в браузере (после клика), поэтому document уже есть
 export const ProfilePendingSkeleton = (): React.JSX.Element => {
     const main = document.querySelector('main')?.getBoundingClientRect();
     const position = main
-        ? { top: main.top + window.scrollY, left: main.left }
+        ? {
+              top: main.top >= 0 ? main.top : main.top + window.scrollY,
+              left: main.left,
+          }
         : undefined;
 
     return createPortal(
