@@ -35,7 +35,8 @@ import { Modal } from '@/shared/ui/modal';
 | `noPadding`           | `boolean`            | `false`      | Тело без отступов: фото прилегает к краям окна             |
 | `actions`             | `ReactNode`          | —            | Ряд кнопок внизу окна                                      |
 | `actionsAlign`        | `'end' \| 'between'` | `'end'`      | Кнопки прижаты вправо или разнесены по краям               |
-| `closeOutside`        | `boolean`            | `false`      | Крестик снаружи окна, в правом верхнем углу экрана         |
+| `closeOutside`        | `boolean`            | `false`      | Крестик снаружи окна, у его правого верхнего угла          |
+| `centerOnContent`     | `boolean`            | `false`      | По центру контента справа от сайдбара, а не экрана         |
 
 `headerLeft`, `headerRight`, `noPadding`, `actions` и `actionsAlign` работают только вместе с `title`: это части шапки и тела стандартного окна.
 
@@ -507,6 +508,7 @@ export const FollowersModal = ({
             onClose={onClose}
             title={`${count} Followers`}
             width={USERS_MODAL_WIDTH}
+            centerOnContent
         >
             <Input className={css.search} type="search" placeholder="Search" />
             {/* Строки списка: аватар, имя, кнопки Follow / Delete */}
@@ -623,7 +625,7 @@ export const AddProfilePhotoModal = ({
 
 ### 7. Шаги создания поста: своя шапка
 
-Шапка не стандартная: стрелка «назад» слева, заголовок по центру, синяя кнопка `Next` или `Publish` справа, крестика нет. Фото прилегает к краям окна. Для этого `headerLeft`, `headerRight` и `noPadding`.
+Шапка не стандартная: стрелка «назад» слева, заголовок по центру, синяя кнопка `Next` или `Publish` справа, крестика нет. Фото прилегает к краям окна. Для этого `headerLeft`, `headerRight` и `noPadding`. У шагов `Filters` и `Publication` ещё `centerOnContent`, а `Cropping` стоит по центру экрана (см. «Где стоит окно»).
 
 | Cropping (492)                     | Filters (972)                    | Publication (972)                        |
 | ---------------------------------- | -------------------------------- | ---------------------------------------- |
@@ -750,6 +752,7 @@ export const EditPostModal = ({
             width={EDIT_POST_MODAL_WIDTH}
             closeOnOverlayClick={false}
             noPadding
+            centerOnContent
         >
             {/* Слева фото, справа описание (Textarea) и кнопка Save Changes */}
             <EditPostForm />
@@ -774,7 +777,7 @@ const discardChanges = (): void => {
 
 ### 9. Просмотр поста: крестик снаружи
 
-Ширина 972px. Шапки нет, а крестик стоит **снаружи окна**, в правом верхнем углу экрана. Для этого `closeOutside` и окно без `title`.
+Ширина 972px. Шапки нет, а крестик стоит **снаружи окна**, у его правого верхнего угла. Для этого `closeOutside` и окно без `title`. Справа от окна остаётся 64px: 42px под крестик и 22px от крестика до края экрана, как в макете на экране 1280px. На экране уже 1100px столько места нет, и крестик встаёт над правым верхним углом окна. На экране ниже 640px окно целиком не помещается: оно прокручивается, а крестик стоит в правом верхнем углу экрана.
 
 | Пост (свой, чужой, с главной страницы) |
 | -------------------------------------- |
@@ -794,7 +797,13 @@ type PostModalProps = {
 
 export const PostModal = ({ open, onClose }: PostModalProps): React.JSX.Element => {
     return (
-        <Modal open={open} onClose={onClose} width={POST_MODAL_WIDTH} closeOutside>
+        <Modal
+            open={open}
+            onClose={onClose}
+            width={POST_MODAL_WIDTH}
+            closeOutside
+            centerOnContent
+        >
             {/* Слева карусель фото, справа автор, комментарии, лайки, поле комментария */}
             <PostView />
         </Modal>
@@ -832,7 +841,7 @@ export const PostModal = ({ open, onClose }: PostModalProps): React.JSX.Element 
 | Своя шапка      | три колонки: `headerLeft`, заголовок по центру, `headerRight`                   |
 | Заголовок       | 20px, жирный, высота строки 36px                                                |
 | Крестик         | белый, при наведении `#8D9094`, при фокусе с клавиатуры синяя обводка `#397DF6` |
-| Крестик снаружи | `position: fixed`, 60px сверху и 22px справа, как в макете                      |
+| Крестик снаружи | на 18px правее окна и на 12px выше, как в макете                                |
 | Тело            | отступы 30px 24px 36px, с `noPadding` без отступов                              |
 | Ряд `actions`   | прижат вправо, между кнопками 24px; с `between` разнесён по краям               |
 
@@ -848,6 +857,27 @@ html:has(dialog:modal) {
 ```
 
 Правило стоит на `html`, а не на `body`. В `globals.scss` у `html` задан `overflow-x: hidden`, поэтому прокручивается именно `html`, и `overflow: hidden` на `body` скролл не остановит.
+
+## Где стоит окно
+
+Обычно окно стоит по центру экрана. Так в макете стоят все небольшие окна: подтверждения (`Delete Post`, `Close Post`, `Unfollow`), `Log Out`, `Delete Photo`, загрузка фото, шаги `Add Photo` и `Cropping`.
+
+Большие окна над профилем стоят в макете по центру контента справа от сайдбара, над колонкой профиля. Для них `centerOnContent`:
+
+| Окно                           | Ширина |
+| ------------------------------ | ------ |
+| Просмотр поста                 | 972    |
+| Edit Post                      | 972    |
+| Шаги `Filters` и `Publication` | 972    |
+| Likes, Followers, Following    | 644    |
+
+На странице без сайдбара (гость, вход и регистрация) окно с `centerOnContent` тоже стоит по центру экрана.
+
+Как это устроено:
+
+1. `Sidebar` и `SidebarSkeleton` помечены атрибутом `data-sidebar`.
+2. В `app/globals.scss`: если на странице есть `[data-sidebar]`, задана переменная `--sidebar-width` (220px, берётся из `$sidebar-width` в `src/shared/styles/vars.scss`). На экране до 768px сайдбар стоит над контентом, переменной нет, и окна стоят по центру экрана.
+3. В `modal.module.scss` окно с `centerOnContent` сдвигается вправо на `--sidebar-width` и встаёт по центру колонки профиля. Если места меньше, сдвиг меньше: колонка шириной 972px (как окно поста) не подходит к правому краю экрана ближе 64px, как в макете на экране 1280px. Окно Likes стоит по центру той же колонки, как в макете. У окна поста с `closeOutside` в эти 64px помещается крестик.
 
 ## Использование в Next.js
 

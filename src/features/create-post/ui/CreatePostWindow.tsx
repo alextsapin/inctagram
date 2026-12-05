@@ -57,7 +57,7 @@ export const CreatePostWindow = ({
         setDescription,
     } = useCreatePost();
     const { mutateAsync: publishPost } = usePublishPost(userId);
-    const { title, width, back, next } = STEP_SETTINGS[state.step];
+    const { title, width, centerOnContent, back, next } = STEP_SETTINGS[state.step];
     const savedDraft = useSavedDraft(userId);
     const showSuccess = useSuccessAlert();
 
@@ -259,6 +259,7 @@ export const CreatePostWindow = ({
                 onClose={handleClose}
                 title={title}
                 width={width}
+                centerOnContent={centerOnContent}
                 headerLeft={headerLeft}
                 headerRight={back && headerRight}
                 // На всех шагах, кроме Add Photo, фото прилегает к краям окна, как в макете

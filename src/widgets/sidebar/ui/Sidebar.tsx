@@ -139,8 +139,10 @@ export const Sidebar = (): React.JSX.Element => {
     const isActive = (href: string): boolean =>
         pathname === href || Boolean(pathname?.startsWith(`${href}/`));
 
+    // data-sidebar: по нему модальные окна узнают, что слева сайдбар, и встают
+    // по центру контента справа от него (app/globals.scss)
     return (
-        <nav className={css.sidebar}>
+        <nav className={css.sidebar} data-sidebar>
             <ul className={css.list}>
                 {navItems.map(item => (
                     <li key={item.label}>
