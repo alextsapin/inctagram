@@ -11,7 +11,7 @@
 .content {
     display: flex;
     width: 100%;
-    max-width: 975px;
+    max-width: 972px; /* ширина окна поста из макета */
     height: 560px;
     background: $color-dark-300;
     border: 1px solid $color-dark-100;

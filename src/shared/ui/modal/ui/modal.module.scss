@@ -1,6 +1,11 @@
 @use 'sass:color';
 @use '@/shared/styles/vars' as *;
 
+/* Колонка под окно поста: окно 972px + по 64px с каждой стороны, как в макете
+   на экране 1280px. Справа в эти 64px помещается крестик снаружи окна.
+   Нужна в .center-on-content и в .close-outside */
+$post-column-width: 1100px;
+
 .modal {
     box-sizing: border-box;
     max-width: calc(100vw - 32px);
@@ -24,9 +29,13 @@
    Если места меньше, сдвиг меньше: колонка шириной 972px (как окно поста) не подходит
    к правому краю экрана ближе 64px, как в макете на экране 1280px. Там окно поста стоит
    на 244..1216px, а окно Likes по центру над ним. У окна поста в эти 64px помещается
-   крестик снаружи. 1100px = 972px + по 64px с каждой стороны */
+   крестик снаружи. Ширина этой колонки: $post-column-width */
 .center-on-content {
-    inset-inline-start: clamp(0px, 100vw - 1100px, var(--sidebar-width, 0px));
+    inset-inline-start: clamp(
+        0px,
+        100vw - #{$post-column-width},
+        var(--sidebar-width, 0px)
+    );
 }
 
 .header {
@@ -110,9 +119,9 @@
         right: -43px;
     }
 
-    /* Справа от окна не хватает места: крестик над правым верхним углом окна.
-       Окно поста 972px + по 64px с каждой стороны (см. .center-on-content) = 1100px */
-    @media (min-height: 640px) and (max-width: 1099px) {
+    /* Экран уже колонки под окно поста: справа от окна не хватает места,
+       и крестик встаёт над правым верхним углом окна */
+    @media (min-height: 640px) and (max-width: #{$post-column-width - 1px}) {
         right: -1px;
     }
 }

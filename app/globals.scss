@@ -79,6 +79,6 @@ html:has(dialog:modal) {
    На экране до 768px сайдбар стоит над контентом, и окна остаются по центру экрана */
 @media (min-width: 769px) {
     html:has([data-sidebar]) {
-        --sidebar-width: 220px;
+        --sidebar-width: #{$sidebar-width};
     }
 }
