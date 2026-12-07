@@ -180,8 +180,10 @@ export const Sidebar = (): React.JSX.Element => {
         return pathname === target || Boolean(pathname?.startsWith(`${target}/`));
     };
 
+    // data-sidebar: по нему модальные окна узнают, что слева сайдбар, и встают
+    // по центру контента справа от него (app/globals.scss)
     return (
-        <nav className={css.sidebar}>
+        <nav className={css.sidebar} data-sidebar>
             <ul className={css.list}>
                 {navItems.map(item => (
                     <li key={item.label}>
