@@ -1,0 +1,25 @@
+'use client';
+
+import { useMutation, type UseMutationResult } from '@tanstack/react-query';
+
+import { subscriptionApi } from '../api/subscriptionApi';
+
+import type { CheckoutResponse, CreateCheckoutDto } from './types';
+
+/**
+ * Создаёт платёжную сессию через `POST /api/v1/billing/checkout`.
+ *
+ * Возвращает `{ url }` — ссылку на страницу оплаты Stripe/PayPal. Редирект
+ * делает экран оплаты, хук только создаёт сессию.
+ *
+ * Кэш не трогает: в момент успеха подписка ещё не изменилась, оплата только
+ * предстоит. Инвалидация нужна по факту статуса PAID на экране возврата.
+ */
+export const useCreateCheckout = (): UseMutationResult<
+    CheckoutResponse,
+    Error,
+    CreateCheckoutDto
+> =>
+    useMutation({
+        mutationFn: (dto: CreateCheckoutDto) => subscriptionApi.createCheckout(dto),
+    });
