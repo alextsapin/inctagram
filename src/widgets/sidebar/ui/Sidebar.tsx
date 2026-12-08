@@ -1,11 +1,15 @@
 'use client';
 
+import { useState } from 'react';
+
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { useCurrentUser } from '@/entities/session';
 import { LogoutButton } from '@/features/log-out';
 
+import { LinkPendingSpinner } from './LinkPendingSpinner';
+import { ProfilePendingSkeleton } from './ProfilePendingSkeleton';
 import css from './sidebar.module.scss';
 
 type NavItem = {
@@ -119,10 +123,13 @@ const StatisticsIcon = (): React.JSX.Element => (
     </svg>
 );
 
+const MY_PROFILE_HREF = '/profile';
+const PROFILE_SETTINGS_HREF = '/profile/settings';
+
 const navItems: NavItem[] = [
     { label: 'Feed', href: '/feed', icon: <FeedIcon /> },
     { label: 'Create', href: '/create', icon: <CreateIcon /> },
-    { label: 'My Profile', href: '/profile', icon: <ProfileIcon /> },
+    { label: 'My Profile', href: MY_PROFILE_HREF, icon: <ProfileIcon /> },
     { label: 'Messenger', href: '/messenger', icon: <MessengerIcon /> },
     { label: 'Search', href: '/search', icon: <SearchIcon /> },
 ];
@@ -135,17 +142,53 @@ const bottomItems: NavItem[] = [
 export const Sidebar = (): React.JSX.Element => {
     const pathname = usePathname();
     const { data: currentUser } = useCurrentUser();
+    // Идёт переход в свой профиль по ссылке My Profile (сообщает LinkPendingSpinner)
+    const [isProfilePending, setIsProfilePending] = useState(false);
 
-    const isActive = (href: string): boolean =>
-        pathname === href || Boolean(pathname?.startsWith(`${href}/`));
+    // My Profile ведёт сразу на /profile/<ник>. Через /profile был бы лишний шаг:
+    // эта страница сначала показывает «Loading profile…», а потом сама переходит в профиль.
+    // Пока пользователь не загрузился, оставляем /profile, она перенаправит сама.
+    const getHref = (href: string): string =>
+        href === MY_PROFILE_HREF && currentUser
+            ? `/profile/${encodeURIComponent(currentUser.username)}`
+            : href;
 
+    // Открыт ли свой профиль. Ник сравниваем без учёта регистра, как в UserProfile:
+    // бэкенд находит профиль по нику в любом регистре, поэтому /profile/Anna
+    // и /profile/anna открывают один и тот же профиль
+    const isOwnProfileOpen =
+        pathname?.toLowerCase() === getHref(MY_PROFILE_HREF).toLowerCase();
+
+    const isActive = (href: string): boolean => {
+        // Пока идёт переход в свой профиль, подсвечен только My Profile. На месте контента
+        // уже скелетон профиля, и старый пункт (например, Feed) подсвечивать незачем
+        if (isProfilePending) {
+            return href === MY_PROFILE_HREF;
+        }
+
+        // Настройки профиля тоже относятся к своему профилю: My Profile остаётся подсвеченным
+        if (href === MY_PROFILE_HREF && pathname === PROFILE_SETTINGS_HREF) {
+            return true;
+        }
+
+        if (href === MY_PROFILE_HREF && isOwnProfileOpen) {
+            return true;
+        }
+
+        const target = getHref(href);
+
+        return pathname === target || Boolean(pathname?.startsWith(`${target}/`));
+    };
+
+    // data-sidebar: по нему модальные окна узнают, что слева сайдбар, и встают
+    // по центру контента справа от него (app/globals.scss)
     return (
-        <nav className={css.sidebar}>
+        <nav className={css.sidebar} data-sidebar>
             <ul className={css.list}>
                 {navItems.map(item => (
                     <li key={item.label}>
                         <Link
-                            href={item.href}
+                            href={getHref(item.href)}
                             className={
                                 isActive(item.href)
                                     ? `${css.item} ${css['item-active']}`
@@ -155,6 +198,13 @@ export const Sidebar = (): React.JSX.Element => {
                         >
                             {item.icon}
                             <span>{item.label}</span>
+                            {/* Профиль собирается на сервере: пока ждём ответа, крутим
+                                спиннер и показываем скелетон профиля */}
+                            {item.href === MY_PROFILE_HREF && (
+                                <LinkPendingSpinner
+                                    onPendingChange={setIsProfilePending}
+                                />
+                            )}
                         </Link>
                     </li>
                 ))}
@@ -181,6 +231,9 @@ export const Sidebar = (): React.JSX.Element => {
                 </ul>
             </div>
             {currentUser && <LogoutButton userEmail={currentUser.email} />}
+
+            {/* Если уже в своём профиле, скелетон не нужен: он закрыл бы тот же профиль */}
+            {isProfilePending && !isOwnProfileOpen && <ProfilePendingSkeleton />}
         </nav>
     );
 };

@@ -27,12 +27,13 @@ export const PostLikesPage = ({ postId, isModal }: Props): React.JSX.Element => 
     };
 
     return isModal ? (
+        // Крестик в шапке рядом с заголовком, как в макете окна Likes
         <Modal
             title="Likes"
             open
             onClose={handleClose}
             width={LIKES_MODAL_WIDTH}
-            closeOutside
+            centerOnContent
         >
             <PostLikesList postId={postId} />
         </Modal>

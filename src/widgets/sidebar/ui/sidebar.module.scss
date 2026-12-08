@@ -4,7 +4,7 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    width: 220px;
+    width: $sidebar-width;
     min-height: 660px;
     padding: 60px 0 24px;
     border-right: 1px solid $color-dark-300;
@@ -54,4 +54,42 @@
 
 .item-active {
     color: $color-accent-500;
+}
+
+/* ============ Переход в профиль по ссылке My Profile ============ */
+
+/* Спиннер у пункта меню и скелетон профиля появляются с задержкой 100 мс:
+   при быстром переходе они не мигают. Так советует документация Next для useLinkStatus */
+.appear-delayed {
+    opacity: 0;
+    animation: appear 0s 100ms forwards;
+}
+
+@keyframes appear {
+    to {
+        opacity: 1;
+    }
+}
+
+/* Спиннер справа от названия пункта (LinkPendingSpinner) */
+.link-pending {
+    display: flex;
+}
+
+/* Скелетон профиля поверх старой страницы (ProfilePendingSkeleton). Где он начинается
+   сверху и слева, компонент берёт со страницы (там, где начинается <main>), а здесь
+   запасной вариант: весь экран. Отступы как у <main> в ProfileLayout, поэтому скелетон
+   стоит там же, где потом появится профиль.
+   z-index ниже шапки (у неё 20): выпадающий список языков остаётся сверху */
+.profile-pending {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    overflow: hidden;
+    padding: 35px 24px 49px;
+    background-color: $color-dark-700;
+
+    @media (max-width: 768px) {
+        padding: 24px 12px 40px;
+    }
 }

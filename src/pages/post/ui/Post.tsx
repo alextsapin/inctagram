@@ -12,7 +12,8 @@ type Props = {
     postId: string;
     isModal?: boolean;
 };
-const POST_MODAL_WIDTH = 975;
+// Ширина окна поста из макета
+const POST_MODAL_WIDTH = 972;
 
 export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     const router = useRouter();
@@ -50,7 +51,13 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
 
     if (isLoading) {
         return (
-            <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
+            <Modal
+                open
+                onClose={handleClose}
+                width={POST_MODAL_WIDTH}
+                closeOutside
+                centerOnContent
+            >
                 <PostViewerSkeleton />
             </Modal>
         );
@@ -100,7 +107,13 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     );
 
     return (
-        <Modal open onClose={handleClose} width={POST_MODAL_WIDTH} closeOutside>
+        <Modal
+            open
+            onClose={handleClose}
+            width={POST_MODAL_WIDTH}
+            closeOutside
+            centerOnContent
+        >
             {viewer}
         </Modal>
     );
