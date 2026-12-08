@@ -10,6 +10,10 @@ import { PostImage } from '../../model/type';
 import s from './carousel.module.scss';
 
 const SPINNER_SIZE = 40;
+// При object-fit: cover фото 16:9 заполняет карточку высотой 240px при ширине 427px.
+const SMALL_IMAGE_WIDTH = 427;
+const SMALL_IMAGE_HEIGHT = 240;
+const MEDIUM_IMAGE_SIZES = '(max-width: 480px) 100vw, 480px';
 
 type Props = {
     slide: PostImage;
@@ -20,12 +24,8 @@ type Props = {
 // а не значок «сломанной» картинки. Сразу после публикации фото ещё нет в хранилище
 // (ссылка отвечает 404), поэтому хук повторяет загрузку
 export const CarouselSlide = ({ slide, size }: Props): React.JSX.Element => {
-    // eslint-disable-next-line prettier/prettier
-    const { attempt, isLoaded, isWaiting, isGivenUp, handleLoad, handleError } = useImageRetry();
-
-    const SMALL_IMAGE_WIDTH = 234;
-    const SMALL_IMAGE_HEIGHT = 240;
-    const MEDIUM_IMAGE_SIZES = '(max-width: 480px) 100vw, 480px';
+    const { attempt, isLoaded, isWaiting, isGivenUp, handleLoad, handleError } =
+        useImageRetry();
 
     // Время вышло: спиннер убираем, остаётся тёмный фон
     const isLoading = !isLoaded && !isGivenUp;

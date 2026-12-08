@@ -5,10 +5,9 @@ import s from './avatar.module.scss';
 type Props = {
     src: string;
     alt: string;
-    size?: number;
+    size: number;
 };
 
-// eslint-disable-next-line no-magic-numbers
-export const Avatar = ({ src, alt, size = 36 }: Props): React.JSX.Element => (
+export const Avatar = ({ src, alt, size }: Props): React.JSX.Element => (
     <Image src={src} alt={alt} width={size} height={size} className={s.avatar} />
 );
