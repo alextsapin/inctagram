@@ -75,13 +75,9 @@
 
     /* Наведение мышью. Срабатывает и при наведении на текст варианта:
      браузер считает, что курсор над input, когда он над его <label> */
-    &:hover:not(:disabled) {
-        background-color: $color-dark-300;
-    }
-
-    /* В макете это состояние Active: вариант в момент нажатия */
-    &:active:not(:disabled) {
-        background-color: $color-dark-100;
+    &:hover:not(:disabled, :focus-visible) {
+        background-color: rgba($color-accent-500, 0.22);
+        box-shadow: 0 0 10px rgba($color-accent-500, 0.22);
     }
 
     &:focus {
@@ -92,6 +88,12 @@
     &:focus-visible {
         background-color: rgba($color-accent-500, 0.32);
         box-shadow: 0 0 10px rgba($color-accent-500, 0.4);
+    }
+
+    /* Свечение в момент нажатия */
+    &:active:not(:disabled) {
+        background-color: rgba($color-accent-500, 0.45);
+        box-shadow: 0 0 10px rgba($color-accent-500, 0.5);
     }
 
     &:disabled {
