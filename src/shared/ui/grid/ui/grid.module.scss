@@ -25,7 +25,9 @@
 
     display: grid;
     grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
-    gap: var(--grid-gap);
+
+    // Divide the width between N tracks and N − 1 gaps to keep room for tracks.
+    gap: var(--grid-gap) min(var(--grid-gap), 100% / (2 * var(--grid-columns) - 1));
     min-width: 0;
 }
 

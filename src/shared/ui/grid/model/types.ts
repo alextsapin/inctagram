@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-// Keep the names in sync with shared/styles/breakpoints.scss.
+// The layout tests check this list against shared/styles/breakpoints.scss.
 export const breakpoints = ['xs', 'sm', 'md', 'lg', 'xl'] as const;
 
 export type Breakpoint = (typeof breakpoints)[number];
@@ -15,7 +15,7 @@ type GridElementProps = {
 export type GridProps = GridElementProps & {
     /** Defaults to 12 columns below the first specified breakpoint. */
     columns?: ResponsiveValue<number>;
-    /** Gap in CSS pixels. Defaults to 12px below the first specified breakpoint. */
+    /** Gap in CSS pixels, defaulting to 12px. Column gaps shrink in narrow grids. */
     gap?: ResponsiveValue<number>;
 };
 
