@@ -1,3 +1,4 @@
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
 
 .header {
@@ -10,7 +11,7 @@
 
     /* Минимальная высота по макету (Header fill×60). Нужна, чтобы шапка
        не схлопывалась на странице профиля, где логотип скрыт. */
-    min-height: 60px;
+    min-height: layout.$header-height;
     border-bottom: 1px solid $color-dark-300;
     background-color: $color-dark-700;
 }
