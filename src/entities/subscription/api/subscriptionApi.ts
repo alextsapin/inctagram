@@ -24,7 +24,7 @@ const USE_MOCKS = true;
 const MOCK_CHECKOUT_URL_PREFIX = '/mock-checkout/';
 
 export const isMockCheckoutUrl = (url: string): boolean =>
-    url.startsWith(MOCK_CHECKOUT_URL_PREFIX);
+    USE_MOCKS && url.startsWith(MOCK_CHECKOUT_URL_PREFIX);
 
 export const subscriptionApi = {
     // GET /api/v1/billing/subscription — подписки пользователя и общий флаг
@@ -68,13 +68,19 @@ export const subscriptionApi = {
 
     // GET /api/v1/billing/checkout/{checkoutId} — статус оплаты.
     // Опрашивается хуком useCheckoutStatus, пока статус PENDING.
-    async getCheckoutStatus(checkoutId: string): Promise<CheckoutStatusResponse> {
+    // signal отменяет уже выполняющийся запрос, когда опрос прекращается
+    // (тайм-аут или размонтирование): поздний ответ не попадёт в кэш.
+    async getCheckoutStatus(
+        checkoutId: string,
+        signal?: AbortSignal,
+    ): Promise<CheckoutStatusResponse> {
         if (USE_MOCKS) {
-            return getMockCheckoutStatus(checkoutId);
+            return getMockCheckoutStatus(checkoutId, signal);
         }
 
         const { data } = await instance.get<CheckoutStatusResponse>(
             `/api/v1/billing/checkout/${encodeURIComponent(checkoutId)}`,
+            { signal },
         );
 
         return data;

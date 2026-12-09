@@ -41,13 +41,19 @@
 
 1. Экран выбора тарифа вызывает `useCreateCheckout().mutate({ subscriptionType, paymentType })`.
    Мутация возвращает `{ url }` — ссылку на страницу оплаты Stripe/PayPal.
-2. Экран оплаты делает редирект по `url`. После возврата у него есть
-   `checkoutId`.
+2. Экран оплаты проверяет `url` через `isMockCheckoutUrl(url)`. Если `true`,
+   внешнего редиректа нет: экран сразу переходит к опросу статуса, как будто
+   возврат со Stripe уже произошёл. Иначе — обычный редирект по `url`.
+   После возврата у экрана есть `checkoutId`.
 3. `useCheckoutStatus(checkoutId)` опрашивает статус раз в 2 секунды, пока он
    `PENDING`. Через 20 секунд опрос прекращается и выставляется `isTimedOut`.
-   Ошибки не ретраятся (`retry: false`).
-4. Когда статус стал `PAID`, инвалидация `subscriptionQueryKeys.current()`
-   подтягивает новую подписку. `FAILED` — показываем ошибку оплаты.
+   Ошибки не ретраятся (`retry: false`). Тайм-аут не значит, что платёж не
+   прошёл: `recheckStatus()` из результата хука запускает новую попытку для
+   того же `checkoutId` и новый 20-секундный цикл.
+4. Когда статус стал `PAID`, экран возврата инвалидирует
+   `subscriptionQueryKeys.current()` и `paymentQueryKeys.all`: подтягиваются
+   новая подписка и новая запись в истории платежей. `FAILED` — показываем
+   ошибку оплаты.
 
 ## Запросы
 
@@ -101,8 +107,10 @@
 - `useCreateCheckout()` — создание платёжной сессии. Кэш не инвалидирует:
   в момент успеха подписка ещё не изменилась, инвалидация нужна по факту
   статуса `PAID` на экране возврата;
-- `useCheckoutStatus(checkoutId)` — polling статуса оплаты, `isTimedOut` в
-  результате;
+- `useCheckoutStatus(checkoutId)` — polling статуса оплаты, `isTimedOut` и
+  `recheckStatus()` в результате. Опрос идёт только пока статус `PENDING` и
+  запрос не упал; при ошибке, `PAID` или `FAILED` таймер 20 секунд
+  останавливается сразу, а выполняющийся запрос отменяется через `AbortSignal`;
 - `useMyPayments(page, pageSize)` — история платежей с
   `placeholderData: keepPreviousData`, чтобы таблица не мигала при смене
   страницы.
@@ -117,21 +125,34 @@
 `src/shared/api/mocks/billing.ts`. Это внутренняя деталь реализации: модуль не
 входит в публичный API `@/shared/api`, экраны его не используют. Обе сущности
 (`entities/subscription` и `entities/payment`) обращаются к нему, поэтому
-успешная оплата создаёт подписку и запись платежа атомарно, в одном месте, и
-сущности не импортируют внутренности друг друга.
+успешная оплата создаёт подписку и запись платежа вместе, в одном месте кода,
+несколькими последовательными операциями записи в `sessionStorage` (это не
+транзакция в строгом смысле), и сущности не импортируют внутренности друг
+друга.
 
-Переключатели в `src/entities/subscription/api/mocks.ts`:
+Переключатели в `src/shared/api/mocks/billing.ts`:
 
 - `MOCK_HAS_ACTIVE_SUBSCRIPTION` — есть ли активная подписка. `false` —
   `getCurrentSubscriptions()` вернёт `{ items: [], autoRenewal: false }`;
+- `MOCK_HAS_PAYMENTS` — `false` даёт пустую историю:
+  `{ items: [], page, pageSize, pagesCount: 0, totalCount: 0 }`.
+
+Переключатели в `src/entities/subscription/api/mocks.ts`:
+
 - `MOCK_PAYMENT_SUCCEEDS` — пройдёт ли оплата. `false` — статус всегда `FAILED`;
 - `MOCK_AUTO_RENEWAL_UPDATE_FAILS` — `true` заставляет
   `updateAutoRenewal` бросать ошибку (для проверки отката чекбокса).
 
-Переключатель в `src/entities/payment/api/mocks.ts`:
+`MOCK_HAS_PAYMENTS` реэкспортируется из `src/entities/payment/api/mocks.ts`,
+поэтому прежний импорт продолжает работать.
 
-- `MOCK_HAS_PAYMENTS` — `false` возвращает пустую историю:
-  `{ items: [], page, pageSize, pagesCount: 0, totalCount: 0 }`.
+Начальное состояние и подписок, и платежей создаётся в общих функциях
+`readOrInitSubscriptions()` и `readOrInitPayments(getPrice)`. Их вызывают и
+запросы (`getCurrentSubscriptions`, `getMyPayments`), и успешная оплата,
+поэтому результат не зависит от того, что сработало раньше — открыл ли
+пользователь «My payments»/экран подписки до покупки или нет. При
+`MOCK_HAS_PAYMENTS = false` история начинается с нуля и растёт на одну запись
+за каждую покупку: 0 → 1 → 2.
 
 Состояние хранится в `sessionStorage` (ключи `inctagram:billing:*`), поэтому
 «подписка появилась после оплаты» и переключение автопродления не теряются
@@ -162,6 +183,13 @@
 пересчитываются при следующем запросе. Повторный опрос статуса `PAID` ничего не
 дублирует: флаг `paid` на checkout.
 
+### Симметрия инициализации: покупка до первого запроса подписки
+
+Начальное состояние подписок создаётся в `readOrInitSubscriptions()`, поэтому
+покупка до первого вызова `getCurrentSubscriptions()` не теряет демо-подписку:
+оплата читает состояние через ту же функцию. Отдельного расхождения между
+двумя путями чтения нет.
+
 ## Моковый checkout и экран оплаты (задача 6)
 
 `createCheckout` в моке возвращает `url` вида `/mock-checkout/{checkoutId}`.
@@ -175,14 +203,17 @@
 if (isMockCheckoutUrl(url)) {
     // внешнего редиректа нет: сразу опрашиваем статус checkout,
     // как будто редирект и возврат со Stripe уже произошли
-} else {
+} else if (isCheckoutUrl(url)) {
     window.location.assign(url);
+} else {
+    // адрес не входит в список разрешённых — ошибка
 }
 ```
 
-Функция проверяет только префикс `/mock-checkout/` и не зависит от
-`USE_MOCKS`, поэтому после отключения моков контракт экрана менять не нужно:
-реальный бэкенд вернёт обычный `https://...` и ветка мока просто не сработает.
+`isMockCheckoutUrl` возвращает `true` только при `USE_MOCKS === true` и
+префиксе `/mock-checkout/`. После отключения моков контракт экрана менять не
+нужно: функция начнёт возвращать `false`, и сработает обычная ветка с
+`isCheckoutUrl`.
 
 ### Как перейти на реальный бэкенд
 
@@ -190,5 +221,8 @@ if (isMockCheckoutUrl(url)) {
 2. Удалить `mocks.ts` в обеих сущностях и `src/shared/api/mocks/billing.ts`.
 3. Убрать вызов `clearBillingMocks()` из `useLogout`.
 4. Проверить пути и DTO по Swagger, когда бэкенд добавит `/api/v1/billing`.
+
+`isMockCheckoutUrl` при `USE_MOCKS = false` всегда возвращает `false`, поэтому
+экран оплаты (задача 6) правок не требует.
 
 Экраны при этом не меняются: сигнатуры функций и хуков остаются прежними.

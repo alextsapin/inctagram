@@ -68,6 +68,16 @@ export const MOCK_PAYMENT_PROCESSING_MS = 3_000;
 // Сколько платежей в стартовой истории: 55 записей — это 6 страниц по 10
 export const MOCK_PAYMENTS_COUNT = 55;
 
+// Переключатель активной подписки: задаёт только начальное состояние.
+// Живёт здесь по той же причине, что и MOCK_HAS_PAYMENTS: начальное состояние
+// читают и экран подписки, и успешная оплата.
+export const MOCK_HAS_ACTIVE_SUBSCRIPTION = true;
+
+// Переключатель пустой истории платежей — для проверки empty-состояния.
+// Живёт здесь, а не в entities/payment: историю инициализируют и платежи,
+// и успешная оплата в подписках, поведение должно быть одинаковым.
+export const MOCK_HAS_PAYMENTS = true;
+
 // Ключи sessionStorage: состояние живёт одну сессию вкладки и не теряется
 // между рендерами и переходами по страницам.
 const SUBSCRIPTION_KEY = 'inctagram:billing:subscription';
@@ -108,12 +118,38 @@ const writeJson = (key: string, value: unknown): void => {
 // следующий пользователь в этой вкладке не увидел чужие моковые данные.
 export const clearBillingMocks = (): void => {
     BILLING_KEYS.forEach(key => {
-        sessionStorage.removeItem(key);
+        try {
+            sessionStorage.removeItem(key);
+        } catch {
+            // Недоступность sessionStorage не должна мешать выходу из аккаунта
+        }
     });
 };
 
 export const readSubscriptions = (): BillingSubscriptionsState | null =>
     readJson<BillingSubscriptionsState>(SUBSCRIPTION_KEY);
+
+// Единая точка инициализации подписок — симметрично readOrInitPayments.
+// Переключатель MOCK_HAS_ACTIVE_SUBSCRIPTION задаёт только начальное состояние:
+// после оплаты подписка лежит в sessionStorage и возвращается независимо от него.
+export const readOrInitSubscriptions = (): BillingSubscriptionsState => {
+    const stored = readSubscriptions();
+
+    if (stored !== null) {
+        return stored;
+    }
+
+    const initial: BillingSubscriptionsState = MOCK_HAS_ACTIVE_SUBSCRIPTION
+        ? {
+              items: withNextPaymentAt([createSubscription('MONTHLY', new Date())], true),
+              autoRenewal: true,
+          }
+        : { items: [], autoRenewal: false };
+
+    writeSubscriptions(initial);
+
+    return initial;
+};
 
 export const writeSubscriptions = (state: BillingSubscriptionsState): void => {
     writeJson(SUBSCRIPTION_KEY, state);
@@ -131,6 +167,27 @@ export const readPayments = (): BillingPayment[] | null =>
 
 export const writePayments = (payments: BillingPayment[]): void => {
     writeJson(PAYMENTS_KEY, payments);
+};
+
+// Единая точка инициализации истории платежей: и getMyPayments, и успешная
+// оплата читают историю через неё, поэтому результат не зависит от того,
+// открывал ли пользователь «My payments» до покупки.
+// Цену передаёт вызывающая сторона: shared не может импортировать
+// entities/subscription, где лежит таблица тарифов.
+export const readOrInitPayments = (
+    getPrice: (subscriptionType: BillingSubscriptionType) => number,
+): BillingPayment[] => {
+    const stored = readPayments();
+
+    if (stored !== null) {
+        return stored;
+    }
+
+    const initial = MOCK_HAS_PAYMENTS ? createInitialPayments(getPrice) : [];
+
+    writePayments(initial);
+
+    return initial;
 };
 
 // nextPaymentAt есть только у последней подписки в списке: подписка «наперёд»

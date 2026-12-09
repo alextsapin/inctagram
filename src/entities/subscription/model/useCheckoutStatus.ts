@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { subscriptionQueryKeys } from '../api/queryKeys';
 import { subscriptionApi } from '../api/subscriptionApi';
@@ -19,6 +19,9 @@ const POLLING_TIMEOUT_MS = 20_000;
 export type UseCheckoutStatusResult = UseQueryResult<CheckoutStatusResponse, Error> & {
     // true, если за 20 секунд статус так и не стал PAID/FAILED
     isTimedOut: boolean;
+    // Повторная попытка после тайм-аута: тайм-аут не значит, что платёж
+    // не прошёл, поэтому пользователь может перепроверить статус вручную
+    recheckStatus: () => void;
 };
 
 /**
@@ -33,18 +36,21 @@ export type UseCheckoutStatusResult = UseQueryResult<CheckoutStatusResponse, Err
  */
 export const useCheckoutStatus = (checkoutId: string | null): UseCheckoutStatusResult => {
     const [isTimedOut, setIsTimedOut] = useState(false);
+    // Инкремент запускает новый цикл ожидания для того же checkoutId
+    const [recheckCount, setRecheckCount] = useState(0);
     const timeoutIdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const queryClient = useQueryClient();
 
     const query = useQuery({
         // enabled гарантирует, что queryFn не вызовется при null, но тип сузить
         // этим не помогает — проверяем ещё раз
         queryKey: subscriptionQueryKeys.checkout(checkoutId ?? ''),
-        queryFn: () => {
+        queryFn: ({ signal }) => {
             if (checkoutId === null) {
                 throw new Error('checkoutId is required');
             }
 
-            return subscriptionApi.getCheckoutStatus(checkoutId);
+            return subscriptionApi.getCheckoutStatus(checkoutId, signal);
         },
         enabled: checkoutId !== null && !isTimedOut,
         retry: false,
@@ -69,8 +75,8 @@ export const useCheckoutStatus = (checkoutId: string | null): UseCheckoutStatusR
         setIsTimedOut(false);
     }, [checkoutId]);
 
-    // Таймер стартует только при смене checkoutId. Промежуточные PENDING
-    // отсчёт не сбрасывают
+    // Таймер стартует при смене checkoutId и при повторной проверке.
+    // Промежуточные PENDING отсчёт не сбрасывают
     useEffect(() => {
         if (checkoutId === null) {
             return undefined;
@@ -79,6 +85,11 @@ export const useCheckoutStatus = (checkoutId: string | null): UseCheckoutStatusR
         timeoutIdRef.current = setTimeout(() => {
             timeoutIdRef.current = null;
             setIsTimedOut(true);
+            // Отменяем уже выполняющийся запрос: его поздний ответ не должен
+            // попасть в кэш и дать isTimedOut вместе с PAID
+            queryClient.cancelQueries({
+                queryKey: subscriptionQueryKeys.checkout(checkoutId),
+            });
         }, POLLING_TIMEOUT_MS);
 
         return () => {
@@ -87,7 +98,7 @@ export const useCheckoutStatus = (checkoutId: string | null): UseCheckoutStatusR
                 timeoutIdRef.current = null;
             }
         };
-    }, [checkoutId]);
+    }, [checkoutId, recheckCount, queryClient]);
 
     // Финальный статус или ошибка завершают цикл: таймер останавливаем сразу,
     // чтобы поздний тик не выставил isTimedOut при уже известном результате
@@ -102,5 +113,10 @@ export const useCheckoutStatus = (checkoutId: string | null): UseCheckoutStatusR
         }
     }, [checkoutId, status, isFinalStatus, query.isError]);
 
-    return { ...query, isTimedOut };
+    const recheckStatus = (): void => {
+        setIsTimedOut(false);
+        setRecheckCount(count => count + 1);
+    };
+
+    return { ...query, isTimedOut, recheckStatus };
 };

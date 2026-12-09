@@ -1,11 +1,11 @@
 import {
-    createInitialPayments,
     createSubscription,
     delay,
     MOCK_DELAY_MS,
     MOCK_PAYMENT_PROCESSING_MS,
     readCheckouts,
-    readPayments,
+    readOrInitPayments,
+    readOrInitSubscriptions,
     readSubscriptions,
     withNextPaymentAt,
     writeCheckouts,
@@ -23,11 +23,9 @@ import type {
 } from '../model/types';
 
 // Переключатели для ручной проверки экранов, пока бэкенда нет.
-// MOCK_HAS_ACTIVE_SUBSCRIPTION — есть ли активная подписка у пользователя.
 // MOCK_PAYMENT_SUCCEEDS — пройдёт ли оплата успешно (иначе статус FAILED).
 // MOCK_AUTO_RENEWAL_UPDATE_FAILS — падает ли переключение автопродления
 // (для проверки отката чекбокса).
-export const MOCK_HAS_ACTIVE_SUBSCRIPTION = true;
 export const MOCK_PAYMENT_SUCCEEDS = true;
 export const MOCK_AUTO_RENEWAL_UPDATE_FAILS = false;
 
@@ -36,28 +34,9 @@ export const getMockCurrentSubscriptions =
     async (): Promise<CurrentSubscriptionsResponse> => {
         await delay(MOCK_DELAY_MS);
 
-        const stored = readSubscriptions();
-
-        if (stored !== null) {
-            return stored;
-        }
-
-        // Переключатель задаёт только начальное состояние: после оплаты
-        // подписка появляется в sessionStorage и возвращается независимо от него
-        if (!MOCK_HAS_ACTIVE_SUBSCRIPTION) {
-            return { items: [], autoRenewal: false };
-        }
-
-        // Подписки ещё нет: показываем демо-подписку, чтобы экран текущей
-        // подписки было на чём проверять
-        const response: CurrentSubscriptionsResponse = {
-            items: withNextPaymentAt([createSubscription('MONTHLY', new Date())], true),
-            autoRenewal: true,
-        };
-
-        writeSubscriptions(response);
-
-        return response;
+        // Начальное состояние создаётся в общей точке инициализации: результат
+        // не зависит от того, что сработало раньше — этот запрос или оплата
+        return readOrInitSubscriptions();
     };
 
 // PUT /api/v1/billing/subscription
@@ -68,6 +47,8 @@ export const updateMockAutoRenewal = async (autoRenewal: boolean): Promise<void>
         throw new Error('Auto renewal update failed');
     }
 
+    // PUT не создаёт подписку, которой не было: без сохранённого состояния
+    // просто ничего не делаем
     const stored = readSubscriptions();
 
     if (stored === null) {
@@ -104,8 +85,18 @@ export const createMockCheckout = async (
 // GET /api/v1/billing/checkout/{checkoutId}
 export const getMockCheckoutStatus = async (
     checkoutId: string,
+    signal?: AbortSignal,
 ): Promise<CheckoutStatusResponse> => {
+    // Отменённый запрос не должен ни ждать задержку, ни менять состояние
+    if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+    }
+
     await delay(MOCK_DELAY_MS);
+
+    if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+    }
 
     const checkout = readCheckouts()[checkoutId];
 
@@ -125,8 +116,9 @@ export const getMockCheckoutStatus = async (
     // Оплата прошла: подписка и платёж создаются вместе, один раз. Флаг paid
     // не даёт повторному опросу статуса продублировать их
     if (checkout.paid !== true) {
-        const stored = readSubscriptions();
-        const existingItems = stored?.items ?? [];
+        // Читаем через общую инициализацию: покупка до первого запроса
+        // текущей подписки не должна терять начальное состояние
+        const existingItems = readOrInitSubscriptions().items;
         const lastItem = existingItems[existingItems.length - 1];
         // UC-3: если подписка уже есть, новая начинается после текущей,
         // а не с текущего момента
@@ -153,12 +145,12 @@ export const getMockCheckoutStatus = async (
             paymentType: checkout.paymentType,
         };
 
-        // Новые платежи сверху. Если историю ещё ни разу не открывали, стартовые
-        // платежи создаём здесь же: иначе в sessionStorage попадёт только новый
-        // платёж, и ленивая инициализация в getMockMyPayments уже не сработает
-        const existingPayments =
-            readPayments() ??
-            createInitialPayments(type => getSubscriptionPlan(type).price);
+        // Новые платежи сверху. Историю читаем через общую инициализацию:
+        // результат не зависит от того, открывал ли пользователь «My payments»
+        // до покупки, и учитывает MOCK_HAS_PAYMENTS
+        const existingPayments = readOrInitPayments(
+            type => getSubscriptionPlan(type).price,
+        );
 
         writePayments([payment, ...existingPayments]);
 

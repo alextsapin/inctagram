@@ -1,16 +1,11 @@
 import { getSubscriptionPlan } from '@/entities/subscription';
-import {
-    createInitialPayments,
-    delay,
-    MOCK_DELAY_MS,
-    readPayments,
-    writePayments,
-} from '@/shared/api/mocks/billing';
+import { delay, MOCK_DELAY_MS, readOrInitPayments } from '@/shared/api/mocks/billing';
 
 import type { GetMyPaymentsParams, MyPaymentsResponse } from '../model/types';
 
-// Переключатель пустой истории платежей — для проверки empty-состояния
-export const MOCK_HAS_PAYMENTS = true;
+// Переключатель переехал в общий модуль моков: историю инициализируют и
+// платежи, и успешная оплата в подписках. Реэкспорт сохраняет прежний импорт.
+export { MOCK_HAS_PAYMENTS } from '@/shared/api/mocks/billing';
 
 // GET /api/v1/billing/payments?page=&pageSize=
 export const getMockMyPayments = async ({
@@ -19,20 +14,7 @@ export const getMockMyPayments = async ({
 }: GetMyPaymentsParams): Promise<MyPaymentsResponse> => {
     await delay(MOCK_DELAY_MS);
 
-    if (!MOCK_HAS_PAYMENTS) {
-        return { items: [], page, pageSize, pagesCount: 0, totalCount: 0 };
-    }
-
-    // Стартовая история создаётся один раз и живёт в sessionStorage: новые
-    // платежи из успешной оплаты добавляются в её начало
-    const stored = readPayments();
-    const payments =
-        stored ?? createInitialPayments(type => getSubscriptionPlan(type).price);
-
-    if (stored === null) {
-        writePayments(payments);
-    }
-
+    const payments = readOrInitPayments(type => getSubscriptionPlan(type).price);
     const start = (page - 1) * pageSize;
     const totalCount = payments.length;
 

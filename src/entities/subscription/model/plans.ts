@@ -1,5 +1,3 @@
-/* eslint-disable no-magic-numbers */
-
 // Тарифы платного аккаунта. Значения совпадают с SubscriptionType из Swagger
 // (будущий /api/v1/billing), поэтому в запросах отправляем их как есть.
 export type SubscriptionType = 'DAILY' | 'WEEKLY' | 'MONTHLY';
@@ -19,8 +17,11 @@ export type SubscriptionPlan = {
 // Порядок — как тарифы показываются на экране выбора: от самого короткого
 // к самому длинному.
 export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
+    // eslint-disable-next-line no-magic-numbers -- цены тарифов из ТЗ
     { type: 'DAILY', price: 10, label: '$10 per 1 Day' },
+    // eslint-disable-next-line no-magic-numbers -- цены тарифов из ТЗ
     { type: 'WEEKLY', price: 50, label: '$50 per 7 Days' },
+    // eslint-disable-next-line no-magic-numbers -- цены тарифов из ТЗ
     { type: 'MONTHLY', price: 100, label: '$100 per month' },
 ];
 
