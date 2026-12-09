@@ -1,0 +1,109 @@
+@use '@/shared/styles/vars' as *;
+
+/* Варианты друг под другом, как в макете */
+.group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* Один вариант: кружок и текст. Клик по тексту тоже выбирает вариант */
+.option {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: fit-content;
+    color: $color-light-100;
+    font-size: 14px;
+    line-height: 24px;
+    cursor: pointer;
+}
+
+/* Недоступный вариант: серый текст, как в макете */
+.disabled {
+    color: $color-light-900;
+    cursor: not-allowed;
+}
+
+/*
+ * Кружок рисуем сами, браузерный не подходит к тёмной теме.
+ * Сам input это круг 36×36: на нём фон при наведении, нажатии и фокусе.
+ * ::before рисует кольцо 20×20, ::after рисует точку 10×10 у выбранного варианта.
+ * Так же устроен Checkbox в shared/ui/checkbox
+ */
+.radio {
+    position: relative;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    border-radius: 50%;
+    background-color: transparent;
+    appearance: none;
+    cursor: pointer;
+
+    &::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        box-sizing: border-box;
+        width: 20px;
+        height: 20px;
+        border: 2px solid $color-light-100;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+    }
+
+    &::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background-color: $color-light-100;
+        opacity: 0; /* точку видно только у выбранного варианта */
+        transform: translate(-50%, -50%);
+    }
+
+    &:checked::after {
+        opacity: 1;
+    }
+
+    /* Наведение мышью. Срабатывает и при наведении на текст варианта:
+     браузер считает, что курсор над input, когда он над его <label> */
+    &:hover:not(:disabled) {
+        background-color: $color-dark-300;
+    }
+
+    /* В макете это состояние Active: вариант в момент нажатия */
+    &:active:not(:disabled) {
+        background-color: $color-dark-100;
+    }
+
+    &:focus {
+        outline: none;
+    }
+
+    /* Фокус с клавиатуры: круглый фон, как в макете. В макете он цвета рамки,
+     поэтому берём тон на шаг светлее, чтобы фон было видно на рамке экрана оплаты.
+     Браузер показывает его только при работе с клавиатуры, после клика мышью его нет */
+    &:focus-visible {
+        background-color: $color-dark-200;
+    }
+
+    &:disabled {
+        cursor: not-allowed;
+
+        &::before {
+            border-color: $color-dark-100;
+        }
+
+        &::after {
+            background-color: $color-dark-100;
+        }
+    }
+}
