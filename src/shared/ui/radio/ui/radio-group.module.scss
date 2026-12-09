@@ -88,11 +88,10 @@
         outline: none;
     }
 
-    /* Фон и акцентная обводка при клавиатурном фокусе */
+    /* Мягкое фиолетовое свечение при клавиатурном фокусе */
     &:focus-visible {
-        background-color: $color-dark-200;
-        outline: 2px solid $color-accent-300;
-        outline-offset: 2px;
+        background-color: rgba($color-accent-500, 0.32);
+        box-shadow: 0 0 10px rgba($color-accent-500, 0.4);
     }
 
     &:disabled {
