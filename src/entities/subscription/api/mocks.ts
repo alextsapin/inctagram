@@ -1,114 +1,42 @@
-/* eslint-disable no-magic-numbers */
+import {
+    createInitialPayments,
+    createSubscription,
+    delay,
+    MOCK_DELAY_MS,
+    MOCK_PAYMENT_PROCESSING_MS,
+    readCheckouts,
+    readPayments,
+    readSubscriptions,
+    withNextPaymentAt,
+    writeCheckouts,
+    writePayments,
+    writeSubscriptions,
+    type BillingPayment,
+} from '@/shared/api/mocks/billing';
 
+import { getSubscriptionPlan } from '../model/plans';
 import type {
     CheckoutResponse,
     CheckoutStatusResponse,
     CreateCheckoutDto,
-    CurrentSubscription,
     CurrentSubscriptionsResponse,
 } from '../model/types';
 
 // Переключатели для ручной проверки экранов, пока бэкенда нет.
 // MOCK_HAS_ACTIVE_SUBSCRIPTION — есть ли активная подписка у пользователя.
 // MOCK_PAYMENT_SUCCEEDS — пройдёт ли оплата успешно (иначе статус FAILED).
+// MOCK_AUTO_RENEWAL_UPDATE_FAILS — падает ли переключение автопродления
+// (для проверки отката чекбокса).
 export const MOCK_HAS_ACTIVE_SUBSCRIPTION = true;
 export const MOCK_PAYMENT_SUCCEEDS = true;
-
-// Имитация сети: без задержки экраны не успевают показать loading-состояния
-const MOCK_DELAY_MS = 400;
-
-// Сколько «оплата обрабатывается» после возврата со страницы оплаты.
-// Меньше таймаута polling в useCheckoutStatus (20 секунд), чтобы успешный
-// сценарий успевал завершиться до isTimedOut.
-const MOCK_PAYMENT_PROCESSING_MS = 3_000;
-
-// Ключи sessionStorage: состояние живёт одну сессию вкладки и не теряется
-// между рендерами и переходами по страницам.
-const SUBSCRIPTION_KEY = 'inctagram:billing:subscription';
-const CHECKOUTS_KEY = 'inctagram:billing:checkouts';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-// Длительность подписки в днях — по тарифу
-const SUBSCRIPTION_DURATION_DAYS = {
-    DAILY: 1,
-    WEEKLY: 7,
-    MONTHLY: 30,
-} as const;
-
-type MockCheckout = {
-    subscriptionType: CreateCheckoutDto['subscriptionType'];
-    createdAt: number;
-    // Оплата уже прошла: подписку выдали один раз, повторный опрос её не меняет
-    paid?: boolean;
-};
-
-type MockCheckouts = Record<string, MockCheckout>;
-
-const delay = (ms: number): Promise<void> =>
-    new Promise(resolve => {
-        setTimeout(resolve, ms);
-    });
-
-const readJson = <T>(key: string): T | null => {
-    const raw = sessionStorage.getItem(key);
-
-    if (raw === null) {
-        return null;
-    }
-
-    try {
-        return JSON.parse(raw) as T;
-    } catch {
-        // Испорченное значение не должно ломать экран: считаем, что данных нет
-        sessionStorage.removeItem(key);
-
-        return null;
-    }
-};
-
-const writeJson = (key: string, value: unknown): void => {
-    sessionStorage.setItem(key, JSON.stringify(value));
-};
-
-const readCheckouts = (): MockCheckouts => readJson<MockCheckouts>(CHECKOUTS_KEY) ?? {};
-
-const createMockSubscription = (
-    subscriptionType: CreateCheckoutDto['subscriptionType'],
-    startsAt: Date,
-): CurrentSubscription => {
-    const endsAt = new Date(
-        startsAt.getTime() + SUBSCRIPTION_DURATION_DAYS[subscriptionType] * DAY_MS,
-    );
-
-    return {
-        id: `mock-subscription-${startsAt.getTime()}`,
-        subscriptionType,
-        startsAt: startsAt.toISOString(),
-        endsAt: endsAt.toISOString(),
-        // Заполняется в withNextPaymentAt: своё следующее списание есть только
-        // у последней подписки
-        nextPaymentAt: null,
-    };
-};
-
-// nextPaymentAt есть только у последней подписки в списке: подписка «наперёд»
-// сама не продлевается, у неё нет своего следующего списания
-const withNextPaymentAt = (
-    items: CurrentSubscription[],
-    autoRenewal: boolean,
-): CurrentSubscription[] =>
-    items.map((item, index) => ({
-        ...item,
-        nextPaymentAt: autoRenewal && index === items.length - 1 ? item.endsAt : null,
-    }));
+export const MOCK_AUTO_RENEWAL_UPDATE_FAILS = false;
 
 // GET /api/v1/billing/subscription
 export const getMockCurrentSubscriptions =
     async (): Promise<CurrentSubscriptionsResponse> => {
         await delay(MOCK_DELAY_MS);
 
-        const stored = readJson<CurrentSubscriptionsResponse>(SUBSCRIPTION_KEY);
+        const stored = readSubscriptions();
 
         if (stored !== null) {
             return stored;
@@ -123,14 +51,11 @@ export const getMockCurrentSubscriptions =
         // Подписки ещё нет: показываем демо-подписку, чтобы экран текущей
         // подписки было на чём проверять
         const response: CurrentSubscriptionsResponse = {
-            items: withNextPaymentAt(
-                [createMockSubscription('MONTHLY', new Date())],
-                true,
-            ),
+            items: withNextPaymentAt([createSubscription('MONTHLY', new Date())], true),
             autoRenewal: true,
         };
 
-        writeJson(SUBSCRIPTION_KEY, response);
+        writeSubscriptions(response);
 
         return response;
     };
@@ -139,13 +64,17 @@ export const getMockCurrentSubscriptions =
 export const updateMockAutoRenewal = async (autoRenewal: boolean): Promise<void> => {
     await delay(MOCK_DELAY_MS);
 
-    const stored = readJson<CurrentSubscriptionsResponse>(SUBSCRIPTION_KEY);
+    if (MOCK_AUTO_RENEWAL_UPDATE_FAILS) {
+        throw new Error('Auto renewal update failed');
+    }
+
+    const stored = readSubscriptions();
 
     if (stored === null) {
         return;
     }
 
-    writeJson(SUBSCRIPTION_KEY, {
+    writeSubscriptions({
         autoRenewal,
         items: withNextPaymentAt(stored.items, autoRenewal),
     });
@@ -162,9 +91,10 @@ export const createMockCheckout = async (
 
     checkouts[checkoutId] = {
         subscriptionType: dto.subscriptionType,
+        paymentType: dto.paymentType,
         createdAt: Date.now(),
     };
-    writeJson(CHECKOUTS_KEY, checkouts);
+    writeCheckouts(checkouts);
 
     // Реальной страницы оплаты нет: возвращаем адрес-заглушку, по которому
     // экран оплаты поймёт, что это мок, и не будет делать редирект наружу
@@ -192,11 +122,10 @@ export const getMockCheckoutStatus = async (
         return { status: 'PENDING' };
     }
 
-    // Оплата прошла: подписка появляется в sessionStorage, и следующий запрос
-    // текущей подписки её увидит. Выдаём её один раз, чтобы повторный опрос
-    // не сдвигал даты
+    // Оплата прошла: подписка и платёж создаются вместе, один раз. Флаг paid
+    // не даёт повторному опросу статуса продублировать их
     if (checkout.paid !== true) {
-        const stored = readJson<CurrentSubscriptionsResponse>(SUBSCRIPTION_KEY);
+        const stored = readSubscriptions();
         const existingItems = stored?.items ?? [];
         const lastItem = existingItems[existingItems.length - 1];
         // UC-3: если подписка уже есть, новая начинается после текущей,
@@ -205,20 +134,38 @@ export const getMockCheckoutStatus = async (
         // Успешная оплата всегда включает автопродление: в Create payment
         // обязательный чекбокс «I agree»
         const autoRenewal = true;
+        const subscription = createSubscription(checkout.subscriptionType, startsAt);
+        const paidAt = new Date();
+
+        writeSubscriptions({
+            autoRenewal,
+            items: withNextPaymentAt([...existingItems, subscription], autoRenewal),
+        });
+
+        // subscriptionEndsAt берём у уже созданной подписки, чтобы даты
+        // подписки и платежа не могли разойтись
+        const payment: BillingPayment = {
+            id: `mock-payment-${paidAt.getTime()}`,
+            paidAt: paidAt.toISOString(),
+            subscriptionEndsAt: subscription.endsAt,
+            price: getSubscriptionPlan(checkout.subscriptionType).price,
+            subscriptionType: checkout.subscriptionType,
+            paymentType: checkout.paymentType,
+        };
+
+        // Новые платежи сверху. Если историю ещё ни разу не открывали, стартовые
+        // платежи создаём здесь же: иначе в sessionStorage попадёт только новый
+        // платёж, и ленивая инициализация в getMockMyPayments уже не сработает
+        const existingPayments =
+            readPayments() ??
+            createInitialPayments(type => getSubscriptionPlan(type).price);
+
+        writePayments([payment, ...existingPayments]);
+
         const checkouts = readCheckouts();
 
-        writeJson(SUBSCRIPTION_KEY, {
-            autoRenewal,
-            items: withNextPaymentAt(
-                [
-                    ...existingItems,
-                    createMockSubscription(checkout.subscriptionType, startsAt),
-                ],
-                autoRenewal,
-            ),
-        });
         checkouts[checkoutId] = { ...checkout, paid: true };
-        writeJson(CHECKOUTS_KEY, checkouts);
+        writeCheckouts(checkouts);
     }
 
     return { status: 'PAID' };

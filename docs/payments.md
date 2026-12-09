@@ -13,6 +13,7 @@
 | Типы подписки и оплаты | `src/entities/subscription/model/types.ts` |
 | Запросы подписки | `src/entities/subscription/api/subscriptionApi.ts` |
 | Моки подписки | `src/entities/subscription/api/mocks.ts` |
+| Общее состояние моков биллинга | `src/shared/api/mocks/billing.ts` |
 | Ключи запросов | `src/entities/subscription/api/queryKeys.ts` |
 | Хуки подписки | `src/entities/subscription/model/use*.ts` |
 | Типы платежей | `src/entities/payment/model/types.ts` |
@@ -112,16 +113,35 @@
 Пока флаг включён, функции не ходят в сеть, а вызывают `mocks.ts` с задержкой
 400 мс (имитация сети).
 
+Общее состояние моков (подписки, checkout'ы, платежи) лежит в
+`src/shared/api/mocks/billing.ts`. Это внутренняя деталь реализации: модуль не
+входит в публичный API `@/shared/api`, экраны его не используют. Обе сущности
+(`entities/subscription` и `entities/payment`) обращаются к нему, поэтому
+успешная оплата создаёт подписку и запись платежа атомарно, в одном месте, и
+сущности не импортируют внутренности друг друга.
+
 Переключатели в `src/entities/subscription/api/mocks.ts`:
 
 - `MOCK_HAS_ACTIVE_SUBSCRIPTION` — есть ли активная подписка. `false` —
   `getCurrentSubscriptions()` вернёт `{ items: [], autoRenewal: false }`;
-- `MOCK_PAYMENT_SUCCEEDS` — пройдёт ли оплата. `false` — статус всегда `FAILED`.
+- `MOCK_PAYMENT_SUCCEEDS` — пройдёт ли оплата. `false` — статус всегда `FAILED`;
+- `MOCK_AUTO_RENEWAL_UPDATE_FAILS` — `true` заставляет
+  `updateAutoRenewal` бросать ошибку (для проверки отката чекбокса).
+
+Переключатель в `src/entities/payment/api/mocks.ts`:
+
+- `MOCK_HAS_PAYMENTS` — `false` возвращает пустую историю:
+  `{ items: [], page, pageSize, pagesCount: 0, totalCount: 0 }`.
 
 Состояние хранится в `sessionStorage` (ключи `inctagram:billing:*`), поэтому
 «подписка появилась после оплаты» и переключение автопродления не теряются
 между рендерами и переходами в одной сессии вкладки. Очистить состояние —
 закрыть вкладку или удалить ключи в DevTools.
+
+При выходе из аккаунта `useLogout` вызывает `clearBillingMocks()` из
+`src/shared/api/mocks/billing.ts`. Функция удаляет только ключи биллинга
+(`inctagram:billing:*`), остальные данные `sessionStorage` не трогает, поэтому
+следующий пользователь в этой вкладке не увидит чужую подписку и платежи.
 
 Мок поддерживает несколько подписок одновременно (UC-3, покупка следующей
 подписки поверх действующей). Если `items` уже не пуст, новая подписка
@@ -135,14 +155,40 @@
 `pageSize: 10`). Цена в моке берётся из
 `getSubscriptionPlan(subscriptionType).price`, отдельной таблицы цен нет.
 
-`createCheckout` в моке возвращает `url` вида `/mock-checkout/{checkoutId}`:
-реальной страницы оплаты нет, экран оплаты должен распознать этот адрес и не
-делать редирект наружу.
+Успешная оплата добавляет запись в историю платежей: `paidAt` — момент оплаты,
+`subscriptionEndsAt` — `endsAt` созданной подписки (берётся готовое значение,
+чтобы даты не разошлись), `price` — цена тарифа, `paymentType` — способ оплаты
+из checkout. Новый платёж встаёт в начало списка, `totalCount` и `pagesCount`
+пересчитываются при следующем запросе. Повторный опрос статуса `PAID` ничего не
+дублирует: флаг `paid` на checkout.
+
+## Моковый checkout и экран оплаты (задача 6)
+
+`createCheckout` в моке возвращает `url` вида `/mock-checkout/{checkoutId}`.
+Реальной страницы оплаты нет.
+
+Экран оплаты должен вызывать `isMockCheckoutUrl(url)` из
+`@/entities/subscription` **до** проверки `isCheckoutUrl` и
+`window.location.assign`:
+
+```ts
+if (isMockCheckoutUrl(url)) {
+    // внешнего редиректа нет: сразу опрашиваем статус checkout,
+    // как будто редирект и возврат со Stripe уже произошли
+} else {
+    window.location.assign(url);
+}
+```
+
+Функция проверяет только префикс `/mock-checkout/` и не зависит от
+`USE_MOCKS`, поэтому после отключения моков контракт экрана менять не нужно:
+реальный бэкенд вернёт обычный `https://...` и ветка мока просто не сработает.
 
 ### Как перейти на реальный бэкенд
 
 1. Поставить `USE_MOCKS = false` в `subscriptionApi.ts` и `paymentApi.ts`.
-2. Удалить `mocks.ts` в обеих сущностях.
-3. Проверить пути и DTO по Swagger, когда бэкенд добавит `/api/v1/billing`.
+2. Удалить `mocks.ts` в обеих сущностях и `src/shared/api/mocks/billing.ts`.
+3. Убрать вызов `clearBillingMocks()` из `useLogout`.
+4. Проверить пути и DTO по Swagger, когда бэкенд добавит `/api/v1/billing`.
 
 Экраны при этом не меняются: сигнатуры функций и хуков остаются прежними.

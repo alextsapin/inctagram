@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
@@ -26,32 +26,14 @@ export type UseCheckoutStatusResult = UseQueryResult<CheckoutStatusResponse, Err
  *
  * Пока статус PENDING, запрос повторяется раз в 2 секунды. Через 20 секунд
  * опрос прекращается и выставляется `isTimedOut`. Ошибки не ретраятся
- * (`retry: false`): статус оплаты — не тот запрос, который стоит повторять
- * вслепую.
+ * (`retry: false`) и останавливают опрос: повторять статус оплаты вслепую
+ * бессмысленно.
  *
  * `checkoutId === null` — оплата ещё не создана, запрос не уходит.
  */
 export const useCheckoutStatus = (checkoutId: string | null): UseCheckoutStatusResult => {
     const [isTimedOut, setIsTimedOut] = useState(false);
-
-    // Новый checkoutId — новый отсчёт: сбрасываем таймаут прошлой оплаты
-    useEffect(() => {
-        setIsTimedOut(false);
-    }, [checkoutId]);
-
-    useEffect(() => {
-        if (checkoutId === null) {
-            return undefined;
-        }
-
-        const timeoutId = setTimeout(() => {
-            setIsTimedOut(true);
-        }, POLLING_TIMEOUT_MS);
-
-        return () => {
-            clearTimeout(timeoutId);
-        };
-    }, [checkoutId]);
+    const timeoutIdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const query = useQuery({
         // enabled гарантирует, что queryFn не вызовется при null, но тип сузить
@@ -66,10 +48,59 @@ export const useCheckoutStatus = (checkoutId: string | null): UseCheckoutStatusR
         },
         enabled: checkoutId !== null && !isTimedOut,
         retry: false,
-        // Функция от query: опрос идёт, только пока статус PENDING
+        // Статус оплаты не перезапрашиваем при возврате фокуса и сети:
+        // опрос идёт только по таймеру, пока статус PENDING
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        // Функция от query: опрос идёт, только пока статус PENDING и запрос
+        // не упал. При ошибке data сохраняет последний PENDING, поэтому одной
+        // проверки data недостаточно
         refetchInterval: query =>
-            query.state.data?.status === 'PENDING' ? POLLING_INTERVAL_MS : false,
+            query.state.status !== 'error' && query.state.data?.status === 'PENDING'
+                ? POLLING_INTERVAL_MS
+                : false,
     });
+
+    const status = query.data?.status;
+    const isFinalStatus = status === 'PAID' || status === 'FAILED';
+
+    // Новый checkoutId — новый цикл: сбрасываем таймаут прошлой оплаты
+    useEffect(() => {
+        setIsTimedOut(false);
+    }, [checkoutId]);
+
+    // Таймер стартует только при смене checkoutId. Промежуточные PENDING
+    // отсчёт не сбрасывают
+    useEffect(() => {
+        if (checkoutId === null) {
+            return undefined;
+        }
+
+        timeoutIdRef.current = setTimeout(() => {
+            timeoutIdRef.current = null;
+            setIsTimedOut(true);
+        }, POLLING_TIMEOUT_MS);
+
+        return () => {
+            if (timeoutIdRef.current !== null) {
+                clearTimeout(timeoutIdRef.current);
+                timeoutIdRef.current = null;
+            }
+        };
+    }, [checkoutId]);
+
+    // Финальный статус или ошибка завершают цикл: таймер останавливаем сразу,
+    // чтобы поздний тик не выставил isTimedOut при уже известном результате
+    useEffect(() => {
+        if (!isFinalStatus && !query.isError) {
+            return;
+        }
+
+        if (timeoutIdRef.current !== null) {
+            clearTimeout(timeoutIdRef.current);
+            timeoutIdRef.current = null;
+        }
+    }, [checkoutId, status, isFinalStatus, query.isError]);
 
     return { ...query, isTimedOut };
 };

@@ -18,6 +18,14 @@ import {
 // /api/v1/billing
 const USE_MOCKS = true;
 
+// Адрес моковой страницы оплаты. Реального редиректа нет: экран оплаты
+// (задача 6) должен проверить адрес этой функцией и, если true, сразу
+// перейти к опросу статуса checkout, как будто возврат со Stripe уже был.
+const MOCK_CHECKOUT_URL_PREFIX = '/mock-checkout/';
+
+export const isMockCheckoutUrl = (url: string): boolean =>
+    url.startsWith(MOCK_CHECKOUT_URL_PREFIX);
+
 export const subscriptionApi = {
     // GET /api/v1/billing/subscription — подписки пользователя и общий флаг
     // автопродления. Access token добавляет interceptor instance.

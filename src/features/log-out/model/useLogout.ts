@@ -6,6 +6,7 @@ import {
 import { useRouter } from 'next/navigation';
 
 import { setAccessToken } from '@/shared/api/';
+import { clearBillingMocks } from '@/shared/api/mocks/billing';
 
 import { logoutApi } from '../api/api';
 
@@ -22,7 +23,11 @@ export const useLogout = (): LogoutMutationResult => {
         // 2. Полностью чистим кеш запросов (чтобы данные юзера не остались в памяти)
         queryClient.clear();
 
-        // 3. Редирект на страницу логина
+        // 3. Чистим моковые данные биллинга: иначе следующий пользователь
+        // в этой вкладке увидит чужую подписку и историю платежей
+        clearBillingMocks();
+
+        // 4. Редирект на страницу логина
         // replace() не даст вернуться назад кнопкой "Назад" в браузере
         router.replace('/sign-in');
     };
