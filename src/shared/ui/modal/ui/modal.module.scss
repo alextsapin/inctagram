@@ -1,10 +1,12 @@
 @use 'sass:color';
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
 
 /* Колонка под окно поста: окно 972px + по 64px с каждой стороны, как в макете
    на экране 1280px. Справа в эти 64px помещается крестик снаружи окна.
    Нужна в .center-on-content и в .close-outside */
-$post-column-width: 1100px;
+$post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padding-right;
 
 .modal {
     box-sizing: border-box;
@@ -20,21 +22,13 @@ $post-column-width: 1100px;
     }
 }
 
-/* Окно по центру колонки профиля справа от сайдбара (проп centerOnContent). Так в макете
-   стоят большие окна над профилем: пост, Edit Post, Likes. Небольшие окна стоят по центру экрана.
-   Браузер ставит окно по центру между inset-inline-start и правым краем экрана.
-   Обычно это 0, и окно стоит по центру экрана.
-   На странице с сайдбаром задана --sidebar-width (app/globals.scss). Тогда окно
-   сдвигается на ширину сайдбара и встаёт по центру контента справа от него.
-   Если места меньше, сдвиг меньше: колонка шириной 972px (как окно поста) не подходит
-   к правому краю экрана ближе 64px, как в макете на экране 1280px. Там окно поста стоит
-   на 244..1216px, а окно Likes по центру над ним. У окна поста в эти 64px помещается
-   крестик снаружи. Ширина этой колонки: $post-column-width */
+/* AppLayout задаёт удвоенный сдвиг центра Main. На узком экране
+   сдвиг ограничен свободным местом, включая место для внешнего крестика. */
 .center-on-content {
     inset-inline-start: clamp(
         0px,
         100vw - #{$post-column-width},
-        var(--sidebar-width, 0px)
+        var(--app-main-center-offset, 0px)
     );
 }
 
@@ -98,31 +92,42 @@ $post-column-width: 1100px;
    крестик. На экране ниже окно не помещается целиком, и браузер должен оставить
    прокрутку внутри окна, иначе низ окна (поле комментария) не будет видно */
 .modal-close-outside {
-    @media (min-height: 640px) {
-        overflow: visible;
+    @include breakpoint(md) {
+        @media (min-height: 640px) {
+            overflow: visible;
+        }
     }
 }
 
-/* Низкий экран: крестик в правом верхнем углу экрана, окно прокручивается */
+/* На мобильном экране кнопка остаётся в прокручиваемом диалоге. */
 .close-outside {
-    position: fixed;
-    top: 60px;
-    right: 22px;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 15;
+    justify-content: center;
+    align-items: center;
+    width: 36px;
+    height: 36px;
+    margin-inline-start: auto;
+    background-color: $color-dark-300;
 
-    /* Крестик снаружи окна, у его правого верхнего угла, как в просмотре поста в макете:
-       на 18px правее окна и на 12px выше. Отступы считаются от внутреннего края рамки
-       окна, поэтому к ним прибавлен 1px рамки: 18 + 24 ширина крестика + 1 = 43,
-       12 + 24 высота крестика + 1 = 37 */
-    @media (min-height: 640px) {
-        position: absolute;
-        top: -37px;
-        right: -43px;
-    }
+    @include breakpoint(md) {
+        position: fixed;
+        top: layout.$header-height;
+        right: 22px;
+        width: auto;
+        height: auto;
+        background-color: transparent;
 
-    /* Экран уже колонки под окно поста: справа от окна не хватает места,
-       и крестик встаёт над правым верхним углом окна */
-    @media (min-height: 640px) and (max-width: #{$post-column-width - 1px}) {
-        right: -1px;
+        @media (min-height: 640px) {
+            position: absolute;
+            top: -37px;
+            right: -43px;
+        }
+
+        @media (min-height: 640px) and (max-width: #{$post-column-width - 1px}) {
+            right: -1px;
+        }
     }
 }
 

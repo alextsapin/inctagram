@@ -1,3 +1,5 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
@@ -10,19 +12,29 @@
 
 .content {
     display: flex;
+    flex-direction: column;
     width: 100%;
-    max-width: 972px; /* ширина окна поста из макета */
-    height: 560px;
+    max-width: layout.$content-max-width;
     background: $color-dark-300;
     border: 1px solid $color-dark-100;
     border-radius: 4px;
     overflow: hidden;
+
+    @include breakpoint(md) {
+        flex-direction: row;
+        height: 560px;
+    }
 }
 
 .carousel-wrapper {
     width: 100%;
-    max-width: 490px;
+    height: min(60vw, 360px);
     flex-shrink: 0;
+
+    @include breakpoint(md) {
+        width: min(52%, 490px);
+        height: 100%;
+    }
 }
 
 .sidebar {
@@ -30,7 +42,10 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    height: 100%;
+
+    @include breakpoint(md) {
+        height: 100%;
+    }
 }
 
 .header {

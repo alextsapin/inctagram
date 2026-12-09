@@ -1,10 +1,17 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
 
 .content {
     display: flex;
-    height: 80vh;
-    max-height: 500px;
-    max-width: 972px;
+    flex-direction: column;
+    width: 100%;
+    max-width: layout.$content-max-width;
+
+    @include breakpoint(md) {
+        flex-direction: row;
+        height: min(80dvh, 500px);
+    }
 }
 
 .image-wrapper {
@@ -13,9 +20,14 @@
     align-items: center;
     justify-content: center;
     width: 100%;
+    height: min(60vw, 360px);
     overflow: hidden;
     flex-shrink: 0;
-    max-width: 490px;
+
+    @include breakpoint(md) {
+        width: min(52%, 490px);
+        height: 100%;
+    }
 }
 
 .image {
@@ -38,7 +50,12 @@
     flex: 1;
     display: flex;
     flex-direction: column;
+    min-width: 0;
     background: $color-dark-300;
+
+    @include breakpoint(md) {
+        overflow-y: auto;
+    }
 }
 
 .header {

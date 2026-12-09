@@ -1,3 +1,4 @@
+@use '@/shared/styles/breakpoints' as *;
 @use '@/shared/styles/vars' as *;
 
 .language {
@@ -7,13 +8,19 @@
     width: 100%;
     max-width: 163px;
     height: 36px;
-    padding: 0 12px;
+    justify-content: center;
+    padding: 0;
     border: 1px solid $color-dark-100;
     background: transparent;
     color: $color-light-100;
     font: inherit;
     font-size: 14px;
     cursor: pointer;
+
+    @include breakpoint(sm) {
+        justify-content: flex-start;
+        padding: 0 12px;
+    }
 
     &:hover {
         border-color: $color-light-900;
@@ -26,25 +33,42 @@
 }
 
 .arrow {
+    display: none;
     width: 9px;
     height: 9px;
     margin-left: auto;
     border-right: 2px solid currentcolor;
     border-bottom: 2px solid currentcolor;
     transform: rotate(45deg) translateY(-2px);
+
+    @include breakpoint(sm) {
+        display: inline-block;
+    }
+}
+
+.label {
+    display: none;
+
+    @include breakpoint(sm) {
+        display: inline;
+    }
 }
 
 .wrapper {
     position: relative;
-    width: 163px;
+    width: 44px;
+
+    @include breakpoint(sm) {
+        width: 163px;
+    }
 }
 
 .dropdown {
     position: absolute;
     top: 100%;
-    left: 0;
+    inset-inline-end: 0;
     z-index: 10;
-    width: 100%;
+    width: 163px;
     background: $color-dark-500;
     border: 1px solid $color-dark-100;
 }

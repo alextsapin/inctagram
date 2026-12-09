@@ -1,0 +1,50 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as *;
+
+.shell {
+    --app-layout-page-spacing: 24px 40px;
+
+    min-height: 100dvh;
+
+    @include breakpoint(md) {
+        --app-layout-page-spacing: 35px 49px;
+        --app-navigation-inset: clamp(#{$mobile-padding}, 5vw, #{$desktop-navigation-inset});
+    }
+}
+
+.body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    padding-inline: $mobile-padding;
+}
+
+.main {
+    width: 100%;
+    min-width: 0;
+    max-width: $content-max-width;
+    justify-self: center;
+    display: flow-root;
+    overflow-wrap: anywhere;
+}
+
+.page-main {
+    composes: main;
+    padding-block: var(--app-layout-page-spacing);
+}
+
+@include breakpoint(md) {
+    // The root dialog slot is a sibling of the shell. Publish the shared
+    // geometry on body so both routes and intercepted dialogs can use it.
+    :global(body):has(.shell[data-app-layout='private']) {
+        --app-sidebar-width: #{$sidebar-width};
+        --app-main-inset-end: clamp(#{$mobile-padding}, 5vw, #{$desktop-content-padding-right});
+        --app-main-center-offset: calc(var(--app-sidebar-width) + #{$sidebar-content-gap} - var(--app-main-inset-end));
+    }
+
+    .shell[data-app-layout='private'] .body {
+        grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr);
+        column-gap: $sidebar-content-gap;
+        padding-inline: 0 var(--app-main-inset-end);
+    }
+}

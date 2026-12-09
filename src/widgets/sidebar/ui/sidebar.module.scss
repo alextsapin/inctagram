@@ -1,46 +1,47 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
 
 .sidebar {
+    --sidebar-item-gap: 12px;
+
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    width: $sidebar-width;
-    min-height: 660px;
-    padding: 60px 0 24px;
-    border-right: 1px solid $color-dark-300;
+    gap: var(--sidebar-item-gap);
+    min-width: 0;
+    width: 100%;
+    padding-block: 16px;
+    border-bottom: 1px solid $color-dark-300;
     background-color: $color-dark-700;
 
-    /* Сайдбар прилипает при прокрутке контента справа (только на десктопе).
-       top: 65px — высота шапки, чтобы сайдбар не перекрывал её.
-       Автор: Chernov-Vpnpm */
-    @media (min-width: 769px) {
+    @include breakpoint(md) {
+        --sidebar-item-gap: 24px;
+
         position: sticky;
-        top: 65px;
-        align-self: flex-start;
-        height: calc(100vh - 65px);
+        top: layout.$header-height;
+        height: calc(100dvh - #{layout.$header-height});
+        justify-content: space-between;
+        padding-block: layout.$header-height 24px;
+        border-bottom: 0;
+        border-inline-end: 1px solid $color-dark-300;
+        overflow-y: auto;
     }
 }
 
 .list {
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: var(--sidebar-item-gap);
     margin: 0;
     padding: 0;
     list-style: none;
-}
-
-.bottom {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
 }
 
 .item {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 24px;
+    padding-inline: var(--app-navigation-inset, #{layout.$mobile-padding}) layout.$mobile-padding;
     color: $color-light-100;
     font-size: 14px;
     font-weight: 500;
@@ -76,20 +77,11 @@
     display: flex;
 }
 
-/* Скелетон профиля поверх старой страницы (ProfilePendingSkeleton). Где он начинается
-   сверху и слева, компонент берёт со страницы (там, где начинается <main>), а здесь
-   запасной вариант: весь экран. Отступы как у <main> в ProfileLayout, поэтому скелетон
-   стоит там же, где потом появится профиль.
-   z-index ниже шапки (у неё 20): выпадающий список языков остаётся сверху */
+/* Скелетон перекрывает Main и остаётся под Header. */
 .profile-pending {
     position: fixed;
-    inset: 0;
+    bottom: 0;
     z-index: 15;
     overflow: hidden;
-    padding: 35px 24px 49px;
     background-color: $color-dark-700;
-
-    @media (max-width: 768px) {
-        padding: 24px 12px 40px;
-    }
 }

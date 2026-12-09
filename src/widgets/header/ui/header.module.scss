@@ -1,44 +1,50 @@
+@use '@/shared/styles/breakpoints' as *;
 @use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
 
 .header {
-    /* Шапка зафиксирована сверху при прокрутке; z-index выше сайдбара,
-       чтобы сайдбар её не перекрывал. Автор: Chernov-Vpnpm */
     position: sticky;
     top: 0;
     z-index: 20;
-    padding: 12px 0;
-
-    /* Минимальная высота по макету (Header fill×60). Нужна, чтобы шапка
-       не схлопывалась на странице профиля, где логотип скрыт. */
     min-height: layout.$header-height;
     border-bottom: 1px solid $color-dark-300;
     background-color: $color-dark-700;
 }
 
 .logo {
-    display: inline-block;
-    margin-top: 5px;
+    flex: none;
+    width: min(180px, 30vw);
+
+    img {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
 }
 
 .inner {
     position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-}
+    min-height: calc(#{layout.$header-height} - 1px);
+    gap: 8px;
+    padding-inline: layout.$mobile-padding;
 
-/* На странице платного профиля действия (колокольчик + язык) размещаем справа. */
-.inner-notifications {
-    justify-content: space-between;
+    @include breakpoint(md) {
+        padding-inline: var(--app-navigation-inset)
+            var(--app-main-inset-end, max(#{layout.$mobile-padding}, (100% - #{layout.$content-max-width}) / 2));
+    }
 }
 
 .header-actions {
     display: flex;
     align-items: center;
-    gap: 24px;
-    margin-left: auto;
+    gap: 8px;
+    margin-inline-start: auto;
+
+    @include breakpoint(sm) {
+        gap: 24px;
+    }
 }
 
 .bell {
@@ -73,29 +79,39 @@
     line-height: 1;
 }
 
-.language {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-}
-
-.inner-confirm-email .language {
-    right: 0;
-    left: auto;
-    transform: none;
-}
-
-/* Внутри .header-actions (справа) позиционирование языка не должно быть абсолютным. */
-.header-actions .language {
-    position: static;
-    transform: none;
+.language-centered {
+    @include breakpoint(md) {
+        position: absolute;
+        inset-inline-start: 50%;
+        transform: translateX(-50%);
+    }
 }
 
 .wrap {
     display: flex;
     align-items: center;
-    gap: 24px;
-    margin-left: auto;
+    gap: 4px;
+    white-space: nowrap;
+
+    @include breakpoint(sm) {
+        gap: 24px;
+    }
+}
+
+.link-width {
+    width: 54px;
+
+    @include breakpoint(sm) {
+        width: 68px;
+    }
+}
+
+.button-width {
+    width: 66px;
+
+    @include breakpoint(sm) {
+        width: 96px;
+    }
 }
 
 .button {
@@ -103,7 +119,7 @@
     align-items: center;
     justify-content: center;
     min-height: 36px;
-    padding: 0 24px;
+    padding: 0;
     border: none;
     border-radius: 2px;
     background-color: $color-accent-500;
@@ -141,7 +157,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 8px 12px;
+    min-height: 36px;
+    padding: 0;
     background: transparent;
     border: none;
     border-radius: 2px;

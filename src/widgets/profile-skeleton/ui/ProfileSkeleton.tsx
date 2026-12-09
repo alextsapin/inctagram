@@ -11,8 +11,6 @@ const LINE_HEIGHT = 24;
 // Заглушка профиля: шапка (фото, ник, цифры, описание) и сетка постов.
 // Показывается, пока идёт переход в свой профиль по ссылке My Profile в сайдбаре,
 // и когда профиль не пришёл с сервера и загружается в браузере (Profile).
-// Отдельный слайс, а не часть widgets/profile: его подключает и сайдбар, а профиль
-// сам подключает сайдбар (через ProfileLayout). Импорт по кругу ломает сборку
 export const ProfileSkeleton = (): React.JSX.Element => (
     <div className={css.content} role="status" aria-label="Loading profile">
         <div className={css.skeleton}>

@@ -2,18 +2,21 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 
-import { useCurrentUser } from '@/entities/session';
 import { Language } from '@/features/change-language';
+import { Container } from '@/shared/ui/container';
 import { Skeleton } from '@/shared/ui/skeleton';
 import logo from '@/widgets/header/assets/logo.png';
 import css from '@/widgets/header/ui/header.module.scss';
 
-const AUTH_LINK_WIDTH = 68;
-const AUTH_BUTTON_WIDTH = 96;
 const AUTH_BUTTON_HEIGHT = 36;
 const AUTH_BUTTON_RADIUS = 2;
+
+type HeaderProps = {
+    pathname: string;
+    isAuthenticated: boolean;
+    isPending: boolean;
+};
 
 // Иконка колокольчика уведомлений.
 const BellIcon = (): React.JSX.Element => (
@@ -46,26 +49,20 @@ const NotificationsBell = (): React.JSX.Element => (
 // Скелетоны действий до определения статуса авторизации.
 const AuthActionsSkeleton = (): React.JSX.Element => (
     <div className={css.wrap} role="status" aria-label="Loading">
-        <Skeleton
-            width={AUTH_LINK_WIDTH}
-            height={AUTH_BUTTON_HEIGHT}
-            borderRadius={AUTH_BUTTON_RADIUS}
-        />
-        <Skeleton
-            width={AUTH_BUTTON_WIDTH}
-            height={AUTH_BUTTON_HEIGHT}
-            borderRadius={AUTH_BUTTON_RADIUS}
-        />
+        <span className={css['link-width']}>
+            <Skeleton height={AUTH_BUTTON_HEIGHT} borderRadius={AUTH_BUTTON_RADIUS} />
+        </span>
+        <span className={css['button-width']}>
+            <Skeleton height={AUTH_BUTTON_HEIGHT} borderRadius={AUTH_BUTTON_RADIUS} />
+        </span>
     </div>
 );
 
-export const Header = (): React.JSX.Element => {
-    const pathname = usePathname();
-    const { data: user, isError, isPending } = useCurrentUser();
-
-    const isAuthPending = isPending;
-    const isAuthed = Boolean(user) && !isError;
-
+export const Header = ({
+    pathname,
+    isAuthenticated,
+    isPending,
+}: HeaderProps): React.JSX.Element => {
     // На страницах авторизации кнопки входа не показываем.
     const isAuthPage =
         pathname === '/sign-up' ||
@@ -73,94 +70,59 @@ export const Header = (): React.JSX.Element => {
         pathname === '/auth/registration-confirmation';
 
     const isConfirmEmailPage = pathname === '/auth/registration-confirmation';
-    const showAuthLinks = !isAuthPage && !isAuthed && !isAuthPending;
-
-    // На корневом маршруте профиля скрываем логотип и выбор языка.
     const isProfileRoot = pathname === '/profile';
-    const showLogo = !isProfileRoot;
-    const showLanguage = !isProfileRoot;
-
-    // На остальных страницах профиля действия размещаем справа.
-    const isProfileChild = Boolean(pathname?.startsWith('/profile')) && !isProfileRoot;
-    const showProfileActions = isProfileChild;
-    const showNotifications = isProfileChild && isAuthed;
+    const isProfileChild = pathname.startsWith('/profile/');
+    const showAuthActions = !isAuthPage && !isAuthenticated;
+    const centerLanguage = !isProfileChild && !isConfirmEmailPage;
 
     return (
         <header className={css.header}>
-            <div
-                className={`container ${css.inner} ${
-                    showNotifications || showProfileActions
-                        ? css['inner-notifications']
-                        : ''
-                } ${isConfirmEmailPage ? css['inner-confirm-email'] : ''}`}
-            >
-                {showLogo && (
-                    <Link href="/" className={css.logo}>
-                        <Image
-                            src={logo}
-                            width={180}
-                            height={45}
-                            priority
-                            alt="Inctagram"
-                        />
-                    </Link>
-                )}
-
-                {showProfileActions && showNotifications && (
-                    <div className={css['header-actions']}>
-                        <NotificationsBell />
-                        <div className={css.language}>
-                            <Language />
-                        </div>
-                    </div>
-                )}
-
-                {showProfileActions && !showNotifications && !isAuthPending && (
-                    <div className={css['header-actions']}>
-                        <div className={css.language}>
-                            <Language />
-                        </div>
-                        <div className={css.wrap}>
-                            <Link href="/sign-in/" className={css.link}>
-                                Sign in
-                            </Link>
-                            <Link href="/sign-up/" className={css.button}>
-                                Sign up
-                            </Link>
-                        </div>
-                    </div>
-                )}
-
-                {showProfileActions && !showNotifications && isAuthPending && (
-                    <div className={css['header-actions']}>
-                        <div className={css.language}>
-                            <Language />
-                        </div>
-                        <AuthActionsSkeleton />
-                    </div>
-                )}
-
-                {!showProfileActions && showLanguage && (
-                    <div className={css.language}>
-                        <Language />
-                    </div>
-                )}
-
-                {!showProfileActions && !isAuthPage && isAuthPending && (
-                    <AuthActionsSkeleton />
-                )}
-
-                {showAuthLinks && !showProfileActions && (
-                    <div className={css.wrap}>
-                        <Link href="/sign-in/" className={css.link}>
-                            Sign in
+            <Container mobilePadding={false}>
+                <div className={css.inner}>
+                    {!isProfileRoot && (
+                        <Link href="/" className={css.logo}>
+                            <Image
+                                src={logo}
+                                width={180}
+                                height={45}
+                                priority
+                                alt="Inctagram"
+                            />
                         </Link>
-                        <Link href="/sign-up/" className={css.button}>
-                            Sign up
-                        </Link>
+                    )}
+                    <div className={css['header-actions']}>
+                        {isProfileChild && isAuthenticated && <NotificationsBell />}
+                        {!isProfileRoot && (
+                            <div
+                                className={
+                                    centerLanguage ? css['language-centered'] : undefined
+                                }
+                            >
+                                <Language />
+                            </div>
+                        )}
+                        {showAuthActions &&
+                            (isPending ? (
+                                <AuthActionsSkeleton />
+                            ) : (
+                                <div className={css.wrap}>
+                                    <Link
+                                        href="/sign-in/"
+                                        className={`${css.link} ${css['link-width']}`}
+                                    >
+                                        Sign in
+                                    </Link>
+                                    <Link
+                                        href="/sign-up/"
+                                        className={`${css.button} ${css['button-width']}`}
+                                    >
+                                        Sign up
+                                    </Link>
+                                </div>
+                            ))}
                     </div>
-                )}
-            </div>
+                </div>
+            </Container>
         </header>
     );
 };

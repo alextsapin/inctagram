@@ -1,10 +1,5 @@
 @use '@/shared/styles/link-button' as *;
 
-/* Отступ сверху как у страниц с сайдбаром (там его даёт ProfileLayout) */
-.guest {
-    padding-top: 35px;
-}
-
 /* Всё по центру в одну колонку */
 .root {
     display: flex;
@@ -14,7 +9,6 @@
     text-align: center;
 }
 
-/* У общего h1 отступ сверху 35px, здесь его уже дают .guest или ProfileLayout */
 .title {
     margin-top: 0;
 }

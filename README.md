@@ -353,7 +353,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 ├── 📁 feed-list/
 ├── 📁 posts-grid/
 ├── 📁 profile-header/
-├── 📃 profile-layout/
+├── 📁 app-layout/
 ├── 📁 profile-gallery/
 ├── 📁 messenger/
 ├── 📁 profile-settings/

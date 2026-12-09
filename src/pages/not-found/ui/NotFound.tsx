@@ -4,7 +4,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { useCurrentUser } from '@/entities/session';
-import { ProfileLayout } from '@/widgets/profile-layout';
 
 import illustration from '../assets/not-found.svg';
 
@@ -17,7 +16,7 @@ export const NotFound = (): React.JSX.Element => {
     const { data: user, isError } = useCurrentUser();
     const isAuthed = Boolean(user) && !isError;
 
-    const content = (
+    return (
         <div className={css.root}>
             <h1 className={css.title}>Page not found</h1>
             <p>The page you are looking for doesn&apos;t exist</p>
@@ -32,12 +31,4 @@ export const NotFound = (): React.JSX.Element => {
             )}
         </div>
     );
-
-    // Гость: без сайдбара, с кнопкой на главную
-    if (!isAuthed) {
-        return <main className={`container ${css.guest}`}>{content}</main>;
-    }
-
-    // Вошедший: сайдбар слева, как на главной и в профиле
-    return <ProfileLayout withSidebar>{content}</ProfileLayout>;
 };

@@ -109,9 +109,9 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                 <PostEditSkeleton />
             </Modal>
         ) : (
-            <main className={s.page}>
+            <div className={s.page}>
                 <PostEditSkeleton />
-            </main>
+            </div>
         );
 
     // Если это гость (401 или просто нет юзера) — уходим сразу. редирект сделает useEffect
@@ -176,7 +176,7 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                     />
                 </Modal>
             ) : (
-                <main className={s.page}>
+                <div className={s.page}>
                     <div className={s.container}>
                         <div className={s.header}>
                             <h1 className={s.title}>Edit Post</h1>
@@ -195,7 +195,7 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                             onSuccess={navigateToPost}
                         />
                     </div>
-                </main>
+                </div>
             )}
 
             <Confirmation

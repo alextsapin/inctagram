@@ -1,6 +1,3 @@
-// Re-export for existing Sidebar and modal positioning styles.
-@forward '@/shared/styles/layout' show $sidebar-width;
-
 // --- Accent ---
 $color-accent-100: #bd96cf;
 $color-accent-300: #b27ac6;

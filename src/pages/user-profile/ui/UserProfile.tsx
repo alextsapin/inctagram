@@ -61,12 +61,5 @@ export const UserProfile = ({ username }: UserProfileProps): JSX.Element => {
         );
     }
 
-    return (
-        <Profile
-            username={username}
-            withSidebar={isAuthed}
-            isSidebarPending={isPending}
-            actions={actions}
-        />
-    );
+    return <Profile username={username} actions={actions} />;
 };

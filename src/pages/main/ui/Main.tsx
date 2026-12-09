@@ -4,7 +4,6 @@ import { RegisteredUsers } from '@/widgets/registered-users';
 import { getMainPageData } from '../api/getMainPageData';
 
 import style from './main.module.scss';
-import { MainClientLayout } from './MainClientLayout';
 
 const COUNTER_LENGTH = 6;
 
@@ -13,11 +12,9 @@ export const Main = async (): Promise<React.JSX.Element> => {
 
     if (data.source === 'unavailable') {
         return (
-            <MainClientLayout>
-                <p role="alert">
-                    Publications are temporarily unavailable. Please try again later.
-                </p>
-            </MainClientLayout>
+            <p role="alert">
+                Publications are temporarily unavailable. Please try again later.
+            </p>
         );
     }
 
@@ -25,7 +22,7 @@ export const Main = async (): Promise<React.JSX.Element> => {
     const registeredUsers = String(registeredUsersCount).padStart(COUNTER_LENGTH, '0');
 
     return (
-        <MainClientLayout>
+        <>
             <RegisteredUsers values={registeredUsers} />
 
             <div className={style.container}>
@@ -48,6 +45,6 @@ export const Main = async (): Promise<React.JSX.Element> => {
                     ))
                 )}
             </div>
-        </MainClientLayout>
+        </>
     );
 };

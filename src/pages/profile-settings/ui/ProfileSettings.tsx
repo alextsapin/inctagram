@@ -10,7 +10,6 @@ import { Alert } from '@/shared/ui/alert';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, type TabOption } from '@/shared/ui/tabs';
 import { EditProfile } from '@/widgets/edit-profile';
-import { Sidebar } from '@/widgets/sidebar';
 
 import css from './profile-settings.module.scss';
 
@@ -89,15 +88,11 @@ export const ProfileSettings = ({
     // Пока проверяется авторизация, показываем индикатор загрузки.
     if (isUserLoading) {
         return (
-            <div className={css.layout}>
-                <Sidebar />
-
-                <main className={css.settings}>
-                    <h1 className={css.title}>Profile Settings</h1>
-                    <div className={css['spinner-container']}>
-                        <Spinner size={70} />
-                    </div>
-                </main>
+            <div className={css.settings}>
+                <h1 className={css.title}>Profile Settings</h1>
+                <div className={css['spinner-container']}>
+                    <Spinner size={70} />
+                </div>
             </div>
         );
     }
@@ -119,24 +114,20 @@ export const ProfileSettings = ({
     }
 
     return (
-        <div className={css.layout}>
-            <Sidebar />
+        <div className={css.settings}>
+            <h1 className={css.title}>Profile Settings</h1>
 
-            <main className={css.settings}>
-                <h1 className={css.title}>Profile Settings</h1>
+            <Tabs
+                options={SETTINGS_TABS}
+                value={activeTab}
+                onChange={handleTabChange}
+                fullWidth
+                aria-label="Profile settings tabs"
+            >
+                {activeTab === 'info' && user && <EditProfile />}
 
-                <Tabs
-                    options={SETTINGS_TABS}
-                    value={activeTab}
-                    onChange={handleTabChange}
-                    fullWidth
-                    aria-label="Profile settings tabs"
-                >
-                    {activeTab === 'info' && user && <EditProfile />}
-
-                    {/* остальные вкладки */}
-                </Tabs>
-            </main>
+                {/* остальные вкладки */}
+            </Tabs>
         </div>
     );
 };

@@ -57,12 +57,13 @@ export const Language = (): React.JSX.Element => {
             <button
                 className={css.language}
                 type="button"
+                aria-label={`Language: ${selected.label}`}
                 aria-expanded={isOpen}
                 onClick={() => setIsOpen(!isOpen)}
             >
                 <Image src={selected.flag} width={20} height={14} alt={selected.code} />
-                <span>{selected.label}</span>
-                <span className={css.arrow} />
+                <span className={css.label}>{selected.label}</span>
+                <span className={css.arrow} aria-hidden="true" />
             </button>
 
             {isOpen && (

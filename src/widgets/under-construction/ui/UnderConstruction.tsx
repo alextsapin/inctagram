@@ -4,7 +4,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { useCurrentUser } from '@/entities/session';
-import { ProfileLayout } from '@/widgets/profile-layout';
 
 import illustration from '../assets/under-construction.svg';
 
@@ -24,7 +23,7 @@ export const UnderConstruction = ({
     const { data: user, isError } = useCurrentUser();
     const isAuthed = Boolean(user) && !isError;
 
-    const content = (
+    return (
         <div className={css.root}>
             <h1 className={css.title}>{title}</h1>
             <p>This page is under construction</p>
@@ -39,12 +38,4 @@ export const UnderConstruction = ({
             )}
         </div>
     );
-
-    // Гость: без сайдбара, с кнопкой на главную
-    if (!isAuthed) {
-        return <main className={`container ${css.guest}`}>{content}</main>;
-    }
-
-    // Вошедший: сайдбар слева, как на главной и в профиле
-    return <ProfileLayout withSidebar>{content}</ProfileLayout>;
 };

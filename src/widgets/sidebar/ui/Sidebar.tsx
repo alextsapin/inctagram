@@ -3,9 +3,8 @@
 import { useState } from 'react';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 
-import { useCurrentUser } from '@/entities/session';
+import type { Me } from '@/entities/session';
 import { LogoutButton } from '@/features/log-out';
 
 import { LinkPendingSpinner } from './LinkPendingSpinner';
@@ -139,19 +138,20 @@ const bottomItems: NavItem[] = [
     { label: 'Favorites', href: '/favorites', icon: <FavoritesIcon /> },
 ];
 
-export const Sidebar = (): React.JSX.Element => {
-    const pathname = usePathname();
-    const { data: currentUser } = useCurrentUser();
+export const Sidebar = ({
+    pathname,
+    user,
+}: {
+    pathname: string;
+    user: Me;
+}): React.JSX.Element => {
     // Идёт переход в свой профиль по ссылке My Profile (сообщает LinkPendingSpinner)
     const [isProfilePending, setIsProfilePending] = useState(false);
 
     // My Profile ведёт сразу на /profile/<ник>. Через /profile был бы лишний шаг:
     // эта страница сначала показывает «Loading profile…», а потом сама переходит в профиль.
-    // Пока пользователь не загрузился, оставляем /profile, она перенаправит сама.
     const getHref = (href: string): string =>
-        href === MY_PROFILE_HREF && currentUser
-            ? `/profile/${encodeURIComponent(currentUser.username)}`
-            : href;
+        href === MY_PROFILE_HREF ? `/profile/${encodeURIComponent(user.username)}` : href;
 
     // Открыт ли свой профиль. Ник сравниваем без учёта регистра, как в UserProfile:
     // бэкенд находит профиль по нику в любом регистре, поэтому /profile/Anna
@@ -180,10 +180,8 @@ export const Sidebar = (): React.JSX.Element => {
         return pathname === target || Boolean(pathname?.startsWith(`${target}/`));
     };
 
-    // data-sidebar: по нему модальные окна узнают, что слева сайдбар, и встают
-    // по центру контента справа от него (app/globals.scss)
     return (
-        <nav className={css.sidebar} data-sidebar>
+        <nav className={css.sidebar} aria-label="Main navigation">
             <ul className={css.list}>
                 {navItems.map(item => (
                     <li key={item.label}>
@@ -210,27 +208,25 @@ export const Sidebar = (): React.JSX.Element => {
                 ))}
             </ul>
 
-            <div className={css.bottom}>
-                <ul className={css.list}>
-                    {bottomItems.map(item => (
-                        <li key={item.label}>
-                            <Link
-                                href={item.href}
-                                className={
-                                    isActive(item.href)
-                                        ? `${css.item} ${css['item-active']}`
-                                        : css.item
-                                }
-                                aria-current={isActive(item.href) ? 'page' : undefined}
-                            >
-                                {item.icon}
-                                <span>{item.label}</span>
-                            </Link>
-                        </li>
-                    ))}
-                </ul>
-            </div>
-            {currentUser && <LogoutButton userEmail={currentUser.email} />}
+            <ul className={css.list}>
+                {bottomItems.map(item => (
+                    <li key={item.label}>
+                        <Link
+                            href={item.href}
+                            className={
+                                isActive(item.href)
+                                    ? `${css.item} ${css['item-active']}`
+                                    : css.item
+                            }
+                            aria-current={isActive(item.href) ? 'page' : undefined}
+                        >
+                            {item.icon}
+                            <span>{item.label}</span>
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+            <LogoutButton userEmail={user.email} />
 
             {/* Если уже в своём профиле, скелетон не нужен: он закрыл бы тот же профиль */}
             {isProfilePending && !isOwnProfileOpen && <ProfilePendingSkeleton />}

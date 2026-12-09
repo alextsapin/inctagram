@@ -38,7 +38,7 @@ export const PostLikesPage = ({ postId, isModal }: Props): React.JSX.Element => 
             <PostLikesList postId={postId} />
         </Modal>
     ) : (
-        <main className={s.page}>
+        <div className={s.page}>
             <div className={s.container}>
                 <div className={s.header}>
                     <h1 className={s.title}>Likes</h1>
@@ -48,6 +48,6 @@ export const PostLikesPage = ({ postId, isModal }: Props): React.JSX.Element => 
                 </div>
                 <PostLikesList postId={postId} />
             </div>
-        </main>
+        </div>
     );
 };

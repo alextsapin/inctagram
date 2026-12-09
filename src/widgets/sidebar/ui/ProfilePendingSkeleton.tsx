@@ -18,14 +18,20 @@ import css from './sidebar.module.scss';
 // Через портал в body: сайдбар прилипает при прокрутке (position: sticky), и всё,
 // что внутри него, рисуется под контентом страницы даже с большим z-index.
 // Показывается только в браузере (после клика), поэтому document уже есть
-export const ProfilePendingSkeleton = (): React.JSX.Element => {
-    const main = document.querySelector('main')?.getBoundingClientRect();
-    const position = main
-        ? {
-              top: main.top >= 0 ? main.top : main.top + window.scrollY,
-              left: main.left,
-          }
-        : undefined;
+export const ProfilePendingSkeleton = (): React.JSX.Element | null => {
+    const main = document.querySelector('main');
+
+    if (!main) return null;
+
+    const { top, left, width } = main.getBoundingClientRect();
+    const position = {
+        top: top >= 0 ? top : top + window.scrollY,
+        left,
+        width,
+        paddingBlock: getComputedStyle(main).getPropertyValue(
+            '--app-layout-page-spacing',
+        ),
+    };
 
     return createPortal(
         <div

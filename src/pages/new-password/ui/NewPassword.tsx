@@ -15,22 +15,13 @@ export const NewPassword = ({ code }: NewPasswordProps): React.JSX.Element => {
     const [isLinkExpired, setIsLinkExpired] = useState(code === '');
 
     if (isLinkExpired) {
-        return (
-            <main className="container">
-                <LinkExpired />
-            </main>
-        );
+        return <LinkExpired />;
     }
 
     return (
-        <main className="container">
-            <div className={css.wrapper}>
-                <h1 className={css.title}>Create New Password</h1>
-                <NewPasswordForm
-                    code={code}
-                    onLinkExpired={() => setIsLinkExpired(true)}
-                />
-            </div>
-        </main>
+        <div className={css.wrapper}>
+            <h1 className={css.title}>Create New Password</h1>
+            <NewPasswordForm code={code} onLinkExpired={() => setIsLinkExpired(true)} />
+        </div>
     );
 };

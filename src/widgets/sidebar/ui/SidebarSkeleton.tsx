@@ -13,15 +13,8 @@ const SidebarItemSkeleton = (): React.JSX.Element => (
     </div>
 );
 
-// data-sidebar как у Sidebar: пока вход проверяется, окна уже встают по центру
-// контента справа от сайдбара (app/globals.scss)
 export const SidebarSkeleton = (): React.JSX.Element => (
-    <div
-        className={css.sidebar}
-        role="status"
-        aria-label="Loading navigation"
-        data-sidebar
-    >
+    <div className={css.sidebar} role="status" aria-label="Loading navigation">
         <div className={css.list}>
             <SidebarItemSkeleton />
             <SidebarItemSkeleton />
@@ -30,7 +23,7 @@ export const SidebarSkeleton = (): React.JSX.Element => (
             <SidebarItemSkeleton />
         </div>
 
-        <div className={css.bottom}>
+        <div className={css.list}>
             <SidebarItemSkeleton />
             <SidebarItemSkeleton />
         </div>

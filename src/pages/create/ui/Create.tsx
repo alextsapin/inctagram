@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 
 import { useCurrentUser } from '@/entities/session';
 import { CreatePostWindow } from '@/features/create-post';
-import { ProfileLayout } from '@/widgets/profile-layout';
 
 type CreateProps = {
     isModal?: boolean;
@@ -44,18 +43,12 @@ export const Create = ({ isModal }: CreateProps): React.JSX.Element | null => {
         router.push(`/profile/${user.username}`);
     };
 
-    const createPostWindow = (
+    return (
         <CreatePostWindow
             userId={user.userId}
             username={user.username}
             onClose={handleClose}
             onGoToProfile={handleGoToProfile}
         />
-    );
-
-    return isModal ? (
-        createPostWindow
-    ) : (
-        <ProfileLayout withSidebar>{createPostWindow}</ProfileLayout>
     );
 };

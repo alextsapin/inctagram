@@ -21,11 +21,7 @@
 }
 
 .wrapper {
-    display: flex;
-    height: 80vh;
-    max-height: 560px;
-    width: 100%;
-    max-width: 972px;
+    composes: content from './post-edit.module.scss';
     background: $color-dark-200;
     border: 1px solid $color-dark-300;
     border-radius: 4px;
@@ -34,10 +30,7 @@
 
 /* --- Левая колонка --- */
 .image-wrapper {
-    width: 100%;
-    max-width: 490px;
-    flex-shrink: 0;
-    border-right: 1px solid $color-dark-300;
+    composes: image-wrapper from './post-edit.module.scss';
 }
 
 .image-skeleton {
@@ -49,10 +42,7 @@
 
 /* --- Правая колонка --- */
 .sidebar {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+    composes: sidebar from './post-edit.module.scss';
 }
 
 .header {
