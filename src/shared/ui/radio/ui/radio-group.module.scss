@@ -73,34 +73,30 @@
         opacity: 1;
     }
 
-    &:checked:not(:disabled) {
-        background-color: rgba($color-accent-500, 0.32);
-        box-shadow: 0 0 10px rgba($color-accent-500, 0.4);
-    }
+    /* Подсветка состояний приглушённая, серыми тонами, без яркого акцентного цвета.
+     Радиокнопки стоят в выборе подписки, и главное в нём смысл вариантов:
+     тип аккаунта, тариф и цена. Яркое свечение кнопки отвлекает от выбора */
 
     /* Наведение мышью. Срабатывает и при наведении на текст варианта:
      браузер считает, что курсор над input, когда он над его <label> */
-    &:hover:not(:disabled, :focus-visible) {
-        background-color: rgba($color-accent-500, 0.22);
-        box-shadow: 0 0 10px rgba($color-accent-500, 0.22);
+    &:hover:not(:disabled) {
+        background-color: $color-dark-300;
+    }
+
+    /* В макете это состояние Active: вариант в момент нажатия */
+    &:active:not(:disabled) {
+        background-color: $color-dark-100;
     }
 
     &:focus {
         outline: none;
     }
 
-    /* Внутреннее свечение выделяет клавиатурный фокус у выбранного варианта */
-    &:focus-visible:not(:disabled) {
-        background-color: rgba($color-accent-500, 0.32);
-        box-shadow:
-            0 0 10px rgba($color-accent-500, 0.4),
-            inset 0 0 8px rgba($color-accent-300, 0.65);
-    }
-
-    /* Свечение в момент нажатия */
-    &:active:not(:disabled) {
-        background-color: rgba($color-accent-500, 0.45);
-        box-shadow: 0 0 10px rgba($color-accent-500, 0.5);
+    /* Фокус с клавиатуры: круглый фон, как в макете. В макете он цвета рамки,
+     поэтому берём тон на шаг светлее, чтобы фон было видно на рамке экрана оплаты.
+     Браузер показывает его только при работе с клавиатуры, после клика мышью его нет */
+    &:focus-visible {
+        background-color: $color-dark-200;
     }
 
     &:disabled {
