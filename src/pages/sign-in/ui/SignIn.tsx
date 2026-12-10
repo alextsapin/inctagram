@@ -2,8 +2,7 @@
 
 import { Oauth } from '@/features/oauth';
 import { SignInForm } from '@/features/sign-in';
-
-import css from './sign-in.module.scss';
+import css from '@/shared/styles/auth-card.module.scss';
 
 export const SignIn = (): React.JSX.Element => {
     return (

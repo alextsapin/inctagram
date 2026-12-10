@@ -1,0 +1,11 @@
+.wrapper {
+    container: auth-card / inline-size;
+    width: min(100%, 378px);
+    margin: 24px auto 0;
+    padding: clamp(16px, 5vw, 24px);
+    background-image: url('../assets/noise.webp');
+}
+
+.title {
+    margin-top: 0;
+}

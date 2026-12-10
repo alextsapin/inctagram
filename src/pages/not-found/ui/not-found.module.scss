@@ -13,13 +13,6 @@
     margin-top: 0;
 }
 
-/* Картинка сжимается на узком экране, но не больше 400px */
-.image {
-    width: 100%;
-    max-width: 400px;
-    height: auto;
-}
-
 /* Ссылка в виде синей кнопки, как Sign In на странице подтверждения почты */
 .link {
     @include link-button;

@@ -3,8 +3,7 @@
 import { useState } from 'react';
 
 import { LinkExpired, NewPasswordForm } from '@/features/password-recovery';
-
-import css from './new-password.module.scss';
+import css from '@/shared/styles/auth-card.module.scss';
 
 type NewPasswordProps = {
     code: string; // код из ссылки в письме (?code=...); пустой, если в ссылке его нет

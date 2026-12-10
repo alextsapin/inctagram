@@ -21,7 +21,11 @@ export const NotFound = (): React.JSX.Element => {
             <p>The page you are looking for doesn&apos;t exist</p>
 
             {/* alt пустой: картинка для красоты, смысл передаёт текст выше */}
-            <Image className={css.image} src={illustration} alt="" />
+            <Image
+                src={illustration}
+                alt=""
+                style={{ maxWidth: '100%', height: 'auto' }}
+            />
 
             {!user && (
                 <Link href="/" className={css.link}>

@@ -1,7 +1,6 @@
 import { Oauth } from '@/features/oauth';
 import { SignUpForm } from '@/features/sign-up';
-
-import css from './sign-up.module.scss';
+import css from '@/shared/styles/auth-card.module.scss';
 
 export const SignUp = (): React.JSX.Element => {
     return (
