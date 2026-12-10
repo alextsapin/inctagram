@@ -52,7 +52,7 @@ export const Carousel = ({
     }
 
     if (total === 1) {
-        const slide = <CarouselSlide key={slides[0].url} slide={slides[0]} />;
+        const slide = <CarouselSlide key={slides[0].url} slide={slides[0]} size={size} />;
 
         return (
             <div className={s.container}>
@@ -76,10 +76,18 @@ export const Carousel = ({
             {/* key по ссылке: при переключении фото попытки загрузки считаются заново */}
             {slideHref ? (
                 <Link href={slideHref} className={s['slide-link']} aria-label="Open post">
-                    <CarouselSlide key={slides[index].url} slide={slides[index]} />
+                    <CarouselSlide
+                        key={slides[index].url}
+                        slide={slides[index]}
+                        size={size}
+                    />
                 </Link>
             ) : (
-                <CarouselSlide key={slides[index].url} slide={slides[index]} />
+                <CarouselSlide
+                    key={slides[index].url}
+                    slide={slides[index]}
+                    size={size}
+                />
             )}
 
             <IconButton

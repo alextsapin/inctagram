@@ -15,6 +15,7 @@ type RadioGroupProps = {
     name: string;
     // id заголовка группы, который рисует экран: скринридер прочитает его перед вариантами
     labelledBy?: string;
+    'aria-label'?: string;
 };
 
 export const RadioGroup = ({
@@ -23,12 +24,18 @@ export const RadioGroup = ({
     onChange,
     name,
     labelledBy,
+    'aria-label': ariaLabel,
 }: RadioGroupProps): React.JSX.Element => {
     // Основа для id каждой кнопки: так <label> связан со своей кнопкой
     const groupId = useId();
 
     return (
-        <div role="radiogroup" aria-labelledby={labelledBy} className={css.group}>
+        <div
+            role="radiogroup"
+            aria-labelledby={labelledBy}
+            aria-label={ariaLabel}
+            className={css.group}
+        >
             {options.map(option => {
                 const inputId = `${groupId}-${option.value}`;
                 const optionClass = option.disabled
