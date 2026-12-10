@@ -47,7 +47,7 @@
     min-width: 0;
     background: $color-dark-300;
 
-    @container post-panel (min-width: 720px) {
+    @container post-panel (min-width: #{$post-panel-wide-width}) {
         overflow-y: auto;
     }
 }
