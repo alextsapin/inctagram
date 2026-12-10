@@ -1,12 +1,13 @@
 @use '@/shared/styles/breakpoints' as *;
 @use '@/shared/styles/vars' as *;
 
+$language-width: 163px;
+
 .language {
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
-    max-width: 163px;
     height: 36px;
     justify-content: center;
     padding: 0;
@@ -59,7 +60,7 @@
     width: 44px;
 
     @include breakpoint(sm) {
-        width: 163px;
+        width: $language-width;
     }
 }
 
@@ -68,7 +69,8 @@
     top: 100%;
     inset-inline-end: 0;
     z-index: 10;
-    width: 163px;
+    width: max-content;
+    min-width: 100%;
     background: $color-dark-500;
     border: 1px solid $color-dark-100;
 }

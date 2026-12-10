@@ -12,9 +12,6 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import logo from '@/widgets/header/assets/logo.png';
 import css from '@/widgets/header/ui/header.module.scss';
 
-const AUTH_BUTTON_HEIGHT = 36;
-const AUTH_BUTTON_RADIUS = 2;
-
 type HeaderProps = {
     pathname: string;
     routeMode: RouteMode;
@@ -45,7 +42,7 @@ const BellIcon = (): React.JSX.Element => (
 
 // Колокольчик с бейджем непрочитанных уведомлений.
 const NotificationsBell = (): React.JSX.Element => (
-    <span className={css.bell}>
+    <span className={css.bell} role="img" aria-label="3 unread notifications">
         <BellIcon />
         <span className={css['bell-badge']}>3</span>
     </span>
@@ -54,11 +51,11 @@ const NotificationsBell = (): React.JSX.Element => (
 // Скелетоны действий до определения статуса авторизации.
 const AuthActionsSkeleton = (): React.JSX.Element => (
     <div className={css.wrap} role="status" aria-label="Loading">
-        <span className={css['link-width']}>
-            <Skeleton height={AUTH_BUTTON_HEIGHT} borderRadius={AUTH_BUTTON_RADIUS} />
+        <span className={`${css['auth-action']} ${css['link-width']}`}>
+            <Skeleton height="100%" borderRadius="inherit" />
         </span>
-        <span className={css['button-width']}>
-            <Skeleton height={AUTH_BUTTON_HEIGHT} borderRadius={AUTH_BUTTON_RADIUS} />
+        <span className={`${css['auth-action']} ${css['button-width']}`}>
+            <Skeleton height="100%" borderRadius="inherit" />
         </span>
     </div>
 );
@@ -70,38 +67,30 @@ export const Header = ({
     isPending,
     mobileActions,
 }: HeaderProps): React.JSX.Element => {
-    const isConfirmEmailPage = pathname === '/auth/registration-confirmation';
-    const isProfileRoot = pathname === '/profile';
-    const isProfileChild = pathname.startsWith('/profile/');
     const showAuthActions = routeMode !== 'auth' && !isAuthenticated;
-    const centerLanguage = !isProfileChild && !isConfirmEmailPage;
+    const showNotifications =
+        isAuthenticated &&
+        (pathname === '/' ||
+            pathname === '/feed' ||
+            pathname === '/profile' ||
+            pathname.startsWith('/profile/'));
 
     return (
         <header className={css.header}>
             <Container mobilePadding={false}>
                 <div className={css.inner}>
-                    {!isProfileRoot && (
-                        <Link href="/" className={css.logo}>
-                            <Image
-                                src={logo}
-                                width={180}
-                                height={45}
-                                priority
-                                alt="Inctagram"
-                            />
-                        </Link>
-                    )}
+                    <Link href="/" className={css.logo}>
+                        <Image
+                            src={logo}
+                            width={180}
+                            height={45}
+                            priority
+                            alt="Inctagram"
+                        />
+                    </Link>
                     <div className={css['header-actions']}>
-                        {isProfileChild && isAuthenticated && <NotificationsBell />}
-                        {!isProfileRoot && (
-                            <div
-                                className={
-                                    centerLanguage ? css['language-centered'] : undefined
-                                }
-                            >
-                                <Language />
-                            </div>
-                        )}
+                        {showNotifications && <NotificationsBell />}
+                        <Language />
                         {showAuthActions &&
                             (isPending ? (
                                 <AuthActionsSkeleton />
@@ -109,13 +98,13 @@ export const Header = ({
                                 <div className={css.wrap}>
                                     <Link
                                         href="/sign-in/"
-                                        className={`${css.link} ${css['link-width']}`}
+                                        className={`${css['auth-action']} ${css.link} ${css['link-width']}`}
                                     >
                                         Sign in
                                     </Link>
                                     <Link
                                         href="/sign-up/"
-                                        className={`${css.button} ${css['button-width']}`}
+                                        className={`${css['auth-action']} ${css.button} ${css['button-width']}`}
                                     >
                                         Sign up
                                     </Link>
