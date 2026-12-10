@@ -6,8 +6,8 @@ import { RadioGroup, type RadioOption } from '@/shared/ui/radio';
 
 import css from './account-management.module.scss';
 
-// TODO: взять тарифы SUBSCRIPTION_PLANS из entities/subscription,
-// когда в develop появится задача «API подписок и платежей»
+// TODO: взять тарифы из usePlans (задача «API подписок, платежей и событий»).
+// Цены демонстрационные: настоящие тарифы, цены и валюты приходят с backend
 const PLANS: RadioOption[] = [
     { value: 'DAILY', label: '$10 per 1 Day' },
     { value: 'WEEKLY', label: '$50 per 7 Days' },
@@ -15,19 +15,33 @@ const PLANS: RadioOption[] = [
 ];
 
 export const AccountManagement = (): React.JSX.Element => {
-    // TODO: взять из useCurrentSubscriptions (задача «API подписок и платежей»):
-    // const hasSubscription = data.items.length > 0;
-    // Там же добавить загрузку (скелетон) и ошибку (сообщение и Retry без кнопок оплаты)
+    // TODO: взять из useCurrentSubscription (задача «API подписок, платежей и событий»):
+    // const hasSubscription = data.subscription !== null;
+    // const canPurchase = data.canPurchase;
+    // Там же добавить загрузку (скелетон), ошибку (сообщение и Retry без кнопок оплаты)
+    // и отдельное состояние для пустого каталога
     const hasSubscription = false;
+    const canPurchase = true;
 
     // Что выбрал пользователь. Это состояние экрана, а не данные с сервера,
     // поэтому useState, а не Redux
     const [selectedType, setSelectedType] = useState('PERSONAL');
-    const [selectedPlan, setSelectedPlan] = useState('DAILY');
+    // null: пользователь ещё не выбирал тариф
+    const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
 
-    // Если подписка уже есть, аккаунт всегда Business. Не храним это в useState:
-    // после оплаты подписки придут заново, и экран переключится сам
-    const isBusiness = hasSubscription || selectedType === 'BUSINESS';
+    // Если подписка есть, аккаунт Business по данным сервера, а не по выбору.
+    // Не храним это в useState: после оплаты или отмены данные придут заново,
+    // и экран переключится сам
+    const accountType = hasSubscription ? 'BUSINESS' : selectedType;
+
+    // Тарифы видны, только если выбран Business и сервер разрешает покупку.
+    // При действующей подписке покупка запрещена: двух подписок сразу быть не может
+    const showPlans = accountType === 'BUSINESS' && canPurchase;
+
+    // Выбранный тариф, если он есть в каталоге, иначе первый.
+    // Так исчезнувший из каталога тариф не останется выбранным,
+    // в том числе после возврата с неуспешной оплаты
+    const selectedPlan = PLANS.find(plan => plan.value === selectedPlanId) ?? PLANS[0];
 
     // Personal нельзя выбрать, пока подписка действует
     const accountTypes: RadioOption[] = [
@@ -41,7 +55,7 @@ export const AccountManagement = (): React.JSX.Element => {
 
     return (
         <div className={css.root}>
-            {/* TODO: блок Current Subscription, задача «Текущая подписка и автопродление» */}
+            {/* TODO: CurrentSubscription, задача «Текущая подписка и отмена» */}
 
             <section className={css.section}>
                 <h2 id={typeTitleId} className={css.title}>
@@ -50,7 +64,7 @@ export const AccountManagement = (): React.JSX.Element => {
                 <div className={css.box}>
                     <RadioGroup
                         options={accountTypes}
-                        value={isBusiness ? 'BUSINESS' : 'PERSONAL'}
+                        value={accountType}
                         onChange={setSelectedType}
                         name="accountType"
                         labelledBy={typeTitleId}
@@ -58,28 +72,27 @@ export const AccountManagement = (): React.JSX.Element => {
                 </div>
             </section>
 
-            {isBusiness && (
+            {showPlans && (
                 <section className={css.section}>
                     <h2 id={plansTitleId} className={css.title}>
-                        {hasSubscription
-                            ? 'Change your subscription:'
-                            : 'Your subscription costs:'}
+                        Your subscription costs:
                     </h2>
                     <div className={css.box}>
                         <RadioGroup
                             options={PLANS}
-                            value={selectedPlan}
-                            onChange={setSelectedPlan}
+                            value={selectedPlan.value}
+                            onChange={setSelectedPlanId}
                             name="subscriptionPlan"
                             labelledBy={plansTitleId}
                         />
                     </div>
 
-                    {/* TODO: кнопки оплаты PayPal и Stripe, задача «Оплата и возврат с оплаты» */}
+                    {/* TODO: PaymentButtons с выбранным тарифом и способами оплаты с backend,
+                        задача «Платёжный интерфейс и интеграция с Billing API» */}
                 </section>
             )}
 
-            {/* TODO: окно результата оплаты, задача «Оплата и возврат с оплаты».
+            {/* TODO: PaymentResult, задача «Платёжный интерфейс и интеграция с Billing API».
                 Стоит вне блока Business: окно должно открыться при любом выбранном типе */}
         </div>
     );
