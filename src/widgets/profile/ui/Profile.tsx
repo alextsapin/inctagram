@@ -47,7 +47,7 @@ export const Profile = ({
 
     // Первичная загрузка профиля: скелетон шапки и сетки постов
     if (isPending) {
-        return <ProfileSkeleton />;
+        return <ProfileSkeleton showActions={Boolean(actions)} />;
     }
 
     // Ошибка запроса профиля (не «профиль не найден»): явное сообщение + Retry.

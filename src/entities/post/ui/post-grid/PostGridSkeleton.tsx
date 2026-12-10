@@ -1,3 +1,4 @@
+import { Grid, GridItem } from '@/shared/ui/grid';
 import { Skeleton } from '@/shared/ui/skeleton';
 
 import s from './post-grid.module.scss';
@@ -9,11 +10,13 @@ const TILE_RADIUS = 2;
 // Заглушка сетки постов, пока загружается страница профиля.
 // Сетка та же (s.grid), что у PostGrid, поэтому плитки совпадают с настоящими по размеру
 export const PostGridSkeleton = (): React.JSX.Element => (
-    <div className={s.grid} aria-hidden="true">
-        {Array.from({ length: TILES_COUNT }, (_, index) => (
-            <div key={index} className={s['skeleton-item']}>
-                <Skeleton height="100%" borderRadius={TILE_RADIUS} />
-            </div>
-        ))}
+    <div aria-hidden="true">
+        <Grid className={s.grid}>
+            {Array.from({ length: TILES_COUNT }, (_, index) => (
+                <GridItem key={index} className={`${s.cell} ${s['skeleton-item']}`}>
+                    <Skeleton height="100%" borderRadius={TILE_RADIUS} />
+                </GridItem>
+            ))}
+        </Grid>
     </div>
 );
