@@ -474,6 +474,107 @@ test(
             },
         );
 
+        await t.test(
+            'a narrow post dialog scrolls under desktop viewport rules and keeps Close reachable',
+            async () => {
+                const comment = `${dialog} #comment-input-${post.id}`;
+                const close = `${dialog} button[aria-label="Close"]`;
+
+                try {
+                    await resize(1440, 900);
+                    await send('Page.navigate', { url: `${origin}/post/${post.id}` });
+                    await check(`Boolean(${visible(comment)})`, 'post comment form');
+                    assert.ok(
+                        await evaluate(
+                            `document.querySelector('${close}').getBoundingClientRect().bottom <=
+                                document.querySelector('${dialog}').getBoundingClientRect().top`,
+                        ),
+                        'Close keeps its exterior position on desktop',
+                    );
+
+                    await resize(1100, 700);
+                    await send('Emulation.setSafeAreaInsetsOverride', {
+                        insets: { left: 48, leftMax: 48, right: 48, rightMax: 48 },
+                    });
+                    assert.ok(
+                        await evaluate(
+                            `document.querySelector('${close}').getBoundingClientRect().right <= innerWidth - 48`,
+                        ),
+                        'Close stays within the usable width when the side insets consume the desktop margin',
+                    );
+
+                    await resize(768, 700);
+                    await send('Emulation.setSafeAreaInsetsOverride', {
+                        insets: { left: 48, leftMax: 48, right: 0, rightMax: 0 },
+                    });
+
+                    const bounds = await evaluate(`(() => {
+                        const modal = document.querySelector('${dialog}');
+                        const viewer = modal.querySelector('section');
+                        const { x, y, width, height } = modal.getBoundingClientRect();
+                        return {
+                            x, y, width, height,
+                            viewerWidth: viewer.clientWidth,
+                            commentBottom: document.querySelector('${comment}').getBoundingClientRect().bottom,
+                        };
+                    })()`);
+
+                    assert.ok(bounds.viewerWidth < 720, 'the viewer uses one column');
+                    assert.ok(
+                        bounds.commentBottom > bounds.y + bounds.height,
+                        'the comment field starts below the visible dialog',
+                    );
+                    await send('Input.dispatchMouseEvent', {
+                        type: 'mouseWheel',
+                        x: bounds.x + bounds.width / 2,
+                        y: bounds.y + bounds.height / 2,
+                        deltaX: 0,
+                        deltaY: 1500,
+                    });
+                    await check(
+                        `(() => {
+                            const field = document.querySelector('${comment}');
+                            const form = field.form.getBoundingClientRect();
+                            const modal = field.closest('dialog').getBoundingClientRect();
+                            const { x, y, width, height } = field.getBoundingClientRect();
+                            return form.top >= modal.top && form.bottom <= modal.bottom &&
+                                document.elementFromPoint(x + width / 2, y + height / 2) === field;
+                        })()`,
+                        'wheel scrolling makes the comment field reachable',
+                    );
+
+                    const button = await evaluate(`(() => {
+                        const close = document.querySelector('${close}');
+                        const { x, y, width, height } = close.getBoundingClientRect();
+                        const center = { x: x + width / 2, y: y + height / 2 };
+                        return close.contains(document.elementFromPoint(center.x, center.y)) ? center : null;
+                    })()`);
+
+                    assert.ok(button, 'Close stays clickable after scrolling');
+                    await send('Input.dispatchMouseEvent', {
+                        ...button,
+                        type: 'mousePressed',
+                        button: 'left',
+                        clickCount: 1,
+                    });
+                    await send('Input.dispatchMouseEvent', {
+                        ...button,
+                        type: 'mouseReleased',
+                        button: 'left',
+                        clickCount: 1,
+                    });
+                    await check(
+                        `location.pathname === '/profile/${account.username}' && !document.querySelector('${dialog}')`,
+                        'Close dismisses the post dialog',
+                    );
+                } finally {
+                    await send('Emulation.setSafeAreaInsetsOverride', {
+                        insets: { left: 0, leftMax: 0, right: 0, rightMax: 0 },
+                    });
+                }
+            },
+        );
+
         await t.test('Feed carousel controls stay outside the post link', async () => {
             await resize(390);
             await send('Page.navigate', { url: `${origin}/feed` });

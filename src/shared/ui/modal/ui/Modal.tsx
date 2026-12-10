@@ -170,21 +170,8 @@ export const Modal = ({
         </button>
     );
 
-    return (
-        // Линтер не любит обработчики событий у <dialog>, но здесь они нужны:
-        // клик по фону и Esc — стандартные способы закрыть модальное окно.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-        <dialog
-            ref={dialogRef}
-            className={modalClass}
-            style={{ width }}
-            aria-labelledby={title ? titleId : undefined}
-            onKeyDown={handleKeyDown}
-            onCancel={handleCancel}
-            onClick={handleClick}
-        >
-            {closeOutside && closeButton}
-
+    const content = (
+        <>
             {title && (
                 <div className={headerClass}>
                     {hasCustomHeader && (
@@ -208,6 +195,24 @@ export const Modal = ({
             ) : (
                 children
             )}
+        </>
+    );
+
+    return (
+        // Линтер не любит обработчики событий у <dialog>, но здесь они нужны:
+        // клик по фону и Esc — стандартные способы закрыть модальное окно.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+        <dialog
+            ref={dialogRef}
+            className={modalClass}
+            style={{ width }}
+            aria-labelledby={title ? titleId : undefined}
+            onKeyDown={handleKeyDown}
+            onCancel={handleCancel}
+            onClick={handleClick}
+        >
+            {closeOutside && closeButton}
+            {closeOutside ? <div className={css.scrollport}>{content}</div> : content}
         </dialog>
     );
 };
