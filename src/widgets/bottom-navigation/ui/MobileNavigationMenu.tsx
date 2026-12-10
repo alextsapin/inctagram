@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef, type RefObject } from 'react';
 
 import Link from 'next/link';
 
@@ -19,21 +19,59 @@ type MobileNavigationMenuProps = {
     pathname: string;
     profileHref: string;
     profilePending: boolean;
-    userEmail: string;
+    triggerRef: RefObject<HTMLButtonElement | null>;
+    onLogout: () => void;
+    onFocusSidebar: () => void;
 };
 
 export const MobileNavigationMenu = ({
     pathname,
     profileHref,
     profilePending,
-    userEmail,
+    triggerRef,
+    onLogout,
+    onFocusSidebar,
 }: MobileNavigationMenuProps): React.JSX.Element => {
     const menuId = useId();
     const menuRef = useRef<HTMLDivElement>(null);
 
+    useEffect(() => {
+        const trigger = triggerRef.current;
+        const menu = menuRef.current;
+
+        if (!trigger || !menu) return;
+
+        // The existing CSS breakpoint removes the trigger's box at md.
+        const observer = new ResizeObserver(() => {
+            if (trigger.getClientRects().length || !menu.matches(':popover-open')) return;
+
+            const focused = document.activeElement;
+
+            menu.hidePopover();
+
+            if (
+                focused === document.body ||
+                focused === trigger ||
+                menu.contains(focused)
+            ) {
+                onFocusSidebar();
+            }
+        });
+
+        observer.observe(trigger);
+
+        return () => observer.disconnect();
+    }, [onFocusSidebar, triggerRef]);
+
+    const handleLogout = (): void => {
+        menuRef.current?.hidePopover();
+        onLogout();
+    };
+
     return (
         <div className={css['menu-wrapper']}>
             <button
+                ref={triggerRef}
                 className={css['menu-trigger']}
                 aria-label="More navigation"
                 type="button"
@@ -71,7 +109,7 @@ export const MobileNavigationMenu = ({
                         <li>
                             <LogoutButton
                                 className={css['menu-logout']}
-                                userEmail={userEmail}
+                                onClick={handleLogout}
                             />
                         </li>
                     </ul>

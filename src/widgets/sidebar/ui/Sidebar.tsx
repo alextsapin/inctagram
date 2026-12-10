@@ -1,5 +1,7 @@
 'use client';
 
+import type { Ref } from 'react';
+
 import Link from 'next/link';
 
 import { LogoutButton } from '@/features/log-out';
@@ -17,17 +19,19 @@ import css from './sidebar.module.scss';
 type SidebarProps = {
     pathname: string;
     profileHref: string;
-    userEmail: string;
     profilePending: boolean;
     onProfilePendingChange: (pending: boolean) => void;
+    onLogout: () => void;
+    ref: Ref<HTMLElement>;
 };
 
 export const Sidebar = ({
     pathname,
     profileHref,
-    userEmail,
     profilePending,
     onProfilePendingChange,
+    onLogout,
+    ref,
 }: SidebarProps): React.JSX.Element => {
     const renderItem = (id: NavigationId): React.JSX.Element => {
         const { label } = navigationItems[id];
@@ -62,11 +66,11 @@ export const Sidebar = ({
     };
 
     return (
-        <nav className={css.sidebar} aria-label="Main navigation">
+        <nav ref={ref} className={css.sidebar} aria-label="Main navigation">
             <ul className={css.list}>{navigationGroups.primary.map(renderItem)}</ul>
             <ul className={css.list}>{navigationGroups.secondary.map(renderItem)}</ul>
             <div className={css.row}>
-                <LogoutButton className={css.logout} userEmail={userEmail} />
+                <LogoutButton className={css.logout} onClick={onLogout} />
                 <span className={css.tooltip} aria-hidden="true">
                     <span>Log out</span>
                 </span>

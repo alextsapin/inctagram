@@ -25,6 +25,7 @@ const focusDialogBelow = (): void => {
 type ModalProps = {
     open: boolean;
     onClose: () => void;
+    onAfterClose?: () => void;
     title?: string;
     width?: number;
     closeOnOverlayClick?: boolean;
@@ -41,6 +42,7 @@ type ModalProps = {
 export const Modal = ({
     open,
     onClose,
+    onAfterClose,
     title,
     width = DEFAULT_WIDTH,
     closeOnOverlayClick = true,
@@ -69,8 +71,9 @@ export const Modal = ({
         if (!open && dialog.open) {
             dialog.close();
             focusDialogBelow();
+            onAfterClose?.();
         }
-    }, [open]);
+    }, [open, onAfterClose]);
 
     // Сама модалка никогда не закрывается — она только сообщает родителю через onClose,
     // что пользователь хочет её закрыть. Закрывает родитель, поставив open={false}.
