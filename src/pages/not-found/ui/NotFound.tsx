@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 
 import illustration from '../assets/not-found.svg';
 
@@ -13,8 +13,7 @@ import css from './not-found.module.scss';
 // Вошедший пользователь видит сайдбар и уходит по нему на другие страницы,
 // гостю сайдбар не показываем, поэтому даём кнопку на главную
 export const NotFound = (): React.JSX.Element => {
-    const { data: user, isError } = useCurrentUser();
-    const isAuthed = Boolean(user) && !isError;
+    const { user } = useSession();
 
     return (
         <div className={css.root}>
@@ -24,7 +23,7 @@ export const NotFound = (): React.JSX.Element => {
             {/* alt пустой: картинка для красоты, смысл передаёт текст выше */}
             <Image className={css.image} src={illustration} alt="" />
 
-            {!isAuthed && (
+            {!user && (
                 <Link href="/" className={css.link}>
                     Back to Main
                 </Link>

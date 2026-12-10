@@ -1,3 +1,3 @@
 export { getMe } from './api/api';
-export { currentUserQueryKey, useCurrentUser } from './model/useCurrentUser';
+export { currentUserQueryKey, useCurrentUser, useSession } from './model/useCurrentUser';
 export type { Me } from './model/types';

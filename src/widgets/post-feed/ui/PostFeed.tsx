@@ -12,7 +12,7 @@ import {
     PostMenu,
     PostMeta,
 } from '@/entities/post';
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 import { AddCommentForm } from '@/features/add-comment';
 import { LikeCommentButton } from '@/features/like-comment';
 import { LikePostButton } from '@/features/like-post';
@@ -52,8 +52,8 @@ export const PostFeed = ({
 
     const [isShow, setIsShow] = useState(false);
     const [replyToId, setReplyToId] = useState<string | null>(null);
-    const { data: currentUser } = useCurrentUser();
-    const isOwnPost = currentUser?.userId === author.id;
+    const { user } = useSession();
+    const isOwnPost = user?.userId === author.id;
 
     const handleCommentClick = (): void => {
         // 1. Если комменты скрыты, раскрываем их

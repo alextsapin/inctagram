@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { Language } from '@/features/change-language';
+import type { RouteMode } from '@/shared/config/getRouteMode';
 import { Container } from '@/shared/ui/container';
 import { Skeleton } from '@/shared/ui/skeleton';
 import logo from '@/widgets/header/assets/logo.png';
@@ -14,6 +15,7 @@ const AUTH_BUTTON_RADIUS = 2;
 
 type HeaderProps = {
     pathname: string;
+    routeMode: RouteMode;
     isAuthenticated: boolean;
     isPending: boolean;
 };
@@ -60,19 +62,14 @@ const AuthActionsSkeleton = (): React.JSX.Element => (
 
 export const Header = ({
     pathname,
+    routeMode,
     isAuthenticated,
     isPending,
 }: HeaderProps): React.JSX.Element => {
-    // На страницах авторизации кнопки входа не показываем.
-    const isAuthPage =
-        pathname === '/sign-up' ||
-        pathname === '/sign-in' ||
-        pathname === '/auth/registration-confirmation';
-
     const isConfirmEmailPage = pathname === '/auth/registration-confirmation';
     const isProfileRoot = pathname === '/profile';
     const isProfileChild = pathname.startsWith('/profile/');
-    const showAuthActions = !isAuthPage && !isAuthenticated;
+    const showAuthActions = routeMode !== 'auth' && !isAuthenticated;
     const centerLanguage = !isProfileChild && !isConfirmEmailPage;
 
     return (

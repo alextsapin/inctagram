@@ -11,7 +11,7 @@
         "lint:filenames": "node scripts/check-lowercase-module-scss.mjs",
         "stylelint": "stylelint \"**/*.{css,scss}\"",
         "stylelint:fix": "stylelint \"**/*.{css,scss}\" --fix",
-        "test:layout": "node --test tests/layout-foundation.test.mjs",
+        "test:layout": "node --test tests/layout-foundation.test.mjs tests/app-layout.test.mjs",
         "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,md}\""
     },
     "dependencies": {

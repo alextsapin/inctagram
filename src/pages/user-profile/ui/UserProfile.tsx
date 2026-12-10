@@ -4,7 +4,7 @@ import type { JSX } from 'react';
 
 import Link from 'next/link';
 
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 import myProfileCss from '@/pages/my-profile/ui/my-profile.module.scss';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
@@ -19,12 +19,8 @@ type UserProfileProps = {
 };
 
 export const UserProfile = ({ username }: UserProfileProps): JSX.Element => {
-    const { data: user, isError, isPending } = useCurrentUser();
-
-    const isAuthed = Boolean(user) && !isError;
-
-    const isMyProfile =
-        isAuthed && user?.username.toLowerCase() === username.toLowerCase();
+    const { user, status } = useSession();
+    const isMyProfile = user?.username.toLowerCase() === username.toLowerCase();
 
     const handleFollow = (): void => {
         // Заменить на реальный вызов API (endpoint: POST /api/profile/{username}/follow)
@@ -36,7 +32,7 @@ export const UserProfile = ({ username }: UserProfileProps): JSX.Element => {
 
     let actions: React.JSX.Element | undefined;
 
-    if (isPending) {
+    if (status === 'pending') {
         actions = (
             <Skeleton
                 width={ACTION_BUTTON_WIDTH}
@@ -50,7 +46,7 @@ export const UserProfile = ({ username }: UserProfileProps): JSX.Element => {
                 Profile Settings
             </Link>
         );
-    } else if (isAuthed) {
+    } else if (user) {
         actions = (
             <>
                 <Button onClick={handleFollow}>Follow</Button>

@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 
 import illustration from '../assets/under-construction.svg';
 
@@ -20,8 +20,7 @@ type UnderConstructionProps = {
 export const UnderConstruction = ({
     title,
 }: UnderConstructionProps): React.JSX.Element => {
-    const { data: user, isError } = useCurrentUser();
-    const isAuthed = Boolean(user) && !isError;
+    const { user } = useSession();
 
     return (
         <div className={css.root}>
@@ -31,7 +30,7 @@ export const UnderConstruction = ({
             {/* alt пустой: картинка для красоты, смысл передаёт текст выше */}
             <Image className={css.image} src={illustration} alt="" />
 
-            {!isAuthed && (
+            {!user && (
                 <Link href="/" className={css.link}>
                     Back to Main
                 </Link>

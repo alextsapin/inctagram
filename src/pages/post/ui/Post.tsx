@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 
 import { usePost } from '@/entities/post';
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 import { Alert } from '@/shared/ui/alert';
 import { Modal } from '@/shared/ui/modal';
 import { PostViewer, PostViewerSkeleton } from '@/widgets/post-viewer';
@@ -18,15 +18,8 @@ const POST_MODAL_WIDTH = 972;
 export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     const router = useRouter();
     const { data: post, isLoading, isError, error } = usePost(postId);
-    const {
-        data: currentUser,
-        isError: isErrorUser,
-        isPending: isAuthPending,
-    } = useCurrentUser();
-    const isAuthed = Boolean(currentUser) && !isErrorUser;
-    const isOwnPost = Boolean(
-        currentUser && post && currentUser.userId === post.author.id,
-    );
+    const { user, status } = useSession();
+    const isOwnPost = Boolean(user && post && user.userId === post.author.id);
 
     const handleClose = (): void => {
         if (isModal) {
@@ -46,7 +39,7 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
             return;
         }
 
-        router.replace(isAuthed ? '/feed' : '/');
+        router.replace(user ? '/feed' : '/');
     };
 
     if (isLoading) {
@@ -82,9 +75,7 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
         if (isModal) {
             router.back();
         } else {
-            const profilePath = currentUser?.username
-                ? `/profile/${currentUser.username}`
-                : '/';
+            const profilePath = user?.username ? `/profile/${user.username}` : '/';
 
             router.replace(profilePath);
         }
@@ -100,9 +91,9 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
             onEdit={handleEdit}
             onDeleted={handleDeleted}
             onLikesClick={handleLikesClick}
-            isAuthed={isAuthed}
+            isAuthed={Boolean(user)}
             isOwnPost={isOwnPost}
-            isAuthPending={isAuthPending}
+            isAuthPending={status === 'pending'}
         />
     );
 

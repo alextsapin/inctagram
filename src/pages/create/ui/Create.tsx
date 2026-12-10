@@ -4,8 +4,9 @@ import { useEffect } from 'react';
 
 import { useRouter } from 'next/navigation';
 
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 import { CreatePostWindow } from '@/features/create-post';
+import { Alert } from '@/shared/ui/alert';
 
 type CreateProps = {
     isModal?: boolean;
@@ -13,8 +14,9 @@ type CreateProps = {
 
 export const Create = ({ isModal }: CreateProps): React.JSX.Element | null => {
     const router = useRouter();
-    const { data: user, isPending, isError } = useCurrentUser();
-    const isGuest = !isPending && (isError || !user);
+    const session = useSession();
+    const { status, user } = session;
+    const isGuest = status === 'guest' || status === 'unauthorized';
 
     // Создавать посты может только вошедший пользователь
     useEffect(() => {
@@ -33,8 +35,17 @@ export const Create = ({ isModal }: CreateProps): React.JSX.Element | null => {
         }
     };
 
-    // !user здесь нужен TypeScript: после проверок выше пользователь точно есть
-    if (isPending || isGuest || !user) {
+    if (!user) {
+        if (status === 'api-error') {
+            return (
+                <Alert
+                    open
+                    onClose={handleClose}
+                    message={session.error.message || 'Failed to load user'}
+                />
+            );
+        }
+
         return null;
     }
 
