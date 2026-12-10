@@ -73,6 +73,11 @@
         opacity: 1;
     }
 
+    &:checked:not(:disabled) {
+        background-color: rgba($color-accent-500, 0.32);
+        box-shadow: 0 0 10px rgba($color-accent-500, 0.4);
+    }
+
     /* Наведение мышью. Срабатывает и при наведении на текст варианта:
      браузер считает, что курсор над input, когда он над его <label> */
     &:hover:not(:disabled, :focus-visible) {
@@ -84,10 +89,12 @@
         outline: none;
     }
 
-    /* Мягкое фиолетовое свечение при клавиатурном фокусе */
-    &:focus-visible {
+    /* Внутреннее свечение выделяет клавиатурный фокус у выбранного варианта */
+    &:focus-visible:not(:disabled) {
         background-color: rgba($color-accent-500, 0.32);
-        box-shadow: 0 0 10px rgba($color-accent-500, 0.4);
+        box-shadow:
+            0 0 10px rgba($color-accent-500, 0.4),
+            inset 0 0 8px rgba($color-accent-300, 0.65);
     }
 
     /* Свечение в момент нажатия */
