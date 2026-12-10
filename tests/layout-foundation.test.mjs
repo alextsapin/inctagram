@@ -13,6 +13,7 @@ import ts from 'typescript';
 import { runLayoutInBrowser } from './run-layout-in-browser.mjs';
 import { verifyLayout } from './verify-layout-in-browser.mjs';
 import { verifyNavigation } from './verify-navigation-in-browser.mjs';
+import { verifyPages } from './verify-pages-in-browser.mjs';
 
 const src = new URL('../src/', import.meta.url);
 const sharedUi = new URL('shared/ui/', src);
@@ -273,5 +274,70 @@ test(
     <dialog class="modal center-on-content" style="width:972px">Post</dialog>`;
 
         runLayoutInBrowser(t, browser, fixture, verifyNavigation);
+    },
+);
+
+test(
+    'migrated pages and skeleton geometry in Chromium',
+    { skip: !browser && 'set LAYOUT_CHROMIUM_PATH to run' },
+    t => {
+        const compileStyles = (path, transform = css => css) =>
+            transform(sass.compile(fileURLToPath(new URL(path, src)), sassOptions).css);
+        const landing = compileStyles('pages/main/ui/main.module.scss', css =>
+            css.replaceAll('.grid', '.landing-grid'),
+        );
+        const profile = compileStyles(
+            'entities/post/ui/post-grid/post-grid.module.scss',
+            css =>
+                css
+                    .replaceAll('.grid', ':is(.profile-grid, .profile-preview-grid)')
+                    .replace(/\.item(?![\w-])/g, '.tile'),
+        );
+        const shell = compileStyles('widgets/app-layout/ui/app-layout.module.scss', css =>
+            css.replaceAll(':global(body)', 'body'),
+        );
+        const header = compileStyles(
+            'widgets/profile-header/ui/profile-header.module.scss',
+        );
+        const settings = compileStyles(
+            'features/edit-profile/ui/edit-profile-form.module.scss',
+        );
+        const cells = inner => `<div class="item cell">${inner}</div>`.repeat(4);
+        const profileHeader = css =>
+            `<section class="layout ${css}"><div class="info"><div class="avatar"></div><div class="content">Profile</div></div></section>`;
+        const profileSettings = css =>
+            `<section class="form ${css}"><div class="columns"><div class="photo">Photo</div><div class="fields"><div class="row"><div>Country</div><div>City</div></div></div></div></section>`;
+        const fixture = `<!doctype html><style>
+        * { box-sizing: border-box; }
+        body { margin: 0; }
+        ${stylesheets.join('\n')}
+        ${shell}
+        ${landing}
+        ${profile}
+        ${header}
+        ${settings}
+        .landing-grid article { aspect-ratio: 234 / 240; }
+        .settings-form .photo, .settings-preview .photo { width: var(--profile-photo-size); }
+    </style>
+    <div class="shell" data-app-layout="private">
+        <div class="container body">
+            <div></div>
+            <main class="main page-main">
+                <div class="grid landing-grid">${cells('<article>Post</article>')}</div>
+                ${profileHeader('profile-header')}
+                <div class="grid profile-grid">${cells(
+                    '<a class="tile" href="#post">Post</a>',
+                )}</div>
+                ${profileHeader('profile-preview')}
+                <div class="grid profile-preview-grid">${cells(
+                    '<div class="skeleton-item"></div>',
+                )}</div>
+                ${profileSettings('settings-form')}
+                ${profileSettings('settings-preview')}
+            </main>
+        </div>
+    </div>`;
+
+        runLayoutInBrowser(t, browser, fixture, verifyPages);
     },
 );
