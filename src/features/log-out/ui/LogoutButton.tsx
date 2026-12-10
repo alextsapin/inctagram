@@ -14,8 +14,9 @@ const LOGOUT_MODAL_WIDTH = 438;
 
 type Props = {
     userEmail: string;
+    className?: string;
 };
-export const LogoutButton = ({ userEmail }: Props): React.JSX.Element => {
+export const LogoutButton = ({ userEmail, className }: Props): React.JSX.Element => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const { mutate: logout, isPending, error, reset } = useLogout();
     // Достаю ошибку и reset. Reset для того чтобы очистить мутацию, так как после ошибки она харнится в кэше
@@ -28,12 +29,12 @@ export const LogoutButton = ({ userEmail }: Props): React.JSX.Element => {
     return (
         <>
             <button
-                className={s['logout-btn']}
+                className={[s['logout-btn'], className].filter(Boolean).join(' ')}
                 type="button"
                 onClick={() => setIsModalOpen(true)}
             >
                 <LogOutIcon width={24} height={24} />
-                Log out
+                <span>Log out</span>
             </button>
 
             <Modal

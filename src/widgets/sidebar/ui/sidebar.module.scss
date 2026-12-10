@@ -3,33 +3,38 @@
 @use '@/shared/styles/vars' as *;
 
 .sidebar {
-    --sidebar-item-gap: 12px;
+    --sidebar-item-gap: 8px;
 
-    display: flex;
-    flex-direction: column;
-    gap: var(--sidebar-item-gap);
-    min-width: 0;
-    width: 100%;
-    padding-block: 16px;
-    border-bottom: 1px solid $color-dark-300;
-    background-color: $color-dark-700;
+    display: none;
 
     @include breakpoint(md) {
-        --sidebar-item-gap: 24px;
-
         position: sticky;
-        top: layout.$header-height;
-        height: calc(100dvh - #{layout.$header-height});
+        inset-block-start: var(--app-header-space);
+        z-index: 16;
+        display: flex;
+        flex-direction: column;
         justify-content: space-between;
-        padding-block: layout.$header-height 24px;
-        border-bottom: 0;
+        gap: var(--sidebar-item-gap);
+        min-width: 0;
+        width: var(--app-sidebar-width);
+        height: calc(100dvh - var(--app-header-space));
+        padding-block: 16px;
         border-inline-end: 1px solid $color-dark-300;
         overflow-y: auto;
+        scrollbar-width: thin;
+        background-color: $color-dark-700;
+    }
+
+    @include breakpoint(lg) {
+        --sidebar-item-gap: 24px;
+
+        padding-block: layout.$header-height 24px;
     }
 }
 
 .list {
     display: flex;
+    flex: none;
     flex-direction: column;
     gap: var(--sidebar-item-gap);
     margin: 0;
@@ -37,51 +42,136 @@
     list-style: none;
 }
 
-.item {
+.row {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-width: 0;
+}
+
+.item,
+.row > .logout {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding-inline: var(--app-navigation-inset, #{layout.$mobile-padding}) layout.$mobile-padding;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 0;
+
+    &:focus-visible {
+        outline: 2px solid $color-accent-500;
+        outline-offset: -2px;
+    }
+
+    @include breakpoint(lg) {
+        justify-content: flex-start;
+        gap: 12px;
+        min-height: 24px;
+        padding-inline: var(--app-navigation-inset) layout.$mobile-padding;
+    }
+}
+
+.item {
     color: $color-light-100;
     font-size: 14px;
     font-weight: 500;
     line-height: 24px;
     text-decoration: none;
 
-    &:hover {
+    &:hover,
+    &[aria-current='page'] {
         color: $color-accent-500;
+        text-decoration: none;
     }
 }
 
-.item-active {
-    color: $color-accent-500;
-}
-
-/* ============ Переход в профиль по ссылке My Profile ============ */
-
-/* Спиннер у пункта меню и скелетон профиля появляются с задержкой 100 мс:
-   при быстром переходе они не мигают. Так советует документация Next для useLinkStatus */
-.appear-delayed {
-    opacity: 0;
-    animation: appear 0s 100ms forwards;
-}
-
-@keyframes appear {
-    to {
-        opacity: 1;
-    }
-}
-
-/* Спиннер справа от названия пункта (LinkPendingSpinner) */
-.link-pending {
+.icon {
     display: flex;
+    flex: none;
 }
 
-/* Скелетон перекрывает Main и остаётся под Header. */
-.profile-pending {
-    position: fixed;
-    bottom: 0;
-    z-index: 15;
+.label,
+.logout > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
-    background-color: $color-dark-700;
+    clip-path: inset(50%);
+    white-space: nowrap;
+
+    @include breakpoint(lg) {
+        position: static;
+        width: auto;
+        height: auto;
+        overflow: visible;
+        clip-path: none;
+    }
+}
+
+.label-skeleton {
+    display: none;
+
+    @include breakpoint(lg) {
+        display: flex;
+    }
+}
+
+// A fixed tooltip uses the row's flex position and escapes the sidebar scrollport.
+.tooltip {
+    position: fixed;
+    display: none;
+    translate: calc(var(--app-sidebar-width) - 2px) 0;
+    padding-inline-start: 4px;
+    color: $color-light-100;
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+
+    > span {
+        display: block;
+        padding: 4px 8px;
+        border: 1px solid $color-dark-100;
+        border-radius: 4px;
+        background-color: $color-dark-500;
+    }
+}
+
+@include breakpoint(md) {
+    .row:is(:hover, :has(> :focus-visible)) .tooltip {
+        display: block;
+    }
+}
+
+@include breakpoint(lg) {
+    .row:is(:hover, :has(> :focus-visible)) .tooltip {
+        display: none;
+    }
+}
+
+.link-pending {
+    position: absolute;
+    display: flex;
+    animation: show-pending 0s var(--app-navigation-pending-delay) both;
+
+    @include breakpoint(lg) {
+        position: static;
+    }
+}
+
+.item[aria-busy='true'] .icon {
+    animation: hide-icon 0s var(--app-navigation-pending-delay) both;
+
+    @include breakpoint(lg) {
+        animation: none;
+    }
+}
+
+@keyframes show-pending {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes hide-icon {
+    to { visibility: hidden; }
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+
 import Image from 'next/image';
 import Link from 'next/link';
 
@@ -18,6 +20,7 @@ type HeaderProps = {
     routeMode: RouteMode;
     isAuthenticated: boolean;
     isPending: boolean;
+    mobileActions?: ReactNode;
 };
 
 // Иконка колокольчика уведомлений.
@@ -65,6 +68,7 @@ export const Header = ({
     routeMode,
     isAuthenticated,
     isPending,
+    mobileActions,
 }: HeaderProps): React.JSX.Element => {
     const isConfirmEmailPage = pathname === '/auth/registration-confirmation';
     const isProfileRoot = pathname === '/profile';
@@ -117,6 +121,7 @@ export const Header = ({
                                     </Link>
                                 </div>
                             ))}
+                        {mobileActions}
                     </div>
                 </div>
             </Container>

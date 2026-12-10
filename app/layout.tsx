@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 
 import { QueryProvider, StoreProvider } from '@/app/providers';
@@ -24,6 +24,8 @@ export const metadata: Metadata = {
     title: 'Inctagram',
     description: 'Inctagram — a social network by Black Dragons.',
 };
+
+export const viewport: Viewport = { viewportFit: 'cover' };
 
 const RootLayout = ({
     children,

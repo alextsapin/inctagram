@@ -1,18 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import {
-    existsSync,
-    mkdtempSync,
-    readFileSync,
-    rmdirSync,
-    unlinkSync,
-    writeFileSync,
-} from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { createElement } from 'react';
 
@@ -20,7 +10,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as sass from 'sass';
 import ts from 'typescript';
 
+import { runLayoutInBrowser } from './run-layout-in-browser.mjs';
 import { verifyLayout } from './verify-layout-in-browser.mjs';
+import { verifyNavigation } from './verify-navigation-in-browser.mjs';
 
 const src = new URL('../src/', import.meta.url);
 const sharedUi = new URL('shared/ui/', src);
@@ -221,51 +213,65 @@ test(
         .marker { width: 1px; height: 1px; }
         ${stylesheets.join('\n')}
     </style>${html}`;
-        const fixtureLiteral = JSON.stringify(fixture).replaceAll('<', '\\u003c');
-        const dir = mkdtempSync(join(tmpdir(), 'inctagram-layout-test-'));
-        const entry = join(dir, 'index.html');
 
-        t.after(() => {
-            unlinkSync(entry);
-            rmdirSync(dir);
-        });
-        writeFileSync(
-            entry,
-            `<!doctype html><output id="result">pending</output><script>
-        const frame = document.createElement('iframe');
-        frame.style.border = '0';
-        frame.addEventListener('load', () => {
-            const result = document.getElementById('result');
-            try {
-                (${verifyLayout.toString()})(frame);
-                result.textContent = 'passed';
-            } catch (error) {
-                result.textContent = error.message;
+        runLayoutInBrowser(t, browser, fixture, verifyLayout);
+    },
+);
+
+test(
+    'navigation, skeleton, Main and dialog geometry in Chromium',
+    { skip: !browser && 'set LAYOUT_CHROMIUM_PATH to run' },
+    t => {
+        const modulePaths = [
+            'widgets/app-layout/ui/app-layout.module.scss',
+            'widgets/header/ui/header.module.scss',
+            'widgets/sidebar/ui/sidebar.module.scss',
+            'widgets/bottom-navigation/ui/bottom-navigation.module.scss',
+            'shared/ui/modal/ui/modal.module.scss',
+        ];
+        const navigationStyles = modulePaths.map(modulePath => {
+            const { css } = sass.compile(
+                fileURLToPath(new URL(modulePath, src)),
+                sassOptions,
+            );
+            const browserCss = css.replaceAll(':global(body)', 'body');
+
+            // The application hashes CSS module classes. Keep Sidebar items separate
+            // from BottomNavigation items when both stylesheets run in the fixture.
+            if (modulePath.includes('sidebar')) {
+                return browserCss.replace(/\.(item|icon)(?![\w-])/g, '.sidebar-$1');
             }
-        }, { once: true });
-        frame.srcdoc = ${fixtureLiteral};
-        document.body.append(frame);
-    </script>`,
-        );
 
-        const result = spawnSync(
-            browser,
-            [
-                '--headless',
-                '--disable-gpu',
-                '--disable-background-networking',
-                '--dump-dom',
-                '--virtual-time-budget=3000',
-                pathToFileURL(entry).href,
-            ],
-            { encoding: 'utf8', timeout: 20000, windowsHide: true },
-        );
+            if (modulePath.includes('/modal/')) {
+                return browserCss.replace(/\.(header|body)(?![\w-])/g, '.modal-$1');
+            }
 
-        assert.ifError(result.error);
-        assert.equal(result.status, 0, result.stderr);
-        assert.equal(
-            result.stdout.match(/<output id="result">([^<]*)<\/output>/)?.[1],
-            'passed',
-        );
+            return browserCss;
+        });
+        const fixture = `<!doctype html><style>
+        body { margin: 0; }
+        * { box-sizing: border-box; }
+        ${stylesheets.join('\n')}
+        ${navigationStyles.join('\n')}
+        .content-probe { height: 40px; }
+    </style>
+    <div class="shell" data-app-layout="private">
+        <header class="header"><div class="container inner"></div></header>
+        <div class="container body">
+            <nav class="sidebar" data-loaded><ul class="list"><li class="row"><a href="#main" class="sidebar-item">Feed</a></li></ul></nav>
+            <div class="sidebar" role="status" data-pending style="display:none">
+                <div class="list"><div class="sidebar-item"><span class="sidebar-icon">■</span><span class="label-skeleton">Feed</span></div></div>
+            </div>
+            <main class="main page-main" id="main">
+                <div class="content-probe"></div>
+                <div class="profile-pending" style="display:none"><div class="profile-preview">Profile</div></div>
+            </main>
+        </div>
+        <nav class="bar" data-loaded><ul class="items"><li><a class="item" href="#main">Feed</a></li></ul></nav>
+        <div class="bar" role="status" data-pending style="display:none"><div class="items"><span class="item">■</span></div></div>
+    </div>
+    <dialog class="modal center-on-content" style="width:972px">Post</dialog>`;
+
+        runLayoutInBrowser(t, browser, fixture, verifyNavigation);
     },
 );

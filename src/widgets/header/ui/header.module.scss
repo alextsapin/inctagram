@@ -7,6 +7,7 @@
     top: 0;
     z-index: 20;
     min-height: layout.$header-height;
+    padding-block-start: env(safe-area-inset-top, 0);
     border-bottom: 1px solid $color-dark-300;
     background-color: $color-dark-700;
 }
