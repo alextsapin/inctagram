@@ -8,6 +8,7 @@ import { useSession } from '@/entities/session';
 import { Alert } from '@/shared/ui/alert';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, type TabOption } from '@/shared/ui/tabs';
+import { AccountManagement } from '@/widgets/account-management';
 import { EditProfile } from '@/widgets/edit-profile';
 
 import css from './profile-settings.module.scss';
@@ -107,6 +108,7 @@ export const ProfileSettings = ({
                 aria-label="Profile settings tabs"
             >
                 {activeTab === 'info' && user && <EditProfile />}
+                {activeTab === 'account' && <AccountManagement />}
 
                 {/* остальные вкладки */}
             </Tabs>
