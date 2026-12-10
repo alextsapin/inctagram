@@ -18,11 +18,11 @@ start_frontend() {
 }
 check_container_health() {
     for attempt in 1 2 3 4 5 6; do
-        echo "Checking inctagram ${2:-/} (attempt $attempt/6)"
+        echo "Checking inctagram (attempt $attempt/6)"
         if [ "$(timeout 5 docker inspect -f '{{.State.Running}} {{.Image}}' inctagram)" = "true $1" ] &&
             timeout 8 docker exec inctagram node -e '
-                fetch("http://127.0.0.1:3000" + process.argv[1], {redirect: "manual", signal: AbortSignal.timeout(5000)})
-                    .then(r => { console.log("HTTP status:", r.status); process.exit(r.status === 200 ? 0 : 1); }).catch(() => process.exit(1))' "${2:-/}"; then
+                fetch("http://127.0.0.1:3000/", {redirect: "manual", signal: AbortSignal.timeout(5000)})
+                    .then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))'; then
             return 0
         fi
         if [ "$attempt" != 6 ]; then sleep 3; fi
@@ -45,8 +45,6 @@ next_id=$(docker image inspect -f '{{.Id}}' "$next_image")
 container_id=$(docker inspect -f '{{.Id}}' inctagram)
 [ "$(compose ps -q frontend)" = "$container_id" ] || { echo 'Unexpected Compose service/container' >&2; exit 1; }
 previous_id=$(docker inspect -f '{{.Image}}' "$container_id")
-[ "$next_id" != "$previous_id" ] || { echo "Rollback test requires a different image" >&2; exit 1; }
-echo "Rollback test: previous=$previous_id next=$next_id"
 previous_image=$(compose config --images frontend)
 [ "$(docker image inspect -f '{{.Id}}' "$previous_image")" = "$previous_id" ] ||
     { echo 'The configured image differs from the running frontend' >&2; exit 1; }
@@ -91,8 +89,7 @@ trap 'exit 1' HUP INT TERM
 set_image "$next_image"
 [ "$(compose config --images frontend)" = "$next_image" ]
 start_frontend
-# TEMPORARY: deliberately fail only the new production deployment health check.
-check_container_health "$next_id" /rollback-test
+check_container_health "$next_id"
 trap - EXIT HUP INT TERM
 echo "Production is healthy on $next_image."
 check_public_https
