@@ -17,7 +17,7 @@ export const PostCaption = ({ caption, author, createdAt }: Props): React.JSX.El
             <Avatar src={author.avatarUrl} alt="" size={36} />
             <div className={s.wrapper}>
                 <p className={s.text}>
-                    <span className={s.username}>{author.username} </span>
+                    <span className={s.username}>{`${author.username} `}</span>
                     {caption}
                 </p>
                 {createdAt && (

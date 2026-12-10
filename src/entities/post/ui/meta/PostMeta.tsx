@@ -45,9 +45,7 @@ export const PostMeta = ({
                         ))}
                     </div>
                 )}
-                <span>
-                    {likesCount} {likesCount === 1 ? 'Like' : 'Likes'}
-                </span>
+                <span>{`${likesCount} ${likesCount === 1 ? 'Like' : 'Likes'}`}</span>
             </button>
             {createdAt && (
                 <time className={s.date} dateTime={createdAt}>
