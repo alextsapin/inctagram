@@ -2,8 +2,6 @@
 
 import { useState } from 'react';
 
-import Link from 'next/link';
-
 import {
     Carousel,
     Post,
@@ -83,18 +81,9 @@ export const PostFeed = ({
                     />
                 }
             />
-            <Link
-                href={`/post/${id}`}
-                className={s['carousel-wrapper']}
-                onClick={e => {
-                    // Игнорируем клик, если нажали на кнопку (стрелки, точки)
-                    if ((e.target as HTMLElement).closest('button')) {
-                        e.preventDefault();
-                    }
-                }}
-            >
-                <Carousel slides={images} />
-            </Link>
+            <div className={s['carousel-wrapper']}>
+                <Carousel slides={images} slideHref={`/post/${id}`} />
+            </div>
             <div className={s['actions-panel']}>
                 <div className={s['left-actions']}>
                     <LikePostButton postId={id} isLiked={isLiked} />
