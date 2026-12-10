@@ -10,7 +10,7 @@ $post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padd
 
 .modal {
     box-sizing: border-box;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
     padding: 0;
     border: 1px solid $color-dark-100;
     border-radius: 2px;
@@ -33,12 +33,16 @@ $post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padd
 }
 
 .header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
     padding: 12px 24px;
     border-bottom: 1px solid $color-dark-100;
+    background-color: $color-dark-300;
 }
 
 /* Своя шапка: три колонки, заголовок ровно по центру */
@@ -58,10 +62,12 @@ $post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padd
 }
 
 .title {
+    min-width: 0;
     margin: 0;
     font-size: 20px;
     font-weight: 700;
     line-height: 36px;
+    overflow-wrap: anywhere;
 }
 
 .close {
@@ -143,6 +149,7 @@ $post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padd
 
 .actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 24px;
     margin-top: 18px;

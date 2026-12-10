@@ -1,17 +1,16 @@
-@use '@/shared/styles/breakpoints' as *;
 @use '@/shared/styles/layout' as layout;
+@use '@/shared/styles/post-panel' as *;
 @use '@/shared/styles/vars' as *;
 
+.layout {
+    container: post-panel / inline-size;
+}
+
 .content {
-    display: flex;
-    flex-direction: column;
+    @include post-panel(min(80dvh, 500px));
+
     width: 100%;
     max-width: layout.$content-max-width;
-
-    @include breakpoint(md) {
-        flex-direction: row;
-        height: min(80dvh, 500px);
-    }
 }
 
 .image-wrapper {
@@ -19,15 +18,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
-    height: min(60vw, 360px);
-    overflow: hidden;
-    flex-shrink: 0;
 
-    @include breakpoint(md) {
-        width: min(52%, 490px);
-        height: 100%;
-    }
+    @include post-panel-image;
+
+    overflow: hidden;
 }
 
 .image {
@@ -53,7 +47,7 @@
     min-width: 0;
     background: $color-dark-300;
 
-    @include breakpoint(md) {
+    @container post-panel (min-width: 720px) {
         overflow-y: auto;
     }
 }
@@ -66,6 +60,8 @@
 }
 
 .username {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 600;
     color: $color-light-100;
 }

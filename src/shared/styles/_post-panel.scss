@@ -1,0 +1,20 @@
+// Layout for a media pane beside an independently shrinkable content pane.
+@mixin post-panel($height) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+
+    @container post-panel (min-width: 720px) {
+        grid-template-columns: min(52%, 490px) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        height: $height;
+    }
+}
+
+@mixin post-panel-image {
+    width: 100%;
+    height: min(60cqi, 360px);
+
+    @container post-panel (min-width: 720px) {
+        height: 100%;
+    }
+}

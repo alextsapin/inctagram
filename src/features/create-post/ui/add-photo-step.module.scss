@@ -27,7 +27,8 @@
     align-items: center;
     justify-content: center;
     width: 222px;
-    height: 228px;
+    max-width: 100%;
+    aspect-ratio: 222 / 228;
     margin-bottom: 60px;
     border-radius: 2px;
     background-color: $color-dark-500;
@@ -40,6 +41,7 @@
     flex-direction: column;
     gap: 24px;
     width: 219px;
+    max-width: 100%;
 }
 
 /* Сам input не показываем: вместо него кнопка «Select from Computer» */
