@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import { useRouter } from 'next/navigation';
 
@@ -20,6 +20,23 @@ type Props = {
 
 const EDIT_POST_MODAL_WIDTH = 972;
 const CLOSE_MODAL_WIDTH = 432;
+
+const renderDirectEditor = (
+    content: ReactNode,
+    onBack: () => void,
+): React.JSX.Element => (
+    <div className={s.page}>
+        <div className={s.container}>
+            <div className={s.header}>
+                <h1 className={s.title}>Edit Post</h1>
+                <button type="button" onClick={onBack} className={s['back-btn']}>
+                    Back
+                </button>
+            </div>
+            {content}
+        </div>
+    </div>
+);
 
 export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | null => {
     const router = useRouter();
@@ -73,6 +90,8 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
     const renderSkeleton = (): React.JSX.Element =>
         isModal ? (
             <Modal
+                noPadding
+                title="Edit Post"
                 open
                 onClose={navigateToPost}
                 width={EDIT_POST_MODAL_WIDTH}
@@ -81,9 +100,7 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                 <PostEditSkeleton />
             </Modal>
         ) : (
-            <div className={s.page}>
-                <PostEditSkeleton />
-            </div>
+            renderDirectEditor(<PostEditSkeleton />, navigateToPost)
         );
 
     // Если это гость (401 или просто нет юзера) — уходим сразу. редирект сделает useEffect
@@ -149,26 +166,14 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                     />
                 </Modal>
             ) : (
-                <div className={s.page}>
-                    <div className={s.container}>
-                        <div className={s.header}>
-                            <h1 className={s.title}>Edit Post</h1>
-
-                            <button
-                                type="button"
-                                onClick={handleCloseAttempt}
-                                className={s['back-btn']}
-                            >
-                                Back
-                            </button>
-                        </div>
-                        <PostEdit
-                            post={post}
-                            onDirtyChange={setIsDirty}
-                            onSuccess={navigateToPost}
-                        />
-                    </div>
-                </div>
+                renderDirectEditor(
+                    <PostEdit
+                        post={post}
+                        onDirtyChange={setIsDirty}
+                        onSuccess={navigateToPost}
+                    />,
+                    handleCloseAttempt,
+                )
             )}
 
             <Confirmation

@@ -27,8 +27,6 @@
 .wrapper {
     composes: content from './post-edit.module.scss';
     background: $color-dark-200;
-    border: 1px solid $color-dark-300;
-    border-radius: 4px;
     overflow: hidden;
 }
 

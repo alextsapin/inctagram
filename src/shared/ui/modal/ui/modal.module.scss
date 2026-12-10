@@ -7,10 +7,13 @@
    на экране 1280px. Справа в эти 64px помещается крестик снаружи окна.
    Нужна в .center-on-content и в .close-outside */
 $post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padding-right;
+$safe-area-left: env(safe-area-inset-left, 0px);
+$safe-area-right: env(safe-area-inset-right, 0px);
 
 .modal {
     box-sizing: border-box;
-    max-width: calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    inset-inline: env(safe-area-inset-left, 0) env(safe-area-inset-right, 0);
+    max-width: calc(100vw - 32px - #{$safe-area-left} - #{$safe-area-right});
     padding: 0;
     border: 1px solid $color-dark-100;
     border-radius: 2px;
@@ -25,10 +28,12 @@ $post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padd
 /* AppLayout задаёт удвоенный сдвиг центра Main. На узком экране
    сдвиг ограничен свободным местом, включая место для внешнего крестика. */
 .center-on-content {
-    inset-inline-start: clamp(
-        0px,
-        100vw - #{$post-column-width},
-        var(--app-main-center-offset, 0px)
+    inset-inline-start: calc(
+        #{$safe-area-left} + clamp(
+            0px,
+            100vw - #{$safe-area-left} - #{$safe-area-right} - #{$post-column-width},
+            var(--app-main-center-offset, 0px)
+        )
     );
 }
 
@@ -98,6 +103,8 @@ $post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padd
    крестик. На экране ниже окно не помещается целиком, и браузер должен оставить
    прокрутку внутри окна, иначе низ окна (поле комментария) не будет видно */
 .modal-close-outside {
+    scrollbar-gutter: stable;
+
     @include breakpoint(md) {
         @media (min-height: 640px) {
             overflow: visible;
@@ -120,7 +127,7 @@ $post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padd
     @include breakpoint(md) {
         position: fixed;
         top: layout.$header-height;
-        right: 22px;
+        right: calc(22px + #{$safe-area-right});
         width: auto;
         height: auto;
         background-color: transparent;

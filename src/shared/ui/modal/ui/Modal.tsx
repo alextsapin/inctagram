@@ -56,7 +56,31 @@ export const Modal = ({
     children,
 }: ModalProps): React.JSX.Element => {
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const previousFocusRef = useRef<HTMLElement | null>(null);
     const titleId = useId();
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+
+        return () => {
+            const previousFocus = previousFocusRef.current;
+
+            // Перехваченный маршрут может сразу удалить открытый dialog из DOM.
+            // В этом случае браузер оставляет фокус на body.
+            if (!dialog?.open || dialog.isConnected || !previousFocus) return;
+
+            window.requestAnimationFrame(() => {
+                if (
+                    document.activeElement === document.body &&
+                    !document.querySelector('dialog:modal') &&
+                    previousFocus.isConnected &&
+                    previousFocus.getClientRects().length > 0
+                ) {
+                    previousFocus.focus({ preventScroll: true });
+                }
+            });
+        };
+    }, []);
 
     // Открываем и закрываем <dialog> вслед за пропом open
     useEffect(() => {
@@ -65,11 +89,16 @@ export const Modal = ({
         if (!dialog) return;
 
         if (open && !dialog.open) {
+            previousFocusRef.current =
+                document.activeElement instanceof HTMLElement
+                    ? document.activeElement
+                    : null;
             dialog.showModal();
         }
 
         if (!open && dialog.open) {
             dialog.close();
+            previousFocusRef.current = null;
             focusDialogBelow();
             onAfterClose?.();
         }
