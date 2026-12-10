@@ -45,18 +45,23 @@
         gap: 12px clamp(12px, 7cqi, 36px);
     }
 
-    @container profile-header (min-width: 570px) {
-        .name-row {
-            flex-flow: row wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 24px;
+    // At 600px the avatar and gap leave 436px for the profile details.
+    @container profile-header (min-width: 600px) {
+        .info {
+            grid-template-columns: auto minmax(0, 1fr);
         }
     }
 
     @container profile-header (min-width: 800px) {
-        .info {
-            grid-template-columns: auto minmax(0, 1fr);
+        .name-row {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .actions {
+            flex-shrink: 0;
         }
 
         .stats {

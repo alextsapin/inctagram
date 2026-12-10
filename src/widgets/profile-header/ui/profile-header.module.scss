@@ -27,6 +27,11 @@
     text-align: start;
 }
 
+.username {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .badge {
     flex-shrink: 0;
     color: $color-accent-500;

@@ -63,7 +63,7 @@ export const ProfileHeader = ({
                 <div className={css.content}>
                     <div className={css['name-row']}>
                         <h1 className={css.name}>
-                            {username}
+                            <span className={css.username}>{username}</span>
                             {isVerified && <VerifiedBadge />}
                         </h1>
                         {actions && (
