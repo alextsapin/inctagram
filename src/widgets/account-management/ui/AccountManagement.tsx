@@ -35,13 +35,19 @@ export const AccountManagement = (): React.JSX.Element => {
     const accountType = hasSubscription ? 'BUSINESS' : selectedType;
 
     // Тарифы видны, только если выбран Business и сервер разрешает покупку.
-    // При действующей подписке покупка запрещена: двух подписок сразу быть не может
+    // Можно ли купить, решает backend: например, при действующей подписке он запрещает
+    // покупку, и вторую подписку купить нельзя
     const showPlans = accountType === 'BUSINESS' && canPurchase;
 
-    // Выбранный тариф, если он есть в каталоге, иначе первый.
-    // Так исчезнувший из каталога тариф не останется выбранным,
-    // в том числе после возврата с неуспешной оплаты
-    const selectedPlan = PLANS.find(plan => plan.value === selectedPlanId) ?? PLANS[0];
+    // Тарифы, которые можно купить. Недоступные видны в списке, но выбрать их нельзя
+    const availablePlans = PLANS.filter(plan => !plan.disabled);
+
+    // Выбранный тариф, если он ещё доступен, иначе первый доступный.
+    // Так исчезнувший или ставший недоступным тариф не останется выбранным,
+    // в том числе после возврата с неуспешной оплаты.
+    // Если доступных тарифов нет, ничего не выбрано (undefined)
+    const selectedPlan: RadioOption | undefined =
+        availablePlans.find(plan => plan.value === selectedPlanId) ?? availablePlans[0];
 
     // Personal нельзя выбрать, пока подписка действует
     const accountTypes: RadioOption[] = [
@@ -78,17 +84,24 @@ export const AccountManagement = (): React.JSX.Element => {
                         Your subscription costs:
                     </h2>
                     <div className={css.box}>
-                        <RadioGroup
-                            options={PLANS}
-                            value={selectedPlan.value}
-                            onChange={setSelectedPlanId}
-                            name="subscriptionPlan"
-                            labelledBy={plansTitleId}
-                        />
+                        {/* Каталог пуст: вместо радиокнопок сообщение */}
+                        {PLANS.length === 0 ? (
+                            <p className={css.empty}>No subscription plans available</p>
+                        ) : (
+                            <RadioGroup
+                                options={PLANS}
+                                // Пустая строка: ни один вариант не отмечен
+                                value={selectedPlan?.value ?? ''}
+                                onChange={setSelectedPlanId}
+                                name="subscriptionPlan"
+                                labelledBy={plansTitleId}
+                            />
+                        )}
                     </div>
 
                     {/* TODO: PaymentButtons с выбранным тарифом и способами оплаты с backend,
-                        задача «Платёжный интерфейс и интеграция с Billing API» */}
+                        задача «Платёжный интерфейс и интеграция с Billing API».
+                        Показывать только когда selectedPlan есть: без тарифа платить нечего */}
                 </section>
             )}
 

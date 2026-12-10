@@ -32,3 +32,12 @@
     border-radius: 2px;
     background-color: $color-dark-500;
 }
+
+/* Сообщение о пустом каталоге: высота как у одного варианта (36px), серый текст */
+.empty {
+    margin: 0;
+    padding: 6px 0;
+    color: $color-light-900;
+    font-size: 14px;
+    line-height: 24px;
+}
