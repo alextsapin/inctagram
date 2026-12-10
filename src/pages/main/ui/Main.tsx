@@ -1,3 +1,4 @@
+import { Grid, GridItem } from '@/shared/ui/grid';
 import { PostCard } from '@/widgets/post-card';
 import { RegisteredUsers } from '@/widgets/registered-users';
 
@@ -25,26 +26,29 @@ export const Main = async (): Promise<React.JSX.Element> => {
         <>
             <RegisteredUsers values={registeredUsers} />
 
-            <div className={style.container}>
-                {posts.length === 0 ? (
-                    <p>No posts yet.</p>
-                ) : (
-                    posts.map(post => (
-                        <PostCard
-                            key={post.id}
-                            postId={post.id}
-                            username={post.author.username}
-                            authorAvatar={post.author.avatarUrl ?? '/profile/avatar.png'}
-                            createdAt={post.createdAt}
-                            postText={post.description}
-                            images={post.photos.map(photo => ({
-                                id: String(photo.id),
-                                url: photo.url,
-                            }))}
-                        />
-                    ))
-                )}
-            </div>
+            {posts.length === 0 ? (
+                <p className={style.empty}>No posts yet.</p>
+            ) : (
+                <Grid className={style.grid}>
+                    {posts.map(post => (
+                        <GridItem className={style.cell} key={post.id}>
+                            <PostCard
+                                postId={post.id}
+                                username={post.author.username}
+                                authorAvatar={
+                                    post.author.avatarUrl ?? '/profile/avatar.png'
+                                }
+                                createdAt={post.createdAt}
+                                postText={post.description}
+                                images={post.photos.map(photo => ({
+                                    id: String(photo.id),
+                                    url: photo.url,
+                                }))}
+                            />
+                        </GridItem>
+                    ))}
+                </Grid>
+            )}
         </>
     );
 };
