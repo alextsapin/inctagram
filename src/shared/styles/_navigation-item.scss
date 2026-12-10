@@ -1,0 +1,18 @@
+@use '@/shared/styles/vars' as *;
+
+@mixin navigation-item-states {
+    transition: color 150ms ease;
+
+    &:hover {
+        color: $color-accent-300;
+        text-decoration: none;
+    }
+
+    &[aria-current='page'] {
+        color: $color-accent-500;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+}

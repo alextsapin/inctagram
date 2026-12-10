@@ -32,24 +32,22 @@ const getErrorMessage = (error: Error | null): string => {
 
 const ExpiredConfirmation = (): React.JSX.Element => {
     return (
-        <main className="container">
-            <div className={css.root}>
-                <h1 className={css.title}>Email verification link expired</h1>
+        <div className={css.root}>
+            <h1 className={css.title}>Email verification link expired</h1>
 
-                <p className={css.text}>
-                    Looks like the verification link has expired. Not to worry, we can
-                    send the link again
-                </p>
+            <p className={css.text}>
+                Looks like the verification link has expired. Not to worry, we can send
+                the link again
+            </p>
 
-                <ResendVerificationForm />
+            <ResendVerificationForm />
 
-                <Image
-                    className={css.image}
-                    src={expiredImage}
-                    alt="Email verification link expired"
-                />
-            </div>
-        </main>
+            <Image
+                className={css.image}
+                src={expiredImage}
+                alt="Email verification link expired"
+            />
+        </div>
     );
 };
 
@@ -84,31 +82,27 @@ export const ConfirmEmail = ({ code }: ConfirmEmailProps): React.JSX.Element => 
         }
 
         return (
-            <main className="container">
-                <p className={css.alert} role={isError ? 'alert' : 'status'}>
-                    {message}
-                </p>
-            </main>
+            <p className={css.alert} role={isError ? 'alert' : 'status'}>
+                {message}
+            </p>
         );
     }
 
     return (
-        <main className="container">
-            <div className={css.root}>
-                <h1 className={css.title}>Congratulations!</h1>
+        <div className={css.root}>
+            <h1 className={css.title}>Congratulations!</h1>
 
-                <p className={css.text}>Your email has been confirmed</p>
+            <p className={css.text}>Your email has been confirmed</p>
 
-                <Link className={css.link} href="/sign-in">
-                    Sign In
-                </Link>
+            <Link className={css.link} href="/sign-in">
+                Sign In
+            </Link>
 
-                <Image
-                    className={css.image}
-                    src={successImage}
-                    alt="Email successfully confirmed"
-                />
-            </div>
-        </main>
+            <Image
+                className={css.image}
+                src={successImage}
+                alt="Email successfully confirmed"
+            />
+        </div>
     );
 };

@@ -9,6 +9,7 @@ import { Textarea } from '@/shared/ui/textarea';
 import type { CreatePostPhoto } from '../model/types';
 
 import { PhotoPreview } from './PhotoPreview';
+import layout from './preview-layout.module.scss';
 import css from './publication-step.module.scss';
 
 const AVATAR_SIZE = 36;
@@ -46,38 +47,40 @@ export const PublicationStep = ({
     const avatarUrl = profile?.avatar ?? DEFAULT_AVATAR_URL;
 
     return (
-        <div className={css.step}>
-            <PhotoPreview
-                photos={photos}
-                currentIndex={currentIndex}
-                disabled={disabled}
-                showFilteredFile
-                onShowPhoto={onShowPhoto}
-            />
-
-            <div className={css.details}>
-                <div className={css.author}>
-                    <Avatar src={avatarUrl} alt="" size={AVATAR_SIZE} />
-                    <span className={css.username}>{username}</span>
-                </div>
-
-                {/* Наш Textarea правило не считает полем ввода, хотя подпись с ним связана через htmlFor */}
-                {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
-                <label htmlFor={descriptionId} className={css.label}>
-                    Add publication descriptions
-                </label>
-                {/* readOnly, а не disabled: поле не меняет вид на короткое время отправки */}
-                <Textarea
-                    id={descriptionId}
-                    className={css.description}
-                    value={description}
-                    maxLength={MAX_DESCRIPTION_LENGTH}
-                    readOnly={disabled}
-                    onChange={event => onDescriptionChange(event.target.value)}
+        <div className={layout.frame}>
+            <div className={layout.step}>
+                <PhotoPreview
+                    photos={photos}
+                    currentIndex={currentIndex}
+                    disabled={disabled}
+                    showFilteredFile
+                    onShowPhoto={onShowPhoto}
                 />
-                <p className={css.counter}>
-                    {description.length}/{MAX_DESCRIPTION_LENGTH}
-                </p>
+
+                <div className={css.details}>
+                    <div className={css.author}>
+                        <Avatar src={avatarUrl} alt="" size={AVATAR_SIZE} />
+                        <span className={css.username}>{username}</span>
+                    </div>
+
+                    {/* Наш Textarea правило не считает полем ввода, хотя подпись с ним связана через htmlFor */}
+                    {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
+                    <label htmlFor={descriptionId} className={css.label}>
+                        Add publication descriptions
+                    </label>
+                    {/* readOnly, а не disabled: поле не меняет вид на короткое время отправки */}
+                    <Textarea
+                        id={descriptionId}
+                        className={css.description}
+                        value={description}
+                        maxLength={MAX_DESCRIPTION_LENGTH}
+                        readOnly={disabled}
+                        onChange={event => onDescriptionChange(event.target.value)}
+                    />
+                    <p className={css.counter}>
+                        {description.length}/{MAX_DESCRIPTION_LENGTH}
+                    </p>
+                </div>
             </div>
         </div>
     );

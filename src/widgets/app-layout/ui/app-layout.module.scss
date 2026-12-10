@@ -1,0 +1,98 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as *;
+@use '@/shared/styles/vars' as *;
+
+.shell {
+    --app-header-space: calc(#{$header-height} + env(safe-area-inset-top, 0px));
+    --app-bottom-navigation-space: 0px;
+    --app-layout-page-start: 24px;
+    --app-layout-page-end: 40px;
+    --app-navigation-pending-delay: 100ms;
+
+    min-height: 100dvh;
+
+    @include breakpoint(md) {
+        --app-layout-page-start: 35px;
+        --app-layout-page-end: 49px;
+        --app-navigation-inset: clamp(#{$mobile-padding}, 5vw, #{$desktop-navigation-inset});
+    }
+}
+
+.shell[data-app-layout='private'] {
+    --app-bottom-navigation-space: calc(#{$bottom-navigation-height} + env(safe-area-inset-bottom, 0px));
+
+    @include breakpoint(md) {
+        --app-bottom-navigation-space: 0px;
+    }
+}
+
+.body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    padding-inline: $mobile-padding;
+}
+
+.main {
+    --app-main-content-spacing-end: 0px;
+
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    max-width: $content-max-width;
+    justify-self: center;
+    display: flow-root;
+    padding-block-end: calc(var(--app-main-content-spacing-end) + var(--app-bottom-navigation-space));
+    overflow-wrap: anywhere;
+}
+
+.page-main {
+    composes: main;
+
+    --app-main-content-spacing-end: var(--app-layout-page-end);
+
+    padding-block-start: var(--app-layout-page-start);
+}
+
+.profile-pending {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    min-height: calc(100dvh - var(--app-header-space) - var(--app-bottom-navigation-space));
+    overflow: clip;
+    background: $color-dark-700;
+    animation: show-pending 0s var(--app-navigation-pending-delay) both;
+}
+
+.profile-preview {
+    position: sticky;
+    inset-block-start: var(--app-header-space);
+    padding-block: var(--app-layout-page-start) var(--app-layout-page-end);
+}
+
+@keyframes show-pending {
+    from { visibility: hidden; }
+    to { visibility: visible; }
+}
+
+@include breakpoint(md) {
+    // The root dialog slot is a sibling of the shell. Publish the shared
+    // geometry on body so both routes and intercepted dialogs can use it.
+    :global(body):has(.shell[data-app-layout='private']) {
+        --app-sidebar-width: #{$sidebar-compact-width};
+        --app-main-inset-end: clamp(#{$mobile-padding}, 5vw, #{$desktop-content-padding-right});
+        --app-main-center-offset: calc(var(--app-sidebar-width) + #{$sidebar-content-gap} - var(--app-main-inset-end));
+    }
+
+    .shell[data-app-layout='private'] .body {
+        grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr);
+        column-gap: $sidebar-content-gap;
+        padding-inline: 0 var(--app-main-inset-end);
+    }
+}
+
+@include breakpoint(lg) {
+    :global(body):has(.shell[data-app-layout='private']) {
+        --app-sidebar-width: #{$sidebar-width};
+    }
+}

@@ -16,23 +16,21 @@ export const OAuthFailure = (): React.JSX.Element => {
     const router = useRouter();
 
     return (
-        <main className="container">
-            <div className={css.root}>
-                <h1 className={css.title}>Sign in failed</h1>
-                <p className={css.text}>
-                    Could not sign in with Google or GitHub. Please try again
-                </p>
-                <Button onClick={() => router.push('/sign-in')}>Back to Sign In</Button>
+        <div className={css.root}>
+            <h1 className={css.title}>Sign in failed</h1>
+            <p className={css.text}>
+                Could not sign in with Google or GitHub. Please try again
+            </p>
+            <Button onClick={() => router.push('/sign-in')}>Back to Sign In</Button>
 
-                {/* Картинка только для красоты, поэтому alt пустой: скринридер её пропустит */}
-                <Image
-                    src={illustration}
-                    alt=""
-                    width={400}
-                    height={400}
-                    className={css.image}
-                />
-            </div>
-        </main>
+            {/* Картинка только для красоты, поэтому alt пустой: скринридер её пропустит */}
+            <Image
+                src={illustration}
+                alt=""
+                width={400}
+                height={400}
+                className={css.image}
+            />
+        </div>
     );
 };

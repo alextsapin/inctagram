@@ -1,9 +1,7 @@
 .feed-container {
     width: 100%;
     max-width: 523px;
-    margin: 0 auto;
-
-    // padding: 20px 15px;
+    margin-inline: auto;
     display: flex;
     flex-direction: column;
     gap: 35px;

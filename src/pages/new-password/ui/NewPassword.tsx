@@ -3,8 +3,7 @@
 import { useState } from 'react';
 
 import { LinkExpired, NewPasswordForm } from '@/features/password-recovery';
-
-import css from './new-password.module.scss';
+import css from '@/shared/styles/auth-card.module.scss';
 
 type NewPasswordProps = {
     code: string; // код из ссылки в письме (?code=...); пустой, если в ссылке его нет
@@ -15,22 +14,13 @@ export const NewPassword = ({ code }: NewPasswordProps): React.JSX.Element => {
     const [isLinkExpired, setIsLinkExpired] = useState(code === '');
 
     if (isLinkExpired) {
-        return (
-            <main className="container">
-                <LinkExpired />
-            </main>
-        );
+        return <LinkExpired />;
     }
 
     return (
-        <main className="container">
-            <div className={css.wrapper}>
-                <h1 className={css.title}>Create New Password</h1>
-                <NewPasswordForm
-                    code={code}
-                    onLinkExpired={() => setIsLinkExpired(true)}
-                />
-            </div>
-        </main>
+        <div className={css.wrapper}>
+            <h1 className={css.title}>Create New Password</h1>
+            <NewPasswordForm code={code} onLinkExpired={() => setIsLinkExpired(true)} />
+        </div>
     );
 };

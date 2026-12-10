@@ -18,16 +18,10 @@
     }
 }
 
-.content {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-}
-
 .text {
     font-size: 14px;
-    flex: 1;
     margin: 0;
+    overflow-wrap: anywhere;
 }
 
 .meta {

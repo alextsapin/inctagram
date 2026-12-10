@@ -1,41 +1,40 @@
 @use '@/shared/styles/vars' as *;
 
 .form {
+    --profile-photo-size: 192px;
+
+    container: profile-form / inline-size;
     display: flex;
     flex-direction: column;
     gap: 24px;
 }
 
-/* Слева фото, справа поля */
 .columns {
-    display: flex;
-    gap: 40px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    place-items: start center;
 
-    /* На планшете полям не хватает места рядом с фото, ставим фото сверху */
-    @media (max-width: 1024px) {
-        flex-direction: column;
-        align-items: center;
+    @container profile-form (min-width: 672px) {
+        grid-template-columns: var(--profile-photo-size) minmax(0, 1fr);
+        gap: 40px;
+        justify-items: start;
     }
 }
 
 .fields {
+    container: profile-fields / inline-size;
     display: flex;
     flex-direction: column;
-    flex: 1;
     gap: 24px;
-
-    /* Без min-width: 0 длинный текст в поле растягивает колонку шире экрана */
+    width: 100%;
     min-width: 0;
-
-    @media (max-width: 1024px) {
-        width: 100%;
-    }
 }
 
 .field {
     display: flex;
     flex-direction: column;
-    flex: 1;
+    min-width: 0;
 }
 
 .label {
@@ -48,13 +47,13 @@
     color: $color-danger-500;
 }
 
-/* Страна и город в одну строку */
 .row {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
 
-    @media (max-width: 768px) {
-        flex-direction: column;
+    @container profile-fields (min-width: 420px) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
@@ -75,4 +74,16 @@
     justify-content: flex-end;
     padding-top: 24px;
     border-top: 1px solid $color-dark-300;
+}
+
+.preview-photo {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: min(var(--profile-photo-size), 100%);
+    padding-block-start: 24px;
+}
+
+.preview-avatar {
+    aspect-ratio: 1;
 }

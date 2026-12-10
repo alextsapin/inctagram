@@ -1,0 +1,43 @@
+@use 'sass:map';
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as *;
+
+@mixin responsive-property($property, $default) {
+    $value: $default;
+
+    @each $name in map.keys($breakpoints) {
+        // Clear inherited inputs so a nested grid starts from its own defaults.
+        --#{$property}-#{$name}: initial;
+    }
+
+    @each $name in map.keys($breakpoints) {
+        $value: var(--#{$property}-#{$name}, #{$value});
+
+        @include breakpoint($name) {
+            --#{$property}: #{$value};
+        }
+    }
+}
+
+.grid {
+    @include responsive-property('grid-columns', $grid-columns);
+    @include responsive-property('grid-gap', $grid-gap);
+
+    display: grid;
+    grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+
+    // Divide the width between N tracks and N − 1 gaps to keep room for tracks.
+    gap: var(--grid-gap) min(var(--grid-gap), 100% / (2 * var(--grid-columns) - 1));
+    min-width: 0;
+}
+
+.item {
+    @include responsive-property('grid-span', 1);
+    @include responsive-property('grid-row-span', 1);
+
+    grid-column: span min(var(--grid-span), var(--grid-columns, #{$grid-columns}));
+    grid-row: span var(--grid-row-span);
+    min-width: 0;
+    min-height: 0;
+    overflow-wrap: anywhere;
+}

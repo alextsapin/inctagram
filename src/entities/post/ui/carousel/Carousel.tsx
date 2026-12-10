@@ -43,16 +43,14 @@ export const Carousel = ({
         setIndex(clamped);
     };
 
-    if (total === 0) {
-        return (
+    if (total <= 1) {
+        const slide = slides[0] ? (
+            <CarouselSlide key={slides[0].url} slide={slides[0]} size={size} />
+        ) : (
             <div className={s['no-image']} role="img" aria-label="No images">
                 <span>No images</span>
             </div>
         );
-    }
-
-    if (total === 1) {
-        const slide = <CarouselSlide key={slides[0].url} slide={slides[0]} size={size} />;
 
         return (
             <div className={s.container}>

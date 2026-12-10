@@ -2,16 +2,14 @@
 
 import { useEffect, useState } from 'react';
 
-import { isAxiosError } from 'axios';
 import { useRouter } from 'next/navigation';
 
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 import { Alert } from '@/shared/ui/alert';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, type TabOption } from '@/shared/ui/tabs';
 import { AccountManagement } from '@/widgets/account-management';
 import { EditProfile } from '@/widgets/edit-profile';
-import { Sidebar } from '@/widgets/sidebar';
 
 import css from './profile-settings.module.scss';
 
@@ -25,31 +23,14 @@ const SETTINGS_TABS: TabOption[] = [
 type ProfileSettingsProps = {
     part?: string;
 };
-const UNAUTHORIZED = 401;
-
 export const ProfileSettings = ({
     part,
 }: ProfileSettingsProps): React.JSX.Element | null => {
     const router = useRouter();
 
-    const {
-        data: user,
-        isPending: isUserLoading,
-        isError: isErrorUser,
-        error: errorUser,
-    } = useCurrentUser();
-
-    // Отделяем отсутствие авторизации (401) от остальных ошибок сервера
-    // и сетевых ошибок. Они не должны приводить к редиректу на страницу входа.
-    const isUnauthorized =
-        isAxiosError(errorUser) && errorUser.response?.status === UNAUTHORIZED;
-
-    // При временной ошибке используем ранее полученные данные пользователя.
-    const isInitialUserError = !user && isErrorUser && !isUnauthorized;
-
-    // Пользователь считается гостем, если запрос завершился без пользователя
-    // либо сервер явно сообщил об отсутствии авторизации (401).
-    const isGuest = !isUserLoading && (isUnauthorized || (!user && !isInitialUserError));
+    const session = useSession();
+    const { status, user } = session;
+    const isGuest = status === 'guest' || status === 'unauthorized';
 
     // Перенаправляем гостя на страницу входа.
     // Остальные состояния запроса здесь не обрабатываем.
@@ -88,17 +69,13 @@ export const ProfileSettings = ({
     };
 
     // Пока проверяется авторизация, показываем индикатор загрузки.
-    if (isUserLoading) {
+    if (status === 'pending') {
         return (
-            <div className={css.layout}>
-                <Sidebar />
-
-                <main className={css.settings}>
-                    <h1 className={css.title}>Profile Settings</h1>
-                    <div className={css['spinner-container']}>
-                        <Spinner size={70} />
-                    </div>
-                </main>
+            <div className={css.settings}>
+                <h1 className={css.title}>Profile Settings</h1>
+                <div className={css['spinner-container']}>
+                    <Spinner size={70} />
+                </div>
             </div>
         );
     }
@@ -108,36 +85,33 @@ export const ProfileSettings = ({
     }
 
     // Обрабатываем ошибки получения текущего пользователя.
-    if (isInitialUserError) {
+    if (status === 'api-error' && !user) {
         return (
             <Alert
                 open
                 onClose={() => router.replace('/')}
                 type="error"
-                message={errorUser?.message || 'Failed to load user'}
+                message={session.error.message || 'Failed to load user'}
             />
         );
     }
 
     return (
-        <div className={css.layout}>
-            <Sidebar />
+        <div className={css.settings}>
+            <h1 className={css.title}>Profile Settings</h1>
 
-            <main className={css.settings}>
-                <h1 className={css.title}>Profile Settings</h1>
+            <Tabs
+                options={SETTINGS_TABS}
+                value={activeTab}
+                onChange={handleTabChange}
+                fullWidth
+                aria-label="Profile settings tabs"
+            >
+                {activeTab === 'info' && user && <EditProfile />}
+                {activeTab === 'account' && <AccountManagement />}
 
-                <Tabs
-                    options={SETTINGS_TABS}
-                    value={activeTab}
-                    onChange={handleTabChange}
-                    fullWidth
-                    aria-label="Profile settings tabs"
-                >
-                    {activeTab === 'info' && user && <EditProfile />}
-                    {activeTab === 'account' && <AccountManagement />}
-                    {/* остальные вкладки */}
-                </Tabs>
-            </main>
+                {/* остальные вкладки */}
+            </Tabs>
         </div>
     );
 };
