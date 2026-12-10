@@ -571,17 +571,27 @@ test(
                         `Boolean(${visible(option)})`,
                         'visible language options',
                     );
-                    assert.ok(
-                        await evaluate(`(() => {
+                    const geometry = await evaluate(`(() => {
                     const list = ${visible(option)};
                     const header = list.closest('header');
                     const logo = header.querySelector('a[href="/"]').getBoundingClientRect();
                     const button = header.querySelector('a[href^="/sign-up"]').getBoundingClientRect();
                     const bounds = list.getBoundingClientRect();
-                    return logo.left >= 24 && logo.top >= 18 && button.right <= innerWidth - 24 &&
-                        bounds.left >= 24 && bounds.right <= innerWidth - 24 &&
-                        document.documentElement.scrollWidth === innerWidth;
-                })()`),
+                    const { clientWidth, scrollWidth } = document.documentElement;
+                    return {
+                        logoLeft: logo.left, logoTop: logo.top, buttonRight: button.right,
+                        listLeft: bounds.left, listRight: bounds.right, clientWidth, scrollWidth,
+                    };
+                })()`);
+
+                    assert.ok(
+                        geometry.logoLeft >= safe.left &&
+                            geometry.logoTop >= safe.top &&
+                            geometry.buttonRight <= geometry.clientWidth - safe.right &&
+                            geometry.listLeft >= safe.left &&
+                            geometry.listRight <= geometry.clientWidth - safe.right &&
+                            geometry.scrollWidth <= geometry.clientWidth,
+                        JSON.stringify(geometry),
                     );
                     await screenshot('header-language-safe-areas-320', 184);
                     await key('Tab', 9);

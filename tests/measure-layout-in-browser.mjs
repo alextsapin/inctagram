@@ -10,9 +10,11 @@ export const measureHeader = () => {
     const logoBox = logo.getBoundingClientRect();
     const languageBox = language.getBoundingClientRect();
     const actionsBox = actions.getBoundingClientRect();
-    const buttonBoxes = Array.from(buttons?.children ?? [], child =>
-        child.getBoundingClientRect(),
-    );
+    const buttonBoxes = Array.from(buttons?.children ?? [], child => {
+        const control = pending ? child.firstElementChild : child;
+
+        return control.getBoundingClientRect();
+    });
     const bell = actions.querySelector('[aria-label$="unread notifications"]');
     const more = actions.querySelector('button[aria-label="More navigation"]');
 
