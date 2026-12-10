@@ -1,5 +1,6 @@
 @use '@/shared/styles/breakpoints' as *;
 @use '@/shared/styles/layout' as layout;
+@use '@/shared/styles/navigation-item' as *;
 @use '@/shared/styles/vars' as *;
 
 .bar {
@@ -41,10 +42,7 @@
     width: 100%;
     height: 100%;
 
-    &:hover,
-    &[aria-current='page'] {
-        color: $color-accent-500;
-    }
+    @include navigation-item-states;
 
     &[aria-current='page']::after {
         position: absolute;

@@ -1,5 +1,6 @@
 @use '@/shared/styles/breakpoints' as *;
 @use '@/shared/styles/layout' as layout;
+@use '@/shared/styles/navigation-item' as *;
 @use '@/shared/styles/vars' as *;
 
 .sidebar {
@@ -79,10 +80,16 @@
     line-height: 24px;
     text-decoration: none;
 
-    &:hover,
-    &[aria-current='page'] {
-        color: $color-accent-500;
-        text-decoration: none;
+    @include navigation-item-states;
+
+    &[aria-current='page']::before {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        inline-size: 3px;
+        background-color: $color-accent-500;
+        pointer-events: none;
+        content: '';
     }
 }
 
