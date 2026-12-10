@@ -90,7 +90,6 @@ export const Header = ({
                     </Link>
                     <div className={css['header-actions']}>
                         {showNotifications && <NotificationsBell />}
-                        <Language />
                         {showAuthActions &&
                             (isPending ? (
                                 <AuthActionsSkeleton />
@@ -111,6 +110,7 @@ export const Header = ({
                                 </div>
                             ))}
                         {mobileActions}
+                        <Language />
                     </div>
                 </div>
             </Container>

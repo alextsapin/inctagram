@@ -304,6 +304,13 @@ test(
             });
             await send('Input.dispatchKeyEvent', { ...keyEvent, type: 'keyUp' });
         };
+        const tabTo = async selector => {
+            await key('Tab', 9);
+            await check(
+                `document.activeElement.matches(${JSON.stringify(selector)})`,
+                `Tab moves focus to ${selector}`,
+            );
+        };
         const expectDialog = async () => {
             await check(`Boolean(${visible(dialog)})`, 'visible Logout dialog');
             assert.equal(await evaluate('document.querySelectorAll("dialog").length'), 1);
@@ -353,7 +360,7 @@ test(
         };
 
         await t.test(
-            'Header keeps a common right edge across routes and session states',
+            'Language stays at the right edge across routes and session states',
             async () => {
                 const held = Promise.withResolvers();
 
@@ -384,6 +391,9 @@ test(
                             label,
                         );
                         assert.equal(layout.overflow, false, label);
+                        assert.equal(layout.languageRight, layout.right, label);
+                        if (width === 1280)
+                            assert.equal(layout.languageRight, 1216, label);
                         assert.deepEqual(
                             layout.language,
                             [desktop ? 163 : 44, 36],
@@ -396,7 +406,7 @@ test(
                             label,
                         );
                         assert.equal(
-                            layout.moreAfterLanguage,
+                            layout.moreBeforeLanguage,
                             state === 'authenticated' && width < 768,
                             label,
                         );
@@ -420,22 +430,17 @@ test(
                                 label,
                             );
                             assert.equal(
-                                signIn[0] - layout.languageRight,
+                                layout.languageLeft - (signUp[0] + signUp[1]),
                                 desktop ? 36 : 8,
                                 label,
                             );
-                            assert.equal(signUp[0] + signUp[1], layout.right, label);
                             assert.deepEqual(
                                 layout.labels,
                                 state === 'guest' ? ['Sign in', 'Sign up'] : [],
                                 label,
                             );
-                            if (width === 1280)
-                                assert.equal(layout.languageRight, 956, label);
                         } else {
                             assert.deepEqual(layout.buttons, [], label);
-                            if (!layout.moreAfterLanguage)
-                                assert.equal(layout.languageRight, layout.right, label);
                         }
                         if (width === 1280 || width === 320)
                             await screenshot(`header-${state}-${width}`, 60);
@@ -480,7 +485,9 @@ test(
                             'pending Header before a successful /me',
                         );
                         assert.equal(
-                            await evaluate(`(${measureHeader.toString()})().right`),
+                            await evaluate(
+                                `(${measureHeader.toString()})().languageRight`,
+                            ),
                             1216,
                         );
                     } finally {
@@ -495,7 +502,7 @@ test(
                     const authenticated = await measure('authenticated');
 
                     authenticated.forEach((layout, index) =>
-                        assert.equal(layout.right, guest[index].right),
+                        assert.equal(layout.languageRight, guest[index].languageRight),
                     );
 
                     await send('Page.navigate', { url: `${origin}/feed` });
@@ -517,7 +524,7 @@ test(
                     const auth = await measure('auth');
 
                     auth.forEach((layout, index) =>
-                        assert.equal(layout.right, guest[index].right),
+                        assert.equal(layout.languageRight, guest[index].languageRight),
                     );
                 } finally {
                     held.resolve();
@@ -557,13 +564,9 @@ test(
                         'guest Header with safe areas',
                     );
                     await evaluate(`${visible('header a[href="/"]')}.focus()`);
-                    await key('Tab', 9);
-                    assert.equal(
-                        await evaluate(
-                            `document.activeElement === ${visible(languageButton)}`,
-                        ),
-                        true,
-                    );
+                    await tabTo('header a[href^="/sign-in"]');
+                    await tabTo('header a[href^="/sign-up"]');
+                    await tabTo(languageButton);
                     await key('Enter', 13);
                     const option = `${languageButton} + div button`;
 
@@ -575,11 +578,11 @@ test(
                     const list = ${visible(option)};
                     const header = list.closest('header');
                     const logo = header.querySelector('a[href="/"]').getBoundingClientRect();
-                    const button = header.querySelector('a[href^="/sign-up"]').getBoundingClientRect();
+                    const language = header.querySelector('${languageButton}').getBoundingClientRect();
                     const bounds = list.getBoundingClientRect();
                     const { clientWidth, scrollWidth } = document.documentElement;
                     return {
-                        logoLeft: logo.left, logoTop: logo.top, buttonRight: button.right,
+                        logoLeft: logo.left, logoTop: logo.top, languageRight: language.right,
                         listLeft: bounds.left, listRight: bounds.right, clientWidth, scrollWidth,
                     };
                 })()`);
@@ -587,19 +590,14 @@ test(
                     assert.ok(
                         geometry.logoLeft >= safe.left &&
                             geometry.logoTop >= safe.top &&
-                            geometry.buttonRight <= geometry.clientWidth - safe.right &&
+                            geometry.languageRight <= geometry.clientWidth - safe.right &&
                             geometry.listLeft >= safe.left &&
                             geometry.listRight <= geometry.clientWidth - safe.right &&
                             geometry.scrollWidth <= geometry.clientWidth,
                         JSON.stringify(geometry),
                     );
                     await screenshot('header-language-safe-areas-320', 184);
-                    await key('Tab', 9);
-                    assert.ok(
-                        await evaluate(
-                            `document.activeElement.matches(${JSON.stringify(option)})`,
-                        ),
-                    );
+                    await tabTo(option);
                     await key('Escape', 27);
                     await check(
                         `document.activeElement === ${visible(
@@ -617,10 +615,9 @@ test(
                         'selecting the second language returns focus',
                     );
                     await key('Tab', 9);
-                    assert.ok(
-                        await evaluate(
-                            'document.activeElement.matches(\'header a[href^="/sign-in"]\')',
-                        ),
+                    await check(
+                        '!document.activeElement.closest("header")',
+                        'Tab moves past the last Header control',
                     );
                 } finally {
                     held.resolve();
@@ -699,7 +696,8 @@ test(
             'mobile Popover restores focus on Escape and closes at md',
             async () => {
                 await visitMessenger(767);
-                await evaluate(`${visible(moreButton)}.focus()`);
+                await evaluate(`${visible('header a[href="/"]')}.focus()`);
+                await tabTo(moreButton);
                 await key('Enter', 13);
                 await check(
                     'Boolean(document.querySelector(":popover-open"))',
@@ -715,7 +713,9 @@ test(
                     `document.activeElement === ${visible(moreButton)}`,
                     'Escape returns focus to More navigation',
                 );
+                await tabTo(languageButton);
 
+                await evaluate(`${visible(moreButton)}.focus()`);
                 await key('Enter', 13);
                 await key('Tab', 9);
                 await resize(768);

@@ -24,6 +24,7 @@ export const measureHeader = () => {
         left: logoBox.left - container.left,
         right: actionsBox.right - container.left,
         language: [languageBox.width, languageBox.height],
+        languageLeft: languageBox.left - container.left,
         languageRight: languageBox.right - container.left,
         buttons: buttonBoxes.map(box => [
             box.left - container.left,
@@ -37,9 +38,9 @@ export const measureHeader = () => {
         bellBeforeLanguage: Boolean(
             bell && bell.getBoundingClientRect().right <= languageBox.left,
         ),
-        moreAfterLanguage: Boolean(
+        moreBeforeLanguage: Boolean(
             more?.getClientRects().length &&
-                more.getBoundingClientRect().left >= languageBox.right,
+                more.getBoundingClientRect().right <= languageBox.left,
         ),
         overflow:
             logoBox.right > actionsBox.left ||
