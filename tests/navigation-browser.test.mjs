@@ -13,6 +13,19 @@ const sidebar = 'nav[aria-label="Main navigation"]';
 const moreButton = 'button[aria-label="More navigation"]';
 const logoutButton = 'button[aria-haspopup="dialog"]';
 const dialog = 'dialog:modal';
+const longCaption = `https://example.com/${'long-path'.repeat(40)} ${'unbroken'.repeat(
+    40,
+)}`;
+const post = {
+    id: 'layout-test-post',
+    description: longCaption,
+    previewUrl: '/profile/avatar.png',
+    photos: [{ id: 1, url: '/profile/avatar.png' }],
+    likesCount: 0,
+    commentsCount: 0,
+    createdAt: '2026-01-10T12:00:00Z',
+    author: { id: account.userId, username: account.username, avatarUrl: null },
+};
 
 const listen = async server => {
     server.listen(0, '127.0.0.1');
@@ -27,9 +40,12 @@ test(
     async t => {
         const profileReady = Promise.withResolvers();
         const backend = createServer(async (request, response) => {
-            if (request.url.endsWith('/profile')) {
+            const { pathname } = new URL(request.url, 'http://localhost');
+
+            response.setHeader('Content-Type', 'application/json');
+
+            if (pathname.endsWith('/profile')) {
                 await profileReady.promise;
-                response.setHeader('Content-Type', 'application/json');
                 response.end(
                     JSON.stringify({
                         uid: account.userId,
@@ -37,7 +53,7 @@ test(
                         avatar: null,
                         subscriptions: [],
                         followers: 0,
-                        publications: 0,
+                        publications: 1,
                         description: null,
                     }),
                 );
@@ -45,8 +61,15 @@ test(
                 return;
             }
 
-            response.setHeader('Content-Type', 'application/json');
-            response.end(JSON.stringify({ items: [], nextCursor: null }));
+            if (pathname === `/api/v1/post/${post.id}`) {
+                response.end(JSON.stringify(post));
+
+                return;
+            }
+
+            const items = pathname === `/api/v1/${account.userId}/posts` ? [post] : [];
+
+            response.end(JSON.stringify({ items, nextCursor: null }));
         });
         const backendPort = await listen(backend);
 
@@ -89,6 +112,7 @@ test(
 
         const { send, evaluate, on } = await runNavigationInChromium(t, chromium);
         let signedIn = true;
+        let currentUserReady = Promise.resolve();
         let logoutRequest;
         let interceptionError;
         const respond = (requestId, responseCode, data) =>
@@ -120,13 +144,16 @@ test(
             }
 
             const authenticated = signedIn && pathname.endsWith('/me');
+            const ready = authenticated ? currentUserReady : Promise.resolve();
             const response =
                 request.method === 'OPTIONS'
                     ? respond(requestId, 204)
-                    : respond(
-                          requestId,
-                          authenticated ? 200 : 401,
-                          authenticated ? account : {},
+                    : ready.then(() =>
+                          respond(
+                              requestId,
+                              authenticated ? 200 : 401,
+                              authenticated ? account : {},
+                          ),
                       );
 
             response.catch(error => {
@@ -135,10 +162,10 @@ test(
         });
         await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/auth/*' }] });
 
-        const resize = width =>
+        const resize = (width, height = 850) =>
             send('Emulation.setDeviceMetricsOverride', {
                 width,
-                height: 850,
+                height,
                 deviceScaleFactor: 1,
                 mobile: false,
             });
@@ -360,6 +387,150 @@ test(
                     `location.pathname === '/profile/${account.username}' && !document.querySelector('main [aria-label="Loading profile"]')`,
                     'pending state clears after profile navigation',
                 );
+            },
+        );
+
+        await t.test(
+            'the intercepted post dialog wraps long captions, clears safe areas and restores focus',
+            async () => {
+                await resize(320);
+                const postPath = `/post/${post.id}`;
+
+                const tile = `main a[href="${postPath}"]`;
+
+                await check(`Boolean(${visible(tile)})`, 'post tile in the profile');
+                await evaluate(`${visible(tile)}.focus()`);
+                await key('Enter', 13);
+                const caption = `Array.from(document.querySelectorAll('dialog:modal p')).find(
+                    paragraph => paragraph.textContent.includes(${JSON.stringify(
+                        longCaption,
+                    )})
+                )`;
+
+                await check(
+                    `location.pathname === ${JSON.stringify(postPath)} &&
+                        Boolean(document.querySelector('main a[href="${postPath}"]')) &&
+                        Boolean(${caption})`,
+                    'caption in the intercepted dialog over the profile',
+                );
+
+                const expectWrappedCaption = async () => {
+                    const { clientWidth, scrollWidth, viewport } =
+                        await evaluate(`(() => {
+                        const paragraph = ${caption};
+                        return {
+                            clientWidth: paragraph.clientWidth,
+                            scrollWidth: paragraph.scrollWidth,
+                            viewport: window.innerWidth,
+                        };
+                    })()`);
+
+                    assert.ok(
+                        clientWidth > 0 && scrollWidth <= clientWidth,
+                        `Caption at ${viewport}px has ${scrollWidth}px of content in a ${clientWidth}px box`,
+                    );
+                };
+
+                await expectWrappedCaption();
+                await resize(820, 430);
+                await expectWrappedCaption();
+
+                await send('Emulation.setSafeAreaInsetsOverride', {
+                    insets: { left: 48, leftMax: 48 },
+                });
+                assert.ok(
+                    await evaluate(
+                        `document.querySelector('${dialog}').getBoundingClientRect().left >= 48`,
+                    ),
+                    'The dialog stays outside the left safe area in landscape',
+                );
+                await send('Emulation.setSafeAreaInsetsOverride', {
+                    insets: { left: 0, leftMax: 0, right: 48, rightMax: 48 },
+                });
+                assert.ok(
+                    await evaluate(`(() => {
+                        const bounds = document.querySelector('${dialog}').getBoundingClientRect();
+                        const button = document.querySelector('${dialog} button[aria-label="Close"]');
+                        const close = button.getBoundingClientRect();
+                        return bounds.right <= innerWidth - 48 && close.right <= innerWidth - 48 &&
+                            button.contains(document.elementFromPoint(close.x + close.width / 2, close.y + close.height / 2));
+                    })()`),
+                    'The dialog and its clickable close button stay outside the right safe area',
+                );
+                await send('Emulation.setSafeAreaInsetsOverride', {
+                    insets: { right: 0, rightMax: 0 },
+                });
+
+                await key('Escape', 27);
+                await check(
+                    `location.pathname === '/profile/${account.username}' &&
+                        !document.querySelector('dialog:modal')`,
+                    'Escape closes the resized post dialog and returns to the profile',
+                );
+                await check(
+                    `document.activeElement === ${visible(tile)}`,
+                    'Escape restores keyboard focus to the post tile',
+                );
+            },
+        );
+
+        await t.test('Feed carousel controls stay outside the post link', async () => {
+            await resize(390);
+            await send('Page.navigate', { url: `${origin}/feed` });
+            const nextSlide = 'main article button[aria-label="Next slide"]';
+
+            await check(`Boolean(${visible(nextSlide)})`, 'Feed carousel controls');
+            assert.equal(
+                await evaluate(
+                    'document.querySelector("main article a[href^=\'/post/\'] button") === null',
+                ),
+                true,
+            );
+            await evaluate(`${visible(nextSlide)}.focus()`);
+            await key('Enter', 13);
+            await check(
+                `location.pathname === '/feed' &&
+                    document.activeElement === ${visible(nextSlide)} &&
+                    Boolean(document.querySelector('main article img[alt="Ocean"]'))`,
+                'the keyboard changes slides in place',
+            );
+        });
+
+        await t.test(
+            'the direct editor keeps its image footprint while loading',
+            async () => {
+                const sessionReady = Promise.withResolvers();
+
+                currentUserReady = sessionReady.promise;
+                const measure = selector =>
+                    evaluate(`(() => {
+                    const { width, height } = document.querySelector(${JSON.stringify(
+                        selector,
+                    )}).getBoundingClientRect();
+                    return { width, height };
+                })()`);
+                const placeholder = 'main [aria-label="Loading post editor"] > div > div';
+                let skeleton;
+
+                try {
+                    await resize(1440);
+                    await send('Page.navigate', {
+                        url: `${origin}/post/${post.id}/edit`,
+                    });
+                    await check(
+                        `Boolean(${visible(placeholder)})`,
+                        'editor image skeleton',
+                    );
+                    skeleton = await measure(placeholder);
+                    assert.ok(skeleton.width > 0 && skeleton.height > 0);
+                } finally {
+                    sessionReady.resolve();
+                }
+
+                const image = 'main img[alt="Post"]';
+
+                await check(`Boolean(${visible(image)})`, 'editor image');
+                assert.deepEqual(await measure(image), skeleton);
             },
         );
     },
