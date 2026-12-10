@@ -1,0 +1,33 @@
+@use '@/shared/styles/layout' as layout;
+
+// The query container is the existing 12-track Grid. Queries set the span of its cells.
+@mixin publication-grid($stack-narrow: false) {
+    $min-card: 200px;
+
+    container: publication-grid / inline-size;
+    align-items: start;
+
+    > .cell {
+        grid-column: span 6;
+    }
+
+    @if $stack-narrow {
+        @container publication-grid (width < #{2 * $min-card + layout.$grid-gap}) {
+            > .cell {
+                grid-column: span 12;
+            }
+        }
+    }
+
+    @container publication-grid (min-width: #{3 * $min-card + 2 * layout.$grid-gap}) {
+        > .cell {
+            grid-column: span 4;
+        }
+    }
+
+    @container publication-grid (min-width: #{4 * $min-card + 3 * layout.$grid-gap}) {
+        > .cell {
+            grid-column: span 3;
+        }
+    }
+}

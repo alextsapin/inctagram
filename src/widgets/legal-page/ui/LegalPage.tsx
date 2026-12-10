@@ -13,7 +13,7 @@ type LegalPageProps = {
 // ссылка назад, заголовок и текст по центру
 export const LegalPage = ({ title, paragraphs }: LegalPageProps): React.JSX.Element => {
     return (
-        <main className="container">
+        <>
             {/* Пока сюда попадают только с регистрации, поэтому ссылка на /sign-up */}
             <Suspense fallback={null}>
                 <LegalBackLink />
@@ -25,6 +25,6 @@ export const LegalPage = ({ title, paragraphs }: LegalPageProps): React.JSX.Elem
                     <p key={paragraph}>{paragraph}</p>
                 ))}
             </div>
-        </main>
+        </>
     );
 };

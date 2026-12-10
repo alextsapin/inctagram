@@ -49,29 +49,35 @@ export const ProfileHeader = ({
     stats,
 }: ProfileHeaderProps): React.JSX.Element => {
     return (
-        <section className={css.info}>
-            <div className={css.avatar}>
-                <Image
-                    src={avatarUrl}
-                    alt={`${username} avatar`}
-                    width={AVATAR_SIZE}
-                    height={AVATAR_SIZE}
-                />
-            </div>
-
-            <div className={css.content}>
-                <div className={css['name-row']}>
-                    <h1 className={css.name}>
-                        {username}
-                        {isVerified && <VerifiedBadge />}
-                    </h1>
-                    {actions && <div className={css.actions}>{actions}</div>}
+        <div className={css.layout}>
+            <section className={css.info}>
+                <div className={css.avatar}>
+                    <Image
+                        src={avatarUrl}
+                        alt={`${username} avatar`}
+                        width={AVATAR_SIZE}
+                        height={AVATAR_SIZE}
+                    />
                 </div>
 
-                {stats && <div className={css.stats}>{stats}</div>}
+                <div className={css.content}>
+                    <div className={css['name-row']}>
+                        <h1 className={css.name}>
+                            <span className={css.username}>{username}</span>
+                            {isVerified && <VerifiedBadge />}
+                        </h1>
+                        {actions && (
+                            <div className={css.actions} data-profile-actions>
+                                {actions}
+                            </div>
+                        )}
+                    </div>
 
-                {description && <p className={css.description}>{description}</p>}
-            </div>
-        </section>
+                    {stats && <div className={css.stats}>{stats}</div>}
+
+                    {description && <p className={css.description}>{description}</p>}
+                </div>
+            </section>
+        </div>
     );
 };

@@ -6,7 +6,7 @@ import { useInfiniteScroll } from '@/shared/hooks';
 import { Spinner } from '@/shared/ui/spinner';
 
 import { useUserPostsInfinite } from '../../model/useUserPostsInfinite';
-import { PostGrid } from '../post-grid';
+import { PostGrid, PostGridSkeleton } from '../post-grid';
 
 import s from './infinite-post-grid.module.scss';
 
@@ -51,9 +51,8 @@ export const InfinitePostGrid = ({
 
     if (isLoading) {
         return (
-            <div className={s.loading} role="status">
-                <Spinner />
-                Loading posts…
+            <div role="status" aria-label="Loading posts">
+                <PostGridSkeleton />
             </div>
         );
     }

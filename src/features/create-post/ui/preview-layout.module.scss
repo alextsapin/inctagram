@@ -1,0 +1,13 @@
+@use '@/shared/styles/post-panel' as *;
+
+.frame {
+    container: post-panel / inline-size;
+}
+
+.step {
+    @include post-panel(clamp(280px, 100dvh - 96px, 503px));
+
+    @container post-panel (min-width: #{$post-panel-wide-width}) {
+        --create-preview-height: 100%;
+    }
+}

@@ -4,9 +4,8 @@
 /* Левая часть окна: фото 490×503, стрелки и точки лежат поверх него */
 .preview {
     position: relative;
-    flex-shrink: 0;
-    width: 490px;
-    height: 503px;
+    width: 100%;
+    height: var(--create-preview-height, min(85cqi, 360px));
 }
 
 /* Фото уже обрезано под выбранные пропорции, поэтому показываем его целиком */
@@ -21,7 +20,8 @@
    197px от верха фото (чуть выше середины) */
 .arrow {
     position: absolute;
-    top: 197px;
+    top: 44%;
+    transform: translateY(-50%);
     display: flex;
     align-items: center;
     justify-content: center;

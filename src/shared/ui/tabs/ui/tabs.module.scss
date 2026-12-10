@@ -1,10 +1,14 @@
 @use 'sass:color';
+@use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
 /* Если табы не помещаются по ширине (узкий экран), их можно прокрутить вбок */
 .tabs {
     display: flex;
+    max-width: 100%;
     overflow-x: auto;
+
+    @include custom-scrollbar;
 }
 
 /* Невыбранный таб: серый текст и серая полоса снизу */

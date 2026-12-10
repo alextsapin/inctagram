@@ -2,8 +2,6 @@
 
 import { useState } from 'react';
 
-import Link from 'next/link';
-
 import {
     Carousel,
     Post,
@@ -12,7 +10,7 @@ import {
     PostMenu,
     PostMeta,
 } from '@/entities/post';
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 import { AddCommentForm } from '@/features/add-comment';
 import { LikeCommentButton } from '@/features/like-comment';
 import { LikePostButton } from '@/features/like-post';
@@ -52,8 +50,8 @@ export const PostFeed = ({
 
     const [isShow, setIsShow] = useState(false);
     const [replyToId, setReplyToId] = useState<string | null>(null);
-    const { data: currentUser } = useCurrentUser();
-    const isOwnPost = currentUser?.userId === author.id;
+    const { user } = useSession();
+    const isOwnPost = user?.userId === author.id;
 
     const handleCommentClick = (): void => {
         // 1. Если комменты скрыты, раскрываем их
@@ -70,33 +68,22 @@ export const PostFeed = ({
 
     return (
         <article>
-            <div className={s.header}>
-                <PostHeader
-                    author={author}
-                    size={32}
-                    subtext={createdAt}
-                    actionSlot={
-                        <PostMenu
-                            onEdit={onEditClick}
-                            isOwnPost={isOwnPost}
-                            isFollow={author.isFollowing ?? false}
-                            onDelete={onDeleteClick}
-                        />
-                    }
-                />
+            <PostHeader
+                author={author}
+                size={32}
+                subtext={createdAt}
+                actionSlot={
+                    <PostMenu
+                        onEdit={onEditClick}
+                        isOwnPost={isOwnPost}
+                        isFollow={author.isFollowing ?? false}
+                        onDelete={onDeleteClick}
+                    />
+                }
+            />
+            <div className={s['carousel-wrapper']}>
+                <Carousel slides={images} slideHref={`/post/${id}`} />
             </div>
-            <Link
-                href={`/post/${id}`}
-                className={s['carousel-wrapper']}
-                onClick={e => {
-                    // Игнорируем клик, если нажали на кнопку (стрелки, точки)
-                    if ((e.target as HTMLElement).closest('button')) {
-                        e.preventDefault();
-                    }
-                }}
-            >
-                <Carousel slides={images} />
-            </Link>
             <div className={s['actions-panel']}>
                 <div className={s['left-actions']}>
                     <LikePostButton postId={id} isLiked={isLiked} />

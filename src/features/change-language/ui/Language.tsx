@@ -1,8 +1,5 @@
 'use client';
 
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable prettier/prettier */
-
 import { useEffect, useRef, useState } from 'react';
 
 import Image from 'next/image';
@@ -22,6 +19,7 @@ export const Language = (): React.JSX.Element => {
     const [isOpen, setIsOpen] = useState(false);
 
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -36,8 +34,11 @@ export const Language = (): React.JSX.Element => {
         };
 
         const handleEscape = (event: KeyboardEvent): void => {
-            if (event.key === 'Escape') {
-                setIsOpen(false);
+            if (event.key !== 'Escape') return;
+
+            setIsOpen(false);
+            if (wrapperRef.current?.contains(document.activeElement)) {
+                triggerRef.current?.focus();
             }
         };
 
@@ -53,16 +54,29 @@ export const Language = (): React.JSX.Element => {
     const selected = language === 'en' ? languages[0] : languages[1];
 
     return (
-        <div ref={wrapperRef} className={css.wrapper}>
+        <div
+            ref={wrapperRef}
+            className={css.wrapper}
+            onBlur={event => {
+                if (
+                    event.relatedTarget &&
+                    !event.currentTarget.contains(event.relatedTarget)
+                ) {
+                    setIsOpen(false);
+                }
+            }}
+        >
             <button
+                ref={triggerRef}
                 className={css.language}
                 type="button"
+                aria-label={`Language: ${selected.label}`}
                 aria-expanded={isOpen}
                 onClick={() => setIsOpen(!isOpen)}
             >
                 <Image src={selected.flag} width={20} height={14} alt={selected.code} />
-                <span>{selected.label}</span>
-                <span className={css.arrow} />
+                <span className={css.label}>{selected.label}</span>
+                <span className={css.arrow} aria-hidden="true" />
             </button>
 
             {isOpen && (
@@ -75,6 +89,7 @@ export const Language = (): React.JSX.Element => {
                             onClick={() => {
                                 setLanguage(item.code);
                                 setIsOpen(false);
+                                triggerRef.current?.focus();
                             }}
                         >
                             <Image

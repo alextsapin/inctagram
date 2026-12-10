@@ -4,11 +4,8 @@ import { useRouter } from 'next/navigation';
 
 import { useOwnProfile } from '@/entities/profile';
 import { ProfilePhoto } from '@/features/change-profile-photo';
-import { EditProfileForm } from '@/features/edit-profile';
+import { EditProfileForm, EditProfileFormSkeleton } from '@/features/edit-profile';
 import { Alert } from '@/shared/ui/alert';
-import { Spinner } from '@/shared/ui/spinner';
-
-import css from './edit-profile.module.scss';
 
 export const EditProfile = (): React.JSX.Element => {
     // Свой профиль: в нём все поля формы, включая имя и дату рождения
@@ -16,11 +13,7 @@ export const EditProfile = (): React.JSX.Element => {
     const router = useRouter();
 
     if (isPending) {
-        return (
-            <div className={css['spinner-container']}>
-                <Spinner size={70} />
-            </div>
-        );
+        return <EditProfileFormSkeleton />;
     }
 
     if (!profile) {

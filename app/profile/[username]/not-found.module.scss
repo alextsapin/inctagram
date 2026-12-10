@@ -1,16 +1,13 @@
 @use '@/shared/styles/link-button' as *;
 
-/* Отступ сверху как у страниц с сайдбаром (там его даёт ProfileLayout) */
 .root {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 20px;
-    padding-top: 35px;
     text-align: center;
 }
 
-/* У общего h1 отступ сверху 35px, здесь его уже даёт .root */
 .title {
     margin-top: 0;
 }
