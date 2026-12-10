@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { measureHeader, measureProfileHeader } from './measure-layout-in-browser.mjs';
 import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.mjs';
 
 const chromium = process.env.LAYOUT_CHROMIUM_PATH;
+const screenshotDir = process.env.LAYOUT_SCREENSHOT_DIR;
+const viewportWidths = [
+    320, 360, 390, 639, 640, 767, 768, 1023, 1024, 1099, 1280, 1366, 1440, 1920, 2560,
+];
 const account = { userId: 'qa-1', username: 'qa-user', email: 'qa@example.com' };
 const ownerAlias = account.username.toUpperCase();
 const visitorProfile = 'ivan_petrov';
-const clientProfiles = [ownerAlias, visitorProfile];
+const longProfile = 'visitor_with_a_very_long_unbroken_profile_name'.repeat(2);
+const clientProfiles = [ownerAlias, visitorProfile, longProfile];
+const languageButton = 'header button[aria-label^="Language:"]';
 const menu = 'nav[aria-label="More navigation"]';
 const sidebar = 'nav[aria-label="Main navigation"]';
 const moreButton = 'button[aria-label="More navigation"]';
@@ -193,11 +202,11 @@ test(
             ],
         });
 
-        const resize = (width, height = 850) =>
+        const resize = (width, height = 850, deviceScaleFactor = 1) =>
             send('Emulation.setDeviceMetricsOverride', {
                 width,
                 height,
-                deviceScaleFactor: 1,
+                deviceScaleFactor,
                 mobile: false,
             });
         const check = (expression, description) =>
@@ -210,6 +219,36 @@ test(
             `Array.from(document.querySelectorAll(${JSON.stringify(
                 selector,
             )})).find(node => node.getClientRects().length)`;
+        const measureWidths = measure =>
+            viewportWidths.reduce(
+                (previous, width) =>
+                    previous.then(async measurements => {
+                        await resize(width);
+                        await check(`innerWidth === ${width}`, 'emulated viewport width');
+
+                        return [...measurements, await measure(width)];
+                    }),
+                Promise.resolve([]),
+            );
+        const screenshot = async (filename, height) => {
+            if (!screenshotDir) return;
+            await mkdir(screenshotDir, { recursive: true });
+            await check(
+                `document.fonts.status === 'loaded' &&
+                    [...document.querySelectorAll('header img, main section img[alt$=" avatar"]')]
+                        .every(img => img.complete)`,
+                'screenshot fonts and images',
+            );
+            const clip = await evaluate(
+                `({x: 0, y: 0, width: innerWidth, height: ${height}, scale: 1})`,
+            );
+            const { data } = await send('Page.captureScreenshot', { clip });
+
+            await writeFile(
+                join(screenshotDir, `${filename}.png`),
+                Buffer.from(data, 'base64'),
+            );
+        };
         const profileSkeleton = 'main [aria-label="Loading profile"]';
         const profileActions = 'main [data-profile-actions]';
         const placeholderItems = `${profileSkeleton} [data-profile-actions] > div`;
@@ -312,6 +351,276 @@ test(
                 'logout redirect without a leftover dialog',
             );
         };
+
+        await t.test(
+            'Header keeps a common right edge across routes and session states',
+            async () => {
+                const held = Promise.withResolvers();
+
+                currentUserReady = held.promise;
+                meStatus = 401;
+
+                const measure = state =>
+                    measureWidths(async width => {
+                        const layout = await evaluate(`(${measureHeader.toString()})()`);
+                        const desktop = width >= 640;
+                        const label = `${state} Header at ${width}px`;
+                        const inset = layout.width - layout.right;
+                        const expectedInset =
+                            width < 768 ? 15 : Math.min(64, width * 0.05);
+
+                        assert.equal(
+                            layout.height,
+                            60,
+                            `${label}: ${JSON.stringify(layout)}`,
+                        );
+                        assert.ok(layout.width <= 1280, label);
+                        assert.ok(Math.abs(inset - expectedInset) < 0.05, label);
+                        assert.ok(
+                            Math.abs(
+                                layout.left -
+                                    (width < 768 ? 15 : Math.min(60, width * 0.05)),
+                            ) < 0.05,
+                            label,
+                        );
+                        assert.equal(layout.overflow, false, label);
+                        assert.deepEqual(
+                            layout.language,
+                            [desktop ? 163 : 44, 36],
+                            label,
+                        );
+                        assert.equal(layout.pending, state === 'pending', label);
+                        assert.equal(
+                            layout.bellBeforeLanguage,
+                            state === 'authenticated',
+                            label,
+                        );
+                        assert.equal(
+                            layout.moreAfterLanguage,
+                            state === 'authenticated' && width < 768,
+                            label,
+                        );
+
+                        if (state === 'pending' || state === 'guest') {
+                            const [signIn, signUp] = layout.buttons;
+
+                            assert.deepEqual(
+                                signIn.slice(1),
+                                [desktop ? 100 : 54, 36],
+                                label,
+                            );
+                            assert.deepEqual(
+                                signUp.slice(1),
+                                [desktop ? 100 : 66, 36],
+                                label,
+                            );
+                            assert.equal(
+                                signUp[0] - signIn[0] - signIn[1],
+                                desktop ? 24 : 4,
+                                label,
+                            );
+                            assert.equal(
+                                signIn[0] - layout.languageRight,
+                                desktop ? 36 : 8,
+                                label,
+                            );
+                            assert.equal(signUp[0] + signUp[1], layout.right, label);
+                            assert.deepEqual(
+                                layout.labels,
+                                state === 'guest' ? ['Sign in', 'Sign up'] : [],
+                                label,
+                            );
+                            if (width === 1280)
+                                assert.equal(layout.languageRight, 956, label);
+                        } else {
+                            assert.deepEqual(layout.buttons, [], label);
+                            if (!layout.moreAfterLanguage)
+                                assert.equal(layout.languageRight, layout.right, label);
+                        }
+                        if (width === 1280 || width === 320)
+                            await screenshot(`header-${state}-${width}`, 60);
+
+                        return layout;
+                    });
+
+                try {
+                    // Measure at the requested CSS widths even when the document height changes.
+                    await send('Emulation.setScrollbarsHidden', { hidden: true });
+                    await resize(1280);
+                    await send('Page.navigate', { url: origin });
+                    await check(
+                        `getComputedStyle(document.querySelector('header')).position === 'sticky' &&
+                            Boolean(${visible('header [role="status"]')})`,
+                        'pending Header',
+                    );
+                    const pending = await measure('pending');
+
+                    held.resolve();
+                    await check(
+                        `Boolean(${visible('header a[href^="/sign-in"]')})`,
+                        'guest Header',
+                    );
+                    const guest = await measure('guest');
+
+                    guest.forEach((layout, index) => {
+                        assert.equal(layout.right, pending[index].right);
+                        assert.equal(layout.languageRight, pending[index].languageRight);
+                        assert.deepEqual(layout.buttons, pending[index].buttons);
+                    });
+
+                    const authenticatedSession = Promise.withResolvers();
+
+                    currentUserReady = authenticatedSession.promise;
+                    meStatus = 200;
+                    await resize(1280);
+                    await send('Page.navigate', { url: origin });
+                    try {
+                        await check(
+                            `Boolean(${visible('header [role="status"]')})`,
+                            'pending Header before a successful /me',
+                        );
+                        assert.equal(
+                            await evaluate(`(${measureHeader.toString()})().right`),
+                            1216,
+                        );
+                    } finally {
+                        authenticatedSession.resolve();
+                    }
+                    await check(
+                        `Boolean(${visible(
+                            'header [aria-label$="unread notifications"]',
+                        )})`,
+                        'authenticated Home Header',
+                    );
+                    const authenticated = await measure('authenticated');
+
+                    authenticated.forEach((layout, index) =>
+                        assert.equal(layout.right, guest[index].right),
+                    );
+
+                    await send('Page.navigate', { url: `${origin}/feed` });
+                    await check(
+                        `location.pathname === '/feed' && Boolean(${visible(
+                            'header [aria-label$="unread notifications"]',
+                        )})`,
+                        'authenticated Feed Header',
+                    );
+
+                    meStatus = 401;
+                    await send('Page.navigate', { url: `${origin}/sign-in` });
+                    await check(
+                        `location.pathname === '/sign-in' && Boolean(${visible(
+                            languageButton,
+                        )})`,
+                        'Auth Header',
+                    );
+                    const auth = await measure('auth');
+
+                    auth.forEach((layout, index) =>
+                        assert.equal(layout.right, guest[index].right),
+                    );
+                } finally {
+                    held.resolve();
+                    meStatus = undefined;
+                    await send('Emulation.setScrollbarsHidden', { hidden: false });
+                }
+            },
+        );
+
+        await t.test(
+            'the mobile language list stays inside safe areas and returns keyboard focus',
+            async () => {
+                const safe = { left: 24, right: 24, top: 18 };
+
+                await resize(320);
+                await send('Emulation.setSafeAreaInsetsOverride', { insets: safe });
+                const held = Promise.withResolvers();
+
+                currentUserReady = held.promise;
+                meStatus = 401;
+
+                try {
+                    await send('Page.navigate', { url: `${origin}/profile` });
+                    await check(
+                        `location.pathname === '/profile' && Boolean(${visible(
+                            languageButton,
+                        )})`,
+                        'Profile redirect Header',
+                    );
+                    assert.ok(
+                        await evaluate(`Boolean(${visible('header a[href="/"] img')})`),
+                    );
+                    await send('Page.navigate', { url: origin });
+                    held.resolve();
+                    await check(
+                        `Boolean(${visible('header a[href^="/sign-in"]')})`,
+                        'guest Header with safe areas',
+                    );
+                    await evaluate(`${visible('header a[href="/"]')}.focus()`);
+                    await key('Tab', 9);
+                    assert.equal(
+                        await evaluate(
+                            `document.activeElement === ${visible(languageButton)}`,
+                        ),
+                        true,
+                    );
+                    await key('Enter', 13);
+                    const option = `${languageButton} + div button`;
+
+                    await check(
+                        `Boolean(${visible(option)})`,
+                        'visible language options',
+                    );
+                    assert.ok(
+                        await evaluate(`(() => {
+                    const list = ${visible(option)};
+                    const header = list.closest('header');
+                    const logo = header.querySelector('a[href="/"]').getBoundingClientRect();
+                    const button = header.querySelector('a[href^="/sign-up"]').getBoundingClientRect();
+                    const bounds = list.getBoundingClientRect();
+                    return logo.left >= 24 && logo.top >= 18 && button.right <= innerWidth - 24 &&
+                        bounds.left >= 24 && bounds.right <= innerWidth - 24 &&
+                        document.documentElement.scrollWidth === innerWidth;
+                })()`),
+                    );
+                    await screenshot('header-language-safe-areas-320', 184);
+                    await key('Tab', 9);
+                    assert.ok(
+                        await evaluate(
+                            `document.activeElement.matches(${JSON.stringify(option)})`,
+                        ),
+                    );
+                    await key('Escape', 27);
+                    await check(
+                        `document.activeElement === ${visible(
+                            languageButton,
+                        )} && !${visible(option)}`,
+                        'Escape closes the list and returns focus',
+                    );
+                    await key('Enter', 13);
+                    await key('Tab', 9);
+                    await key('Tab', 9);
+                    await key('Enter', 13);
+                    await check(
+                        `document.activeElement === ${visible(languageButton)} &&
+                        document.activeElement.getAttribute('aria-label') === 'Language: Russian'`,
+                        'selecting the second language returns focus',
+                    );
+                    await key('Tab', 9);
+                    assert.ok(
+                        await evaluate(
+                            'document.activeElement.matches(\'header a[href^="/sign-in"]\')',
+                        ),
+                    );
+                } finally {
+                    held.resolve();
+                    meStatus = undefined;
+                    await send('Emulation.setSafeAreaInsetsOverride', {
+                        insets: { left: 0, right: 0, top: 0 },
+                    });
+                }
+            },
+        );
 
         await t.test(
             'desktop Logout restores focus on cancel and retains the API error redirect',
@@ -741,7 +1050,7 @@ test(
                     );
 
                     assert.ok(
-                        html.includes(`>${username}</h1>`),
+                        html.includes(`>${username}</span></h1>`),
                         'the server renders the public heading',
                     );
                     await resize(390);
@@ -770,7 +1079,48 @@ test(
             },
         );
 
-        const verifyMissingSession = async status => {
+        const readProfileHeader = () =>
+            evaluate(`(${measureProfileHeader.toString()})()`);
+        const verifyProfileMeasurements = (loaded, pending) => {
+            loaded.forEach((layout, index) => {
+                const width = viewportWidths[index];
+
+                assert.deepEqual(
+                    layout,
+                    pending[index],
+                    `profile skeleton at ${width}px`,
+                );
+                assert.equal(layout.overflow, false, `profile overflow at ${width}px`);
+                assert.equal(
+                    layout.avatarSide,
+                    layout.profileWidth >= 600,
+                    `avatar at ${width}px`,
+                );
+                assert.equal(layout.statCount, 3);
+                assert.equal(layout.statRows, 1);
+                if (layout.actionsStacked !== null) {
+                    assert.equal(
+                        layout.actionsStacked,
+                        layout.profileWidth < 800,
+                        `actions at ${width}px`,
+                    );
+                }
+            });
+        };
+        const measureProfile = (variant, state) =>
+            measureWidths(async width => {
+                const layout = await readProfileHeader();
+
+                if (width === 1024 || width === 1280 || width === 320) {
+                    await screenshot(
+                        `profile-${variant}-${state}-${width}`,
+                        width < 768 ? 590 : 380,
+                    );
+                }
+
+                return layout;
+            });
+        const verifyMissingSession = async (status, compareLayout = false) => {
             const session = Promise.withResolvers();
             const pendingProfile = Promise.withResolvers();
             const before = meRequests;
@@ -780,28 +1130,40 @@ test(
             meStatus = status;
 
             try {
+                await send('Emulation.setScrollbarsHidden', { hidden: compareLayout });
                 await openProfile(visitorProfile);
                 await waitFor(() => meRequests > before, 'the held /me request');
                 await expectActionPlaceholders([]);
                 session.resolve();
                 await expectPublicLayout();
                 await expectActionPlaceholders([]);
+                await check(`document.fonts.status === 'loaded'`, 'guest profile fonts');
+                const pending =
+                    compareLayout && (await measureProfile('guest', 'pending'));
+
                 pendingProfile.resolve();
                 await loadedProfile(visitorProfile);
                 assert.equal(
                     await evaluate(`document.querySelector('${profileActions}')`),
                     null,
                 );
+                if (pending) {
+                    const loaded = await measureProfile('guest', 'loaded');
+
+                    verifyProfileMeasurements(loaded, pending);
+                }
                 assert.equal(meRequests - before, 1);
             } finally {
                 pendingProfile.resolve();
                 session.resolve();
                 meStatus = undefined;
+                await send('Emulation.setScrollbarsHidden', { hidden: false });
             }
         };
 
-        await t.test('a delayed profile stays neutral after /me returns 401', () =>
-            verifyMissingSession(401),
+        await t.test(
+            'the guest skeleton matches the loaded profile after /me returns 401',
+            () => verifyMissingSession(401, true),
         );
 
         await t.test(
@@ -809,57 +1171,37 @@ test(
             () => verifyMissingSession(503),
         );
 
-        const profileWidths = [320, 360, 390, 767, 768, 1023, 1024, 1280, 1920];
-        const measureProfileLayout = () =>
-            profileWidths.reduce(
-                (previous, width) =>
-                    previous.then(async measurements => {
-                        await resize(width);
-                        const layout = await evaluate(`(() => {
-                            const actions = document.querySelector('${profileActions}');
-                            const name = actions.parentElement;
-                            const stats = [...name.nextElementSibling.children];
-                            const group = actions.getBoundingClientRect();
-                            const title = name.firstElementChild.getBoundingClientRect();
-                            return {
-                                stacked: group.top >= title.bottom - 0.5,
-                                actions: [...actions.children].map(child => {
-                                    const box = child.getBoundingClientRect();
-                                    return [box.width, box.height, box.x - group.x, box.y - group.y];
-                                }),
-                                statRows: new Set(stats.map(stat => stat.getBoundingClientRect().top)).size,
-                                overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-                            };
-                        })()`);
-
-                        return [...measurements, layout];
-                    }),
-                Promise.resolve([]),
-            );
-        const verifyAuthenticatedProfile = async (username, actions) => {
+        const verifyAuthenticatedProfile = async (username, actions, variant) => {
             const pendingProfile = Promise.withResolvers();
             const before = meRequests;
 
             browserProfileReady = pendingProfile.promise;
 
             try {
+                await send('Emulation.setScrollbarsHidden', { hidden: true });
                 await openProfile(username);
                 await expectActionPlaceholders(actions);
                 await check(`document.fonts.status === 'loaded'`, 'profile fonts');
-                const pending = await measureProfileLayout();
+                const pending = await measureProfile(variant, 'pending');
 
                 pendingProfile.resolve();
                 await loadedProfile(username);
-                const loaded = await measureProfileLayout();
+                const loaded = await measureProfile(variant, 'loaded');
 
-                loaded.forEach((layout, index) => {
-                    assert.deepEqual(
-                        layout,
-                        pending[index],
-                        `geometry at ${profileWidths[index]}px`,
-                    );
-                    assert.equal(layout.overflow, false);
-                });
+                verifyProfileMeasurements(loaded, pending);
+                const fullSidebar = loaded[viewportWidths.indexOf(1024)];
+
+                assert.equal(
+                    fullSidebar.main,
+                    729,
+                    'Main at the full Sidebar breakpoint',
+                );
+                assert.ok(fullSidebar.avatarSide);
+                assert.ok(fullSidebar.actionsStacked);
+                assert.ok(
+                    await evaluate(`(${measureHeader.toString()})().bellBeforeLanguage`),
+                    'profile Header places notifications before Language',
+                );
                 assert.deepEqual(
                     await evaluate(`Array.from(document.querySelector('${profileActions}').children,
                         action => action.textContent.trim())`),
@@ -868,17 +1210,62 @@ test(
                 assert.equal(meRequests - before, 1);
             } finally {
                 pendingProfile.resolve();
+                await send('Emulation.setScrollbarsHidden', { hidden: false });
             }
         };
 
         await t.test(
-            'the owner skeleton matches Profile Settings across nine widths',
-            () => verifyAuthenticatedProfile(ownerAlias, ['Profile Settings']),
+            'the owner skeleton matches Profile Settings across all viewport widths',
+            () => verifyAuthenticatedProfile(ownerAlias, ['Profile Settings'], 'owner'),
         );
 
         await t.test(
-            'the visitor skeleton matches both profile actions across nine widths',
-            () => verifyAuthenticatedProfile(visitorProfile, ['Follow', 'Send Message']),
+            'the visitor skeleton matches both profile actions across all viewport widths',
+            () =>
+                verifyAuthenticatedProfile(
+                    visitorProfile,
+                    ['Follow', 'Send Message'],
+                    'visitor',
+                ),
+        );
+
+        await t.test(
+            'the long visitor name fits at 125% and 150% effective zoom',
+            async () => {
+                await openProfile(longProfile);
+                await loadedProfile(longProfile);
+                await check(
+                    `Boolean(${visible(profileActions)})`,
+                    'visitor profile actions',
+                );
+
+                // Model browser zoom by combining the effective CSS viewport and pixel density.
+                const verifyZoom = async scalePercent => {
+                    const scale = scalePercent / 100;
+
+                    await resize(
+                        Math.round(1366 / scale),
+                        Math.round(850 / scale),
+                        scale,
+                    );
+                    const layout = await readProfileHeader();
+
+                    assert.equal(layout.overflow, false, `overflow at ${scalePercent}%`);
+                    assert.ok(layout.avatarSide, `avatar position at ${scalePercent}%`);
+                    assert.ok(
+                        await evaluate(
+                            "document.querySelector('main h1').clientHeight > 36",
+                        ),
+                        `the long username wraps at ${scalePercent}%`,
+                    );
+                    assert.equal(layout.actionSizes.length, 2);
+                    assert.equal(layout.statRows, 1);
+                    await screenshot(`profile-long-visitor-${scalePercent}percent`, 430);
+                };
+
+                await verifyZoom(125);
+                await verifyZoom(150);
+            },
         );
 
         await t.test(
