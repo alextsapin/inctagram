@@ -70,21 +70,19 @@ export const PostFeed = ({
 
     return (
         <article>
-            <div className={s.header}>
-                <PostHeader
-                    author={author}
-                    size={32}
-                    subtext={createdAt}
-                    actionSlot={
-                        <PostMenu
-                            onEdit={onEditClick}
-                            isOwnPost={isOwnPost}
-                            isFollow={author.isFollowing ?? false}
-                            onDelete={onDeleteClick}
-                        />
-                    }
-                />
-            </div>
+            <PostHeader
+                author={author}
+                size={32}
+                subtext={createdAt}
+                actionSlot={
+                    <PostMenu
+                        onEdit={onEditClick}
+                        isOwnPost={isOwnPost}
+                        isFollow={author.isFollowing ?? false}
+                        onDelete={onDeleteClick}
+                    />
+                }
+            />
             <Link
                 href={`/post/${id}`}
                 className={s['carousel-wrapper']}

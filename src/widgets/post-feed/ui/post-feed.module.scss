@@ -1,29 +1,27 @@
 @use '@/shared/styles/vars' as *;
 
-.container {
-    width: 100%;
-    height: auto;
-}
-
 .carousel-wrapper {
     display: block;
     position: relative;
     width: 100%;
     aspect-ratio: 484 / 500;
     cursor: pointer;
-
-    & > div {
-        width: 100% !important;
-        height: 100% !important;
-    }
-
     margin: 12px 0;
 }
 
 .actions-panel {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
+    gap: 12px;
     margin: 0 0 12px;
+}
+
+.left-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 
 .caption {
