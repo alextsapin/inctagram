@@ -2,25 +2,30 @@
 
 import type { JSX } from 'react';
 
-import Link from 'next/link';
-
 import { useSession } from '@/entities/session';
-import myProfileCss from '@/pages/my-profile/ui/my-profile.module.scss';
-import { Button } from '@/shared/ui/button';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { getProfileHref, isOwnProfile } from '@/shared/config/navigation';
 import { Profile } from '@/widgets/profile';
-
-const ACTION_BUTTON_WIDTH = 168;
-const ACTION_BUTTON_HEIGHT = 36;
-const ACTION_BUTTON_RADIUS = 2;
+import { ProfileActions } from '@/widgets/profile-header';
+import type { ProfileSkeletonVariant } from '@/widgets/profile-skeleton';
 
 type UserProfileProps = {
     username: string;
 };
 
+const getProfileVariant = (
+    username: string,
+    currentUsername?: string,
+): ProfileSkeletonVariant => {
+    if (currentUsername === undefined) return 'guest';
+
+    return isOwnProfile(getProfileHref(username), getProfileHref(currentUsername))
+        ? 'owner'
+        : 'visitor';
+};
+
 export const UserProfile = ({ username }: UserProfileProps): JSX.Element => {
-    const { user, status } = useSession();
-    const isMyProfile = user?.username.toLowerCase() === username.toLowerCase();
+    const { user } = useSession();
+    const variant = getProfileVariant(username, user?.username);
 
     const handleFollow = (): void => {
         // Заменить на реальный вызов API (endpoint: POST /api/profile/{username}/follow)
@@ -30,32 +35,19 @@ export const UserProfile = ({ username }: UserProfileProps): JSX.Element => {
         // Заменить на реальный вызов API (endpoint: POST /api/messenger/{username})
     };
 
-    let actions: React.JSX.Element | undefined;
-
-    if (status === 'pending') {
-        actions = (
-            <Skeleton
-                width={ACTION_BUTTON_WIDTH}
-                height={ACTION_BUTTON_HEIGHT}
-                borderRadius={ACTION_BUTTON_RADIUS}
-            />
-        );
-    } else if (isMyProfile) {
-        actions = (
-            <Link href="/profile/settings" className={myProfileCss['settings-link']}>
-                Profile Settings
-            </Link>
-        );
-    } else if (user) {
-        actions = (
-            <>
-                <Button onClick={handleFollow}>Follow</Button>
-                <Button variant="secondary" onClick={handleSendMessage}>
-                    Send Message
-                </Button>
-            </>
-        );
-    }
-
-    return <Profile username={username} actions={actions} />;
+    return (
+        <Profile
+            username={username}
+            variant={variant}
+            actions={
+                variant !== 'guest' && (
+                    <ProfileActions
+                        variant={variant}
+                        onFollow={handleFollow}
+                        onSendMessage={handleSendMessage}
+                    />
+                )
+            }
+        />
+    );
 };

@@ -5,18 +5,20 @@ import type { ReactNode } from 'react';
 import { InfinitePostGrid } from '@/entities/post';
 import { useProfile } from '@/entities/profile';
 import { ProfileHeader } from '@/widgets/profile-header';
-import { ProfileSkeleton } from '@/widgets/profile-skeleton';
+import { ProfileSkeleton, type ProfileSkeletonVariant } from '@/widgets/profile-skeleton';
 
 import css from './profile.module.scss';
 
 type ProfileProps = {
     username: string;
+    variant: ProfileSkeletonVariant;
     isVerified?: boolean;
     actions?: ReactNode;
 };
 
 export const Profile = ({
     username,
+    variant,
     isVerified,
     actions,
 }: ProfileProps): React.JSX.Element | null => {
@@ -47,7 +49,7 @@ export const Profile = ({
 
     // Первичная загрузка профиля: скелетон шапки и сетки постов
     if (isPending) {
-        return <ProfileSkeleton showActions={Boolean(actions)} />;
+        return <ProfileSkeleton variant={variant} />;
     }
 
     // Ошибка запроса профиля (не «профиль не найден»): явное сообщение + Retry.

@@ -8,6 +8,9 @@ import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.m
 
 const chromium = process.env.LAYOUT_CHROMIUM_PATH;
 const account = { userId: 'qa-1', username: 'qa-user', email: 'qa@example.com' };
+const ownerAlias = account.username.toUpperCase();
+const visitorProfile = 'ivan_petrov';
+const clientProfiles = [ownerAlias, visitorProfile];
 const menu = 'nav[aria-label="More navigation"]';
 const sidebar = 'nav[aria-label="Main navigation"]';
 const moreButton = 'button[aria-label="More navigation"]';
@@ -27,6 +30,16 @@ const post = {
     author: { id: account.userId, username: account.username, avatarUrl: null },
 };
 
+const profile = username => ({
+    uid: username.toLowerCase() === account.username ? account.userId : username,
+    username,
+    avatar: null,
+    subscriptions: [],
+    followers: 380,
+    publications: 1,
+    description: 'Public profile description',
+});
+
 const listen = async server => {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -38,25 +51,23 @@ test(
     'responsive navigation in the production React app',
     { skip: !chromium && 'set LAYOUT_CHROMIUM_PATH to run' },
     async t => {
-        const profileReady = Promise.withResolvers();
+        let profileReady = Promise.withResolvers();
         const backend = createServer(async (request, response) => {
             const { pathname } = new URL(request.url, 'http://localhost');
 
             response.setHeader('Content-Type', 'application/json');
 
             if (pathname.endsWith('/profile')) {
+                const username = decodeURIComponent(pathname.split('/')[3]);
+
+                if (clientProfiles.includes(username)) {
+                    response.writeHead(503).end('{}');
+
+                    return;
+                }
+
                 await profileReady.promise;
-                response.end(
-                    JSON.stringify({
-                        uid: account.userId,
-                        username: account.username,
-                        avatar: null,
-                        subscriptions: [],
-                        followers: 0,
-                        publications: 1,
-                        description: null,
-                    }),
-                );
+                response.end(JSON.stringify(profile(username)));
 
                 return;
             }
@@ -113,6 +124,10 @@ test(
         const { send, evaluate, on } = await runNavigationInChromium(t, chromium);
         let signedIn = true;
         let currentUserReady = Promise.resolve();
+        let browserProfileReady = Promise.resolve();
+        let meStatus;
+        let meRequests = 0;
+        let meResponses = 0;
         let logoutRequest;
         let interceptionError;
         const respond = (requestId, responseCode, data) =>
@@ -136,6 +151,7 @@ test(
 
         on('Fetch.requestPaused', ({ requestId, request }) => {
             const { pathname } = new URL(request.url);
+            const isMe = request.method === 'GET' && pathname === '/api/v1/auth/me';
 
             if (request.method === 'POST' && pathname.endsWith('/logout')) {
                 logoutRequest = requestId;
@@ -143,24 +159,39 @@ test(
                 return;
             }
 
-            const authenticated = signedIn && pathname.endsWith('/me');
-            const ready = authenticated ? currentUserReady : Promise.resolve();
-            const response =
-                request.method === 'OPTIONS'
-                    ? respond(requestId, 204)
-                    : ready.then(() =>
-                          respond(
-                              requestId,
-                              authenticated ? 200 : 401,
-                              authenticated ? account : {},
-                          ),
-                      );
+            const sendResponse = async () => {
+                if (request.method === 'OPTIONS') return respond(requestId, 204);
 
-            response.catch(error => {
+                if (pathname.endsWith('/profile')) {
+                    const username = decodeURIComponent(pathname.split('/')[3]);
+
+                    await browserProfileReady;
+
+                    return respond(requestId, 200, profile(username));
+                }
+
+                if (!isMe) return respond(requestId, 401, {});
+
+                meRequests += 1;
+                const status = meStatus ?? (signedIn ? 200 : 401);
+
+                await currentUserReady;
+                await respond(requestId, status, status === 200 ? account : undefined);
+                meResponses += 1;
+
+                return undefined;
+            };
+
+            sendResponse().catch(error => {
                 interceptionError = error;
             });
         });
-        await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/auth/*' }] });
+        await send('Fetch.enable', {
+            patterns: [
+                { urlPattern: '*/api/v1/auth/*' },
+                { urlPattern: '*/api/v1/*/profile' },
+            ],
+        });
 
         const resize = (width, height = 850) =>
             send('Emulation.setDeviceMetricsOverride', {
@@ -179,6 +210,33 @@ test(
             `Array.from(document.querySelectorAll(${JSON.stringify(
                 selector,
             )})).find(node => node.getClientRects().length)`;
+        const profileSkeleton = 'main [aria-label="Loading profile"]';
+        const profileActions = 'main [data-profile-actions]';
+        const placeholderItems = `${profileSkeleton} [data-profile-actions] > div`;
+        const loadedProfile = username =>
+            check(
+                `document.querySelector('main h1')?.textContent === ${JSON.stringify(
+                    username,
+                )}`,
+                'loaded profile heading',
+            );
+        const expectActionPlaceholders = async labels => {
+            await check(
+                `Boolean(${visible(profileSkeleton)}) &&
+                    document.querySelectorAll('${placeholderItems}').length === ${
+                    labels.length
+                }`,
+                `profile skeleton with ${labels.length} action placeholders`,
+            );
+            assert.deepEqual(
+                await evaluate(`Array.from(document.querySelectorAll('${placeholderItems}'),
+                    item => ({
+                        label: item.firstElementChild.textContent.trim(),
+                        hidden: getComputedStyle(item.firstElementChild).visibility === 'hidden',
+                    }))`),
+                labels.map(label => ({ label, hidden: true })),
+            );
+        };
         const click = async (selector, label = '') => {
             const clicked = await check(
                 `(() => {
@@ -382,11 +440,30 @@ test(
                     )}) && Boolean(document.querySelector('main [aria-label="Loading profile"]'))`,
                     'profile spinner in the compact Sidebar',
                 );
+                await expectActionPlaceholders(['Profile Settings']);
                 profileReady.resolve();
                 await check(
                     `location.pathname === '/profile/${account.username}' && !document.querySelector('main [aria-label="Loading profile"]')`,
                     'pending state clears after profile navigation',
                 );
+
+                profileReady = Promise.withResolvers();
+
+                try {
+                    await visitMessenger(1440);
+                    await click(profileLink);
+                    await check(
+                        `Boolean(${visible(
+                            `${profileLink}[aria-busy="true"][aria-current="page"]`,
+                        )})`,
+                        'the desktop Sidebar marks My Profile as active and pending',
+                    );
+                    await expectActionPlaceholders(['Profile Settings']);
+                } finally {
+                    profileReady.resolve();
+                }
+
+                await loadedProfile(account.username);
             },
         );
 
@@ -632,6 +709,211 @@ test(
 
                 await check(`Boolean(${visible(image)})`, 'editor image');
                 assert.deepEqual(await measure(image), skeleton);
+            },
+        );
+
+        const openProfile = async username => {
+            const path = `/profile/${username}`;
+
+            await send('Page.navigate', { url: origin + path });
+            await check(`location.pathname === ${JSON.stringify(path)}`, 'profile route');
+        };
+
+        const expectPublicLayout = () =>
+            check(
+                'Boolean(document.querySelector("[data-app-layout=public]"))',
+                'guest layout',
+            );
+
+        await t.test(
+            'an SSR profile stays visible without actions while /me is pending',
+            async () => {
+                const session = Promise.withResolvers();
+                const username = 'qa-ssr-guest';
+                const before = meRequests;
+
+                currentUserReady = session.promise;
+                meStatus = 204;
+
+                try {
+                    const html = await fetch(`${origin}/profile/${username}`).then(res =>
+                        res.text(),
+                    );
+
+                    assert.ok(
+                        html.includes(`>${username}</h1>`),
+                        'the server renders the public heading',
+                    );
+                    await resize(390);
+                    await openProfile(username);
+                    await waitFor(() => meRequests > before, 'the held /me request');
+                    await loadedProfile(username);
+                    assert.equal(
+                        await evaluate(`document.querySelector('${profileActions}')`),
+                        null,
+                    );
+                    assert.equal(
+                        await evaluate(`document.querySelector('${profileSkeleton}')`),
+                        null,
+                    );
+                    session.resolve();
+                    await expectPublicLayout();
+                    assert.equal(
+                        await evaluate(`document.querySelector('${profileActions}')`),
+                        null,
+                    );
+                    assert.equal(meRequests - before, 1);
+                } finally {
+                    session.resolve();
+                    meStatus = undefined;
+                }
+            },
+        );
+
+        const verifyMissingSession = async status => {
+            const session = Promise.withResolvers();
+            const pendingProfile = Promise.withResolvers();
+            const before = meRequests;
+
+            currentUserReady = session.promise;
+            browserProfileReady = pendingProfile.promise;
+            meStatus = status;
+
+            try {
+                await openProfile(visitorProfile);
+                await waitFor(() => meRequests > before, 'the held /me request');
+                await expectActionPlaceholders([]);
+                session.resolve();
+                await expectPublicLayout();
+                await expectActionPlaceholders([]);
+                pendingProfile.resolve();
+                await loadedProfile(visitorProfile);
+                assert.equal(
+                    await evaluate(`document.querySelector('${profileActions}')`),
+                    null,
+                );
+                assert.equal(meRequests - before, 1);
+            } finally {
+                pendingProfile.resolve();
+                session.resolve();
+                meStatus = undefined;
+            }
+        };
+
+        await t.test('a delayed profile stays neutral after /me returns 401', () =>
+            verifyMissingSession(401),
+        );
+
+        await t.test(
+            'a delayed profile stays neutral after /me returns 503 without cache',
+            () => verifyMissingSession(503),
+        );
+
+        const profileWidths = [320, 360, 390, 767, 768, 1023, 1024, 1280, 1920];
+        const measureProfileLayout = () =>
+            profileWidths.reduce(
+                (previous, width) =>
+                    previous.then(async measurements => {
+                        await resize(width);
+                        const layout = await evaluate(`(() => {
+                            const actions = document.querySelector('${profileActions}');
+                            const name = actions.parentElement;
+                            const stats = [...name.nextElementSibling.children];
+                            const group = actions.getBoundingClientRect();
+                            const title = name.firstElementChild.getBoundingClientRect();
+                            return {
+                                stacked: group.top >= title.bottom - 0.5,
+                                actions: [...actions.children].map(child => {
+                                    const box = child.getBoundingClientRect();
+                                    return [box.width, box.height, box.x - group.x, box.y - group.y];
+                                }),
+                                statRows: new Set(stats.map(stat => stat.getBoundingClientRect().top)).size,
+                                overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                            };
+                        })()`);
+
+                        return [...measurements, layout];
+                    }),
+                Promise.resolve([]),
+            );
+        const verifyAuthenticatedProfile = async (username, actions) => {
+            const pendingProfile = Promise.withResolvers();
+            const before = meRequests;
+
+            browserProfileReady = pendingProfile.promise;
+
+            try {
+                await openProfile(username);
+                await expectActionPlaceholders(actions);
+                await check(`document.fonts.status === 'loaded'`, 'profile fonts');
+                const pending = await measureProfileLayout();
+
+                pendingProfile.resolve();
+                await loadedProfile(username);
+                const loaded = await measureProfileLayout();
+
+                loaded.forEach((layout, index) => {
+                    assert.deepEqual(
+                        layout,
+                        pending[index],
+                        `geometry at ${profileWidths[index]}px`,
+                    );
+                    assert.equal(layout.overflow, false);
+                });
+                assert.deepEqual(
+                    await evaluate(`Array.from(document.querySelector('${profileActions}').children,
+                        action => action.textContent.trim())`),
+                    actions,
+                );
+                assert.equal(meRequests - before, 1);
+            } finally {
+                pendingProfile.resolve();
+            }
+        };
+
+        await t.test(
+            'the owner skeleton matches Profile Settings across nine widths',
+            () => verifyAuthenticatedProfile(ownerAlias, ['Profile Settings']),
+        );
+
+        await t.test(
+            'the visitor skeleton matches both profile actions across nine widths',
+            () => verifyAuthenticatedProfile(visitorProfile, ['Follow', 'Send Message']),
+        );
+
+        await t.test(
+            'a cached session retains visitor placeholders after a /me refetch fails',
+            async () => {
+                const pendingProfile = Promise.withResolvers();
+
+                browserProfileReady = pendingProfile.promise;
+
+                try {
+                    await resize(820);
+                    await send('Page.navigate', { url: `${origin}/feed` });
+                    await check(
+                        `location.pathname === '/feed' && Boolean(${visible(sidebar)})`,
+                        'authenticated Feed with a cached user',
+                    );
+                    const before = meResponses;
+
+                    meStatus = 503;
+                    await evaluate(`(() => {
+                    window.profileTestDateNow = Date.now;
+                    Date.now = () => window.profileTestDateNow() + 120_000;
+                    window.dispatchEvent(new Event('visibilitychange'));
+                })()`);
+                    await waitFor(() => meResponses > before, 'failed /me refetch');
+                    await evaluate('Date.now = window.profileTestDateNow');
+                    await click(`main a[href="/profile/${visitorProfile}"]`);
+                    await expectActionPlaceholders(['Follow', 'Send Message']);
+                    pendingProfile.resolve();
+                    await loadedProfile(visitorProfile);
+                    assert.ok(await evaluate(`Boolean(${visible(sidebar)})`));
+                } finally {
+                    pendingProfile.resolve();
+                    meStatus = undefined;
+                }
             },
         );
     },

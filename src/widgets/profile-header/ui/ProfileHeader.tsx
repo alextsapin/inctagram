@@ -66,7 +66,11 @@ export const ProfileHeader = ({
                             {username}
                             {isVerified && <VerifiedBadge />}
                         </h1>
-                        {actions && <div className={css.actions}>{actions}</div>}
+                        {actions && (
+                            <div className={css.actions} data-profile-actions>
+                                {actions}
+                            </div>
+                        )}
                     </div>
 
                     {stats && <div className={css.stats}>{stats}</div>}
