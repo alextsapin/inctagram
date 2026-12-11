@@ -1,0 +1,142 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as layout;
+@use '@/shared/styles/navigation-item' as *;
+@use '@/shared/styles/vars' as *;
+
+.bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 18;
+    height: var(--app-bottom-navigation-space);
+    padding-block-end: env(safe-area-inset-bottom, 0);
+    padding-inline: env(safe-area-inset-left, 0) env(safe-area-inset-right, 0);
+    border-block-start: 1px solid $color-dark-300;
+    background: $color-dark-700;
+}
+
+.items {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.item,
+.menu-trigger {
+    position: relative;
+    display: grid;
+    place-items: center;
+    color: $color-light-100;
+
+    &:focus-visible {
+        outline: 2px solid $color-accent-500;
+        outline-offset: -2px;
+    }
+}
+
+.item {
+    width: 100%;
+    height: 100%;
+
+    @include navigation-item-states;
+
+    &[aria-current='page']::after {
+        position: absolute;
+        inset-block-end: 5px;
+        width: 16px;
+        height: 2px;
+        border-radius: 2px;
+        background: currentcolor;
+        content: '';
+    }
+}
+
+.icon,
+.link-pending {
+    display: flex;
+}
+
+.link-pending {
+    position: absolute;
+    animation: show-pending 0s var(--app-navigation-pending-delay) both;
+}
+
+.item[aria-busy='true'] .icon {
+    animation: hide-icon 0s var(--app-navigation-pending-delay) both;
+}
+
+@keyframes show-pending {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes hide-icon {
+    to { visibility: hidden; }
+}
+
+.menu-trigger {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.menu {
+    position: fixed;
+    inset: auto;
+    inset-block-start: var(--app-header-space);
+    inset-inline-end: calc(#{layout.$mobile-padding} + env(safe-area-inset-right, 0px));
+    max-height: calc(100dvh - var(--app-header-space) - env(safe-area-inset-bottom, 0px));
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    border: 1px solid $color-dark-100;
+    border-radius: 4px;
+    background: $color-dark-500;
+    color: $color-light-100;
+}
+
+.menu-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.menu-item,
+.menu-list .menu-logout {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 12px;
+    color: $color-light-100;
+    text-decoration: none;
+
+    &:hover,
+    &[aria-current='page'] {
+        color: $color-accent-500;
+    }
+
+    &:focus-visible {
+        outline: 2px solid $color-accent-500;
+        outline-offset: -2px;
+    }
+}
+
+@include breakpoint(md) {
+    .bar,
+    .menu-wrapper {
+        display: none;
+    }
+
+    .menu:popover-open {
+        display: none;
+    }
+}

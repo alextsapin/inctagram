@@ -43,20 +43,14 @@ export const Carousel = ({
         setIndex(clamped);
     };
 
-    if (total === 0) {
-        return (
-            <div
-                className={s['no-image']}
-                role="img"
-                aria-label="Изображения отсутствуют"
-            >
-                <span>Нет изображений</span>
+    if (total <= 1) {
+        const slide = slides[0] ? (
+            <CarouselSlide key={slides[0].url} slide={slides[0]} size={size} />
+        ) : (
+            <div className={s['no-image']} role="img" aria-label="No images">
+                <span>No images</span>
             </div>
         );
-    }
-
-    if (total === 1) {
-        const slide = <CarouselSlide key={slides[0].url} slide={slides[0]} />;
 
         return (
             <div className={s.container}>
@@ -80,10 +74,18 @@ export const Carousel = ({
             {/* key по ссылке: при переключении фото попытки загрузки считаются заново */}
             {slideHref ? (
                 <Link href={slideHref} className={s['slide-link']} aria-label="Open post">
-                    <CarouselSlide key={slides[index].url} slide={slides[index]} />
+                    <CarouselSlide
+                        key={slides[index].url}
+                        slide={slides[index]}
+                        size={size}
+                    />
                 </Link>
             ) : (
-                <CarouselSlide key={slides[index].url} slide={slides[index]} />
+                <CarouselSlide
+                    key={slides[index].url}
+                    slide={slides[index]}
+                    size={size}
+                />
             )}
 
             <IconButton

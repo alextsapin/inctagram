@@ -25,6 +25,7 @@ const focusDialogBelow = (): void => {
 type ModalProps = {
     open: boolean;
     onClose: () => void;
+    onAfterClose?: () => void;
     title?: string;
     width?: number;
     closeOnOverlayClick?: boolean;
@@ -33,13 +34,15 @@ type ModalProps = {
     noPadding?: boolean; // тело без отступов: фото прилегает к краям окна
     actions?: React.ReactNode; // кнопки внизу окна (OK, Yes / No)
     actionsAlign?: 'end' | 'between'; // кнопки справа или по краям
-    closeOutside?: boolean; // крестик снаружи окна, в правом верхнем углу экрана
+    closeOutside?: boolean; // крестик снаружи окна, у его правого верхнего угла
+    centerOnContent?: boolean; // по центру контента справа от сайдбара, а не экрана
     children: React.ReactNode;
 };
 
 export const Modal = ({
     open,
     onClose,
+    onAfterClose,
     title,
     width = DEFAULT_WIDTH,
     closeOnOverlayClick = true,
@@ -49,10 +52,35 @@ export const Modal = ({
     actions,
     actionsAlign = 'end',
     closeOutside = false,
+    centerOnContent = false,
     children,
 }: ModalProps): React.JSX.Element => {
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const previousFocusRef = useRef<HTMLElement | null>(null);
     const titleId = useId();
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+
+        return () => {
+            const previousFocus = previousFocusRef.current;
+
+            // Перехваченный маршрут может сразу удалить открытый dialog из DOM.
+            // В этом случае браузер оставляет фокус на body.
+            if (!dialog?.open || dialog.isConnected || !previousFocus) return;
+
+            window.requestAnimationFrame(() => {
+                if (
+                    document.activeElement === document.body &&
+                    !document.querySelector('dialog:modal') &&
+                    previousFocus.isConnected &&
+                    previousFocus.getClientRects().length > 0
+                ) {
+                    previousFocus.focus({ preventScroll: true });
+                }
+            });
+        };
+    }, []);
 
     // Открываем и закрываем <dialog> вслед за пропом open
     useEffect(() => {
@@ -61,14 +89,20 @@ export const Modal = ({
         if (!dialog) return;
 
         if (open && !dialog.open) {
+            previousFocusRef.current =
+                document.activeElement instanceof HTMLElement
+                    ? document.activeElement
+                    : null;
             dialog.showModal();
         }
 
         if (!open && dialog.open) {
             dialog.close();
+            previousFocusRef.current = null;
             focusDialogBelow();
+            onAfterClose?.();
         }
-    }, [open]);
+    }, [open, onAfterClose]);
 
     // Сама модалка никогда не закрывается — она только сообщает родителю через onClose,
     // что пользователь хочет её закрыть. Закрывает родитель, поставив open={false}.
@@ -110,6 +144,14 @@ export const Modal = ({
         .filter(Boolean)
         .join(' ');
 
+    const modalClass = [
+        css.modal,
+        closeOutside && css['modal-close-outside'],
+        centerOnContent && css['center-on-content'],
+    ]
+        .filter(Boolean)
+        .join(' ');
+
     const actionsClass = [
         css.actions,
         actionsAlign === 'between' && css['actions-between'],
@@ -128,21 +170,8 @@ export const Modal = ({
         </button>
     );
 
-    return (
-        // Линтер не любит обработчики событий у <dialog>, но здесь они нужны:
-        // клик по фону и Esc — стандартные способы закрыть модальное окно.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-        <dialog
-            ref={dialogRef}
-            className={css.modal}
-            style={{ width }}
-            aria-labelledby={title ? titleId : undefined}
-            onKeyDown={handleKeyDown}
-            onCancel={handleCancel}
-            onClick={handleClick}
-        >
-            {closeOutside && closeButton}
-
+    const content = (
+        <>
             {title && (
                 <div className={headerClass}>
                     {hasCustomHeader && (
@@ -166,6 +195,24 @@ export const Modal = ({
             ) : (
                 children
             )}
+        </>
+    );
+
+    return (
+        // Линтер не любит обработчики событий у <dialog>, но здесь они нужны:
+        // клик по фону и Esc — стандартные способы закрыть модальное окно.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+        <dialog
+            ref={dialogRef}
+            className={modalClass}
+            style={{ width }}
+            aria-labelledby={title ? titleId : undefined}
+            onKeyDown={handleKeyDown}
+            onCancel={handleCancel}
+            onClick={handleClick}
+        >
+            {closeOutside && closeButton}
+            {closeOutside ? <div className={css.scrollport}>{content}</div> : content}
         </dialog>
     );
 };

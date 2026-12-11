@@ -27,17 +27,18 @@ export const PostLikesPage = ({ postId, isModal }: Props): React.JSX.Element => 
     };
 
     return isModal ? (
+        // Крестик в шапке рядом с заголовком, как в макете окна Likes
         <Modal
             title="Likes"
             open
             onClose={handleClose}
             width={LIKES_MODAL_WIDTH}
-            closeOutside
+            centerOnContent
         >
             <PostLikesList postId={postId} />
         </Modal>
     ) : (
-        <main className={s.page}>
+        <div className={s.page}>
             <div className={s.container}>
                 <div className={s.header}>
                     <h1 className={s.title}>Likes</h1>
@@ -47,6 +48,6 @@ export const PostLikesPage = ({ postId, isModal }: Props): React.JSX.Element => 
                 </div>
                 <PostLikesList postId={postId} />
             </div>
-        </main>
+        </div>
     );
 };

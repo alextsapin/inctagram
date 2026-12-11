@@ -1,10 +1,16 @@
+@use '@/shared/styles/layout' as layout;
+@use '@/shared/styles/post-panel' as *;
 @use '@/shared/styles/vars' as *;
 
+.layout {
+    container: post-panel / inline-size;
+}
+
 .content {
-    display: flex;
-    height: 80vh;
-    max-height: 500px;
-    max-width: 972px;
+    @include post-panel(min(80dvh, 500px));
+
+    width: 100%;
+    max-width: layout.$content-max-width;
 }
 
 .image-wrapper {
@@ -12,10 +18,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
+
+    @include post-panel-image;
+
     overflow: hidden;
-    flex-shrink: 0;
-    max-width: 490px;
 }
 
 .image {
@@ -38,7 +44,12 @@
     flex: 1;
     display: flex;
     flex-direction: column;
+    min-width: 0;
     background: $color-dark-300;
+
+    @container post-panel (min-width: #{$post-panel-wide-width}) {
+        overflow-y: auto;
+    }
 }
 
 .header {
@@ -49,6 +60,8 @@
 }
 
 .username {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 600;
     color: $color-light-100;
 }

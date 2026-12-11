@@ -35,7 +35,8 @@ import { Modal } from '@/shared/ui/modal';
 | `noPadding`           | `boolean`            | `false`      | Тело без отступов: фото прилегает к краям окна             |
 | `actions`             | `ReactNode`          | —            | Ряд кнопок внизу окна                                      |
 | `actionsAlign`        | `'end' \| 'between'` | `'end'`      | Кнопки прижаты вправо или разнесены по краям               |
-| `closeOutside`        | `boolean`            | `false`      | Крестик снаружи окна, в правом верхнем углу экрана         |
+| `closeOutside`        | `boolean`            | `false`      | Крестик снаружи окна, у его правого верхнего угла          |
+| `centerOnContent`     | `boolean`            | `false`      | По центру контента справа от сайдбара, а не экрана         |
 
 `headerLeft`, `headerRight`, `noPadding`, `actions` и `actionsAlign` работают только вместе с `title`: это части шапки и тела стандартного окна.
 
@@ -507,6 +508,7 @@ export const FollowersModal = ({
             onClose={onClose}
             title={`${count} Followers`}
             width={USERS_MODAL_WIDTH}
+            centerOnContent
         >
             <Input className={css.search} type="search" placeholder="Search" />
             {/* Строки списка: аватар, имя, кнопки Follow / Delete */}
@@ -623,7 +625,7 @@ export const AddProfilePhotoModal = ({
 
 ### 7. Шаги создания поста: своя шапка
 
-Шапка не стандартная: стрелка «назад» слева, заголовок по центру, синяя кнопка `Next` или `Publish` справа, крестика нет. Фото прилегает к краям окна. Для этого `headerLeft`, `headerRight` и `noPadding`.
+Шапка не стандартная: стрелка «назад» слева, заголовок по центру, синяя кнопка `Next` или `Publish` справа, крестика нет. Фото прилегает к краям окна. Для этого `headerLeft`, `headerRight` и `noPadding`. У шагов `Filters` и `Publication` ещё `centerOnContent`, а `Cropping` стоит по центру экрана (см. «Где стоит окно»).
 
 | Cropping (492)                     | Filters (972)                    | Publication (972)                        |
 | ---------------------------------- | -------------------------------- | ---------------------------------------- |
@@ -750,6 +752,7 @@ export const EditPostModal = ({
             width={EDIT_POST_MODAL_WIDTH}
             closeOnOverlayClick={false}
             noPadding
+            centerOnContent
         >
             {/* Слева фото, справа описание (Textarea) и кнопка Save Changes */}
             <EditPostForm />
@@ -774,7 +777,7 @@ const discardChanges = (): void => {
 
 ### 9. Просмотр поста: крестик снаружи
 
-Ширина 972px. Шапки нет, а крестик стоит **снаружи окна**, в правом верхнем углу экрана. Для этого `closeOutside` и окно без `title`.
+Ширина 972px. Шапки нет, а крестик стоит **снаружи окна**, у его правого верхнего угла. Для этого `closeOutside` и окно без `title`. Справа от окна остаётся 64px, из них 42px под крестик и 22px до края экрана, как в макете на экране 1280px. На экране уже 1100px крестик встаёт над правым верхним углом окна. Когда крестик вынесен за рамку, содержимое прокручивается в отдельной области внутри диалога. При высоте экрана ниже 640px окно прокручивается целиком. На ширине от `md` крестик тогда фиксируется в правом верхнем углу экрана.
 
 | Пост (свой, чужой, с главной страницы) |
 | -------------------------------------- |
@@ -794,7 +797,13 @@ type PostModalProps = {
 
 export const PostModal = ({ open, onClose }: PostModalProps): React.JSX.Element => {
     return (
-        <Modal open={open} onClose={onClose} width={POST_MODAL_WIDTH} closeOutside>
+        <Modal
+            open={open}
+            onClose={onClose}
+            width={POST_MODAL_WIDTH}
+            closeOutside
+            centerOnContent
+        >
             {/* Слева карусель фото, справа автор, комментарии, лайки, поле комментария */}
             <PostView />
         </Modal>
@@ -832,7 +841,7 @@ export const PostModal = ({ open, onClose }: PostModalProps): React.JSX.Element 
 | Своя шапка      | три колонки: `headerLeft`, заголовок по центру, `headerRight`                   |
 | Заголовок       | 20px, жирный, высота строки 36px                                                |
 | Крестик         | белый, при наведении `#8D9094`, при фокусе с клавиатуры синяя обводка `#397DF6` |
-| Крестик снаружи | `position: fixed`, 60px сверху и 22px справа, как в макете                      |
+| Крестик снаружи | на 18px правее окна и на 12px выше, как в макете                                |
 | Тело            | отступы 30px 24px 36px, с `noPadding` без отступов                              |
 | Ряд `actions`   | прижат вправо, между кнопками 24px; с `between` разнесён по краям               |
 
@@ -847,7 +856,24 @@ html:has(dialog:modal) {
 }
 ```
 
-Правило стоит на `html`, а не на `body`. В `globals.scss` у `html` задан `overflow-x: hidden`, поэтому прокручивается именно `html`, и `overflow: hidden` на `body` скролл не остановит.
+Правило блокирует прокрутку документа на `html`, пока открыт хотя бы один модальный диалог.
+
+## Где стоит окно
+
+Обычно окно стоит по центру экрана. Так в макете стоят все небольшие окна: подтверждения (`Delete Post`, `Close Post`, `Unfollow`), `Log Out`, `Delete Photo`, загрузка фото, шаги `Add Photo` и `Cropping`.
+
+Большие окна над профилем стоят в макете по центру контента справа от сайдбара, над колонкой профиля. Для них `centerOnContent`:
+
+| Окно                           | Ширина |
+| ------------------------------ | ------ |
+| Просмотр поста                 | 972    |
+| Edit Post                      | 972    |
+| Шаги `Filters` и `Publication` | 972    |
+| Likes, Followers, Following    | 644    |
+
+На странице без сайдбара (гость, вход и регистрация) окно с `centerOnContent` тоже стоит по центру экрана.
+
+В приватном AppLayout от 768 px `--app-main-center-offset` передаёт диалогам сдвиг относительно центра viewport. Значение учитывает ширину Sidebar, промежуток и правый отступ Main. Стиль `centerOnContent` ограничивает сдвиг доступным пространством и сохраняет место для внешнего крестика. На мобильной ширине диалог центрируется относительно viewport.
 
 ## Использование в Next.js
 

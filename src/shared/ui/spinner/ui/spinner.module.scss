@@ -12,6 +12,13 @@
     animation: spin 0.8s linear infinite;
 }
 
+/* Фиолетовое кольцо (color="accent"): дуга в цвет акцента, кольцо того же цвета,
+   но почти прозрачное. Например, у пункта меню, пока идёт переход */
+.accent {
+    border-color: color.change($color-accent-500, $alpha: 0.25);
+    border-top-color: $color-accent-500;
+}
+
 @keyframes spin {
     to {
         transform: rotate(360deg);

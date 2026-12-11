@@ -1,7 +1,10 @@
+@use '@/shared/styles/layout' as layout;
+@use '@/shared/styles/post-panel' as *;
 @use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
 .wrapper {
+    container: post-panel / inline-size;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -9,10 +12,10 @@
 }
 
 .content {
-    display: flex;
+    @include post-panel(clamp(320px, 100dvh - 32px, 560px));
+
     width: 100%;
-    max-width: 975px;
-    height: 560px;
+    max-width: layout.$content-max-width;
     background: $color-dark-300;
     border: 1px solid $color-dark-100;
     border-radius: 4px;
@@ -20,9 +23,7 @@
 }
 
 .carousel-wrapper {
-    width: 100%;
-    max-width: 490px;
-    flex-shrink: 0;
+    @include post-panel-image;
 }
 
 .sidebar {
@@ -30,7 +31,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    height: 100%;
+    min-height: 0;
 }
 
 .header {

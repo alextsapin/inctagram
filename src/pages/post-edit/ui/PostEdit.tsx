@@ -1,12 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
-import { isAxiosError } from 'axios';
 import { useRouter } from 'next/navigation';
 
 import { usePost } from '@/entities/post';
-import { useCurrentUser } from '@/entities/session';
+import { useSession } from '@/entities/session';
 import { Alert } from '@/shared/ui/alert';
 import { Confirmation } from '@/shared/ui/confirmation';
 import { Modal } from '@/shared/ui/modal';
@@ -21,7 +20,23 @@ type Props = {
 
 const EDIT_POST_MODAL_WIDTH = 972;
 const CLOSE_MODAL_WIDTH = 432;
-const UNAUTHORIZED = 401;
+
+const renderDirectEditor = (
+    content: ReactNode,
+    onBack: () => void,
+): React.JSX.Element => (
+    <div className={s.page}>
+        <div className={s.container}>
+            <div className={s.header}>
+                <h1 className={s.title}>Edit Post</h1>
+                <button type="button" onClick={onBack} className={s['back-btn']}>
+                    Back
+                </button>
+            </div>
+            {content}
+        </div>
+    </div>
+);
 
 export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | null => {
     const router = useRouter();
@@ -36,26 +51,9 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
         error: errorPost,
     } = usePost(postId);
 
-    const {
-        data: currentUser,
-        isLoading: isUserLoading,
-        isError: isErrorUser,
-        error: errorUser,
-    } = useCurrentUser();
-
-    // 401 — сессии нет, это гость.
-    // Любая другая ошибка (404, 500, сеть) не означает «гость
-    const isUnauthorized =
-        isAxiosError(errorUser) && errorUser.response?.status === UNAUTHORIZED;
-
-    const isRealUserError = isErrorUser && !isUnauthorized;
-
-    // Гость: юзера нет и это не ошибка, ЛИБО упал 401.
-    const isGuest =
-        !isUserLoading && (isUnauthorized || (!currentUser && !isRealUserError));
-
-    const isAuthor = !!currentUser && !!post && currentUser.userId === post.author.id;
-    const canEdit = !isGuest && isAuthor;
+    const { user, status } = useSession();
+    const isGuest = status === 'guest' || status === 'unauthorized';
+    const canEdit = status === 'authenticated' && user.userId === post?.author.id;
 
     // Единая навигация на страницу просмотра поста.
     const navigateToPost = useCallback((): void => {
@@ -71,7 +69,7 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
     // Обработка доступа к странице редактирования.
     useEffect(() => {
         // Ждём определения пользователя.
-        if (isUserLoading) return;
+        if (status === 'pending') return;
 
         // 1. Гость: редирект независимо от результата загрузки поста.
         if (isGuest) {
@@ -84,36 +82,32 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
         if (isLoadingPost) return;
 
         // 3. Если пост загружен, но пользователь не автор — редирект.
-        if (!isRealUserError && post && !canEdit) {
+        if (status === 'authenticated' && post && !canEdit) {
             navigateToPost();
         }
-    }, [
-        post,
-        currentUser,
-        isLoadingPost,
-        isUserLoading,
-        canEdit,
-        isRealUserError,
-        isGuest,
-        navigateToPost,
-    ]);
+    }, [post, isLoadingPost, status, canEdit, isGuest, navigateToPost]);
 
     const renderSkeleton = (): React.JSX.Element =>
         isModal ? (
-            <Modal open onClose={navigateToPost} width={EDIT_POST_MODAL_WIDTH}>
+            <Modal
+                noPadding
+                title="Edit Post"
+                open
+                onClose={navigateToPost}
+                width={EDIT_POST_MODAL_WIDTH}
+                centerOnContent
+            >
                 <PostEditSkeleton />
             </Modal>
         ) : (
-            <main className={s.page}>
-                <PostEditSkeleton />
-            </main>
+            renderDirectEditor(<PostEditSkeleton />, navigateToPost)
         );
 
     // Если это гость (401 или просто нет юзера) — уходим сразу. редирект сделает useEffect
     // Нам неважно, упал пост или нет, гость не должен видеть ошибки редактирования.
 
     // Пока загружается пользователь, показываем Skeleton.
-    if (isUserLoading) {
+    if (status === 'pending') {
         return renderSkeleton();
     }
 
@@ -124,10 +118,11 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
     if (isLoadingPost) {
         return renderSkeleton();
     }
-    if (isRealUserError || isErrorPost || !post) {
-        const errorText = isRealUserError
-            ? 'Failed to load user data'
-            : errorPost?.message || 'Failed to load post';
+    if (status === 'api-error' || isErrorPost || !post) {
+        const errorText =
+            status === 'api-error'
+                ? 'Failed to load user data'
+                : errorPost?.message || 'Failed to load post';
 
         return <Alert open onClose={navigateToPost} type="error" message={errorText} />;
     }
@@ -162,6 +157,7 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                     onClose={handleCloseAttempt}
                     width={EDIT_POST_MODAL_WIDTH}
                     closeOutside={false}
+                    centerOnContent
                 >
                     <PostEdit
                         post={post}
@@ -170,26 +166,14 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                     />
                 </Modal>
             ) : (
-                <main className={s.page}>
-                    <div className={s.container}>
-                        <div className={s.header}>
-                            <h1 className={s.title}>Edit Post</h1>
-
-                            <button
-                                type="button"
-                                onClick={handleCloseAttempt}
-                                className={s['back-btn']}
-                            >
-                                Back
-                            </button>
-                        </div>
-                        <PostEdit
-                            post={post}
-                            onDirtyChange={setIsDirty}
-                            onSuccess={navigateToPost}
-                        />
-                    </div>
-                </main>
+                renderDirectEditor(
+                    <PostEdit
+                        post={post}
+                        onDirtyChange={setIsDirty}
+                        onSuccess={navigateToPost}
+                    />,
+                    handleCloseAttempt,
+                )
             )}
 
             <Confirmation

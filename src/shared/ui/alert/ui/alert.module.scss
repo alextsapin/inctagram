@@ -1,3 +1,5 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
 
 @mixin alert-variant($background-color, $border-color) {
@@ -9,12 +11,12 @@
 .alert {
     position: fixed;
     bottom: 24px;
-    left: 173px;
+    inset-inline-start: layout.$mobile-padding;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     width: max-content;
-    max-width: calc(100vw - 186px);
+    max-width: calc(100% - 2 * #{layout.$mobile-padding});
     padding: 12px 24px;
     border: 1px solid;
     border-radius: 2px;
@@ -22,6 +24,11 @@
     font-weight: 400;
     line-height: 24px;
     z-index: 500;
+
+    @include breakpoint(sm) {
+        inset-inline-start: 173px;
+        max-width: calc(100% - 186px);
+    }
 
     &.success {
         @include alert-variant($color-success-900, $color-success-500);
@@ -35,6 +42,7 @@
 .message {
     flex: 1;
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .close-button {

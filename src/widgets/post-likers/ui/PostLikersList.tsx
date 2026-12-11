@@ -43,9 +43,7 @@ export const PostLikesList = ({ postId }: Props): React.JSX.Element => {
             </div>
 
             <div className={s.list}>
-                {filteredUsers.length === 0 && (
-                    <p className={s.empty}>Никого не найдено</p>
-                )}
+                {filteredUsers.length === 0 && <p className={s.empty}>No users found</p>}
 
                 {filteredUsers.map(user => (
                     <div key={user.id} className={s['user-row']}>

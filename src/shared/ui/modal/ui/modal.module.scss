@@ -1,11 +1,26 @@
 @use 'sass:color';
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
+
+/* Колонка под окно поста: окно 972px + по 64px с каждой стороны, как в макете
+   на экране 1280px. Справа в эти 64px помещается крестик снаружи окна.
+   Нужна в .center-on-content и в .close-outside */
+$post-column-width: layout.$content-max-width + 2 * layout.$desktop-content-padding-right;
+$outside-close-offset: 37px;
+
+// Вынос по макету: 18px до кнопки, 24px ширины кнопки и 1px рамки окна.
+$outside-close-right: -43px;
+$modal-border-width: 1px;
+$safe-area-left: env(safe-area-inset-left, 0px);
+$safe-area-right: env(safe-area-inset-right, 0px);
 
 .modal {
     box-sizing: border-box;
-    max-width: calc(100vw - 32px);
+    inset-inline: env(safe-area-inset-left, 0) env(safe-area-inset-right, 0);
+    max-width: calc(100vw - 32px - #{$safe-area-left} - #{$safe-area-right});
     padding: 0;
-    border: 1px solid $color-dark-100;
+    border: $modal-border-width solid $color-dark-100;
     border-radius: 2px;
     background-color: $color-dark-300;
     color: $color-light-100;
@@ -15,13 +30,29 @@
     }
 }
 
+/* AppLayout задаёт удвоенный сдвиг центра Main. На узком экране
+   сдвиг ограничен свободным местом, включая место для внешнего крестика. */
+.center-on-content {
+    inset-inline-start: calc(
+        #{$safe-area-left} + clamp(
+            0px,
+            100vw - #{$safe-area-left} - #{$safe-area-right} - #{$post-column-width},
+            var(--app-main-center-offset, 0px)
+        )
+    );
+}
+
 .header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
     padding: 12px 24px;
     border-bottom: 1px solid $color-dark-100;
+    background-color: $color-dark-300;
 }
 
 /* Своя шапка: три колонки, заголовок ровно по центру */
@@ -41,10 +72,12 @@
 }
 
 .title {
+    min-width: 0;
     margin: 0;
     font-size: 20px;
     font-weight: 700;
     line-height: 36px;
+    overflow-wrap: anywhere;
 }
 
 .close {
@@ -69,11 +102,66 @@
     }
 }
 
-/* Крестик снаружи окна: в правом верхнем углу экрана, как в просмотре поста */
+.modal-close-outside {
+    scrollbar-gutter: stable;
+
+    @include breakpoint(md) {
+        @media (min-height: 640px) {
+            overflow: visible;
+        }
+    }
+}
+
+.scrollport {
+    display: contents;
+
+    @include breakpoint(md) {
+        @media (min-height: 640px) {
+            // Крестик находится за рамкой, а прокручиваемая область учитывает
+            // запас сверху и снизу даже при одноколоночной раскладке просмотра.
+            display: block;
+            max-block-size: calc(100dvh - #{2 * ($outside-close-offset + $modal-border-width)});
+            overflow: auto;
+        }
+    }
+}
+
+/* На мобильном экране кнопка остаётся в прокручиваемом диалоге. */
 .close-outside {
-    position: fixed;
-    top: 60px;
-    right: 22px;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 15;
+    justify-content: center;
+    align-items: center;
+    width: 36px;
+    height: 36px;
+    margin-inline-start: auto;
+    background-color: $color-dark-300;
+
+    @include breakpoint(md) {
+        position: fixed;
+        top: layout.$header-height;
+        right: calc(22px + #{$safe-area-right});
+        width: auto;
+        height: auto;
+        background-color: transparent;
+
+        @media (min-height: 640px) {
+            position: absolute;
+            top: -$outside-close-offset;
+
+            // При боковых safe areas сокращаем вынос на половину потерянной ширины.
+            right: clamp(
+                $outside-close-right,
+                #{$outside-close-right} + (#{$post-column-width} - 100vw + #{$safe-area-left} + #{$safe-area-right}) / 2,
+                -1px
+            );
+        }
+
+        @media (min-height: 640px) and (max-width: #{$post-column-width - 1px}) {
+            right: -1px;
+        }
+    }
 }
 
 .body {
@@ -88,6 +176,7 @@
 
 .actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 24px;
     margin-top: 18px;

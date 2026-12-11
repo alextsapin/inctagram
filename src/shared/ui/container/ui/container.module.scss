@@ -1,0 +1,18 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as *;
+
+.container {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: $app-max-width;
+    margin-inline: auto;
+}
+
+.mobile-padding {
+    padding-inline: $mobile-padding;
+
+    @include breakpoint(md) {
+        padding-inline: 0;
+    }
+}
