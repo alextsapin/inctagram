@@ -1,23 +1,18 @@
 @use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
-/* Слева фото, справа плитки. Высота окна под шапкой из макета */
-.step {
-    display: flex;
-    height: 503px;
-}
-
 /* Плитки в 3 колонки по 108px по центру правой части, отступы из макета.
    В узком окне колонки сжимаются, чтобы не было прокрутки вбок.
    Все 40 плиток не помещаются, поэтому правая часть прокручивается вниз */
 .filters {
     display: grid;
-    flex-grow: 1;
     grid-template-columns: repeat(3, minmax(0, 108px));
     gap: 18px 24px;
     place-content: start center; /* ряды сверху, колонки по центру */
     margin: 0;
-    padding: 24px 0;
+    min-width: 0;
+    min-height: 0;
+    padding: 24px 12px;
     overflow-y: auto;
     list-style: none;
 
@@ -39,6 +34,7 @@
     font: inherit; /* кнопка сама шрифт страницы не берёт */
     font-size: 16px;
     line-height: 24px;
+    overflow-wrap: anywhere;
     cursor: pointer;
 
     &:focus-visible {

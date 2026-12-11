@@ -37,6 +37,7 @@ export const Alert = ({
                     <button
                         className={styles['close-button']}
                         type="button"
+                        aria-label="Dismiss alert"
                         onClick={onClose}
                     >
                         <CloseIcon />

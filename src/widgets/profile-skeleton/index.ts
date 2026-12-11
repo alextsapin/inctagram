@@ -1,1 +1,1 @@
-export { ProfileSkeleton } from './ui/ProfileSkeleton';
+export { ProfileSkeleton, type ProfileSkeletonVariant } from './ui/ProfileSkeleton';

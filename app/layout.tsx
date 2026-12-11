@@ -1,9 +1,9 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 
 import { QueryProvider, StoreProvider } from '@/app/providers';
 import { SuccessAlert } from '@/shared/ui/success-alert';
-import { Header } from '@/widgets/header';
+import { AppLayout } from '@/widgets/app-layout';
 
 import './globals.scss';
 
@@ -25,6 +25,8 @@ export const metadata: Metadata = {
     description: 'Inctagram — a social network by Black Dragons.',
 };
 
+export const viewport: Viewport = { viewportFit: 'cover' };
+
 const RootLayout = ({
     children,
     modal,
@@ -37,8 +39,7 @@ const RootLayout = ({
             <body className={inter.className}>
                 <StoreProvider>
                     <QueryProvider>
-                        <Header />
-                        {children}
+                        <AppLayout>{children}</AppLayout>
                         {modal}
                         <SuccessAlert />
                     </QueryProvider>

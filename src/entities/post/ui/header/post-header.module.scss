@@ -4,13 +4,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     width: 100%;
 }
 
 .author {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 4px 12px;
+    min-width: 0;
     font-weight: 600;
     font-size: 16px;
     color: $color-light-100;
@@ -20,7 +23,17 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
     color: inherit;
+
+    > :first-child {
+        flex: none;
+    }
+
+    > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
 }
 
 .dot,

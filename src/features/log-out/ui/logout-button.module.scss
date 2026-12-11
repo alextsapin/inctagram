@@ -1,3 +1,4 @@
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
 
 .logout-btn {
@@ -7,7 +8,8 @@
     background: transparent;
     border: none;
     margin: 0;
-    padding: 0 24px;
+    padding: 0;
+    padding-inline: var(--app-navigation-inset, #{layout.$mobile-padding}) layout.$mobile-padding;
     color: $color-light-100;
     font-size: 16px;
     font-weight: 500;

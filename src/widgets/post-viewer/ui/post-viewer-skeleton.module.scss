@@ -25,29 +25,15 @@
 // ================= ЛЕЙАУТ (Копия PostViewer) =================
 
 .wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
+    composes: wrapper from './post-viewer.module.scss';
 }
 
 .content {
-    display: flex;
-    width: 100%;
-    max-width: 975px;
-    height: 560px;
-    background: $color-dark-300;
-    border: 1px solid $color-dark-100;
-    border-radius: 4px;
-    overflow: hidden;
+    composes: content from './post-viewer.module.scss';
 }
 
 .carousel-wrapper {
-    width: 100%;
-    max-width: 490px;
-    flex-shrink: 0;
-    height: 100%;
-    border-right: 1px solid $color-dark-100;
+    composes: carousel-wrapper from './post-viewer.module.scss';
 }
 
 .image-skeleton {
@@ -58,11 +44,7 @@
 }
 
 .sidebar {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    height: 100%;
+    composes: sidebar from './post-viewer.module.scss';
 }
 
 // ================= ДЕТАЛИ =================
@@ -76,11 +58,17 @@
 }
 
 .comments {
-    flex: 1;
-    padding: 16px;
+    composes: comments from './post-viewer.module.scss';
     display: flex;
     flex-direction: column;
     gap: 20px;
+}
+
+.username-line,
+.meta-line,
+.likes-line,
+.date-line {
+    max-width: 100%;
 }
 
 .comment {
@@ -193,4 +181,11 @@
     width: 100%;
     height: 40px;
     border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton,
+    .image-skeleton {
+        animation: none;
+    }
 }

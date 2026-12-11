@@ -5,24 +5,21 @@ import type { ReactNode } from 'react';
 import { InfinitePostGrid } from '@/entities/post';
 import { useProfile } from '@/entities/profile';
 import { ProfileHeader } from '@/widgets/profile-header';
-import { ProfileLayout } from '@/widgets/profile-layout';
-import { ProfileSkeleton } from '@/widgets/profile-skeleton';
+import { ProfileSkeleton, type ProfileSkeletonVariant } from '@/widgets/profile-skeleton';
 
 import css from './profile.module.scss';
 
 type ProfileProps = {
     username: string;
+    variant: ProfileSkeletonVariant;
     isVerified?: boolean;
-    withSidebar?: boolean;
-    isSidebarPending?: boolean;
     actions?: ReactNode;
 };
 
 export const Profile = ({
     username,
+    variant,
     isVerified,
-    withSidebar = false,
-    isSidebarPending = false,
     actions,
 }: ProfileProps): React.JSX.Element | null => {
     const {
@@ -41,46 +38,36 @@ export const Profile = ({
     // (профиль + посты) не должны показывать противоречивые состояния одновременно.
     if (isNotFound) {
         return (
-            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
-                <div className={css.notFound} role="alert">
-                    <h2 className={css['not-found-title']}>Profile not found</h2>
-                    <p className={css['not-found-text']}>
-                        User &quot;{username}&quot; doesn&apos;t exist.
-                    </p>
-                </div>
-            </ProfileLayout>
+            <div className={css['not-found']} role="alert">
+                <h2 className={css['not-found-title']}>Profile not found</h2>
+                <p className={css['not-found-text']}>
+                    User &quot;{username}&quot; doesn&apos;t exist.
+                </p>
+            </div>
         );
     }
 
     // Первичная загрузка профиля: скелетон шапки и сетки постов
     if (isPending) {
-        return (
-            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
-                <ProfileSkeleton />
-            </ProfileLayout>
-        );
+        return <ProfileSkeleton variant={variant} />;
     }
 
     // Ошибка запроса профиля (не «профиль не найден»): явное сообщение + Retry.
     // Посты в этом случае не показываем, чтобы не смешивать две ошибки.
     if (isError) {
         return (
-            <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
-                <div className={css.content}>
-                    <div className={css.error} role="alert">
-                        Failed to load profile.
-                        <button
-                            type="button"
-                            className={css['error-retry']}
-                            onClick={() => {
-                                refetch();
-                            }}
-                        >
-                            Retry
-                        </button>
-                    </div>
-                </div>
-            </ProfileLayout>
+            <div className={css.error} role="alert">
+                Failed to load profile.
+                <button
+                    type="button"
+                    className={css['error-retry']}
+                    onClick={() => {
+                        refetch();
+                    }}
+                >
+                    Retry
+                </button>
+            </div>
         );
     }
 
@@ -95,42 +82,38 @@ export const Profile = ({
     const avatar = profile.avatar ?? '/profile/avatar.png';
 
     return (
-        <ProfileLayout withSidebar={withSidebar} isSidebarPending={isSidebarPending}>
-            {/* Шапка и посты в одной обёртке: блок не шире макета и стоит по центру,
-                и рядом с сайдбаром, и на всю ширину страницы у гостя */}
-            <div className={css.content}>
-                <ProfileHeader
-                    username={profile.username}
-                    avatarUrl={avatar}
-                    isVerified={verified}
-                    actions={actions}
-                    stats={
-                        <>
-                            {/* Following: subscriptions — заглушка бэкенда (только сам
+        <>
+            <ProfileHeader
+                username={profile.username}
+                avatarUrl={avatar}
+                isVerified={verified}
+                actions={actions}
+                stats={
+                    <>
+                        {/* Following: subscriptions — заглушка бэкенда (только сам
                                 пользователь), поэтому реального числа подписок нет. */}
-                            <div className={css.stat}>
-                                <span className={css['stat-value']}>—</span>
-                                <span className={css['stat-label']}>Following</span>
-                            </div>
-                            <div className={css.stat}>
-                                <span className={css['stat-value']}>
-                                    {formatNumber(profile.followers)}
-                                </span>
-                                <span className={css['stat-label']}>Followers</span>
-                            </div>
-                            <div className={css.stat}>
-                                <span className={css['stat-value']}>
-                                    {formatNumber(profile.publications)}
-                                </span>
-                                <span className={css['stat-label']}>Publications</span>
-                            </div>
-                        </>
-                    }
-                    description={profile.description}
-                />
+                        <div className={css.stat}>
+                            <span className={css['stat-value']}>—</span>
+                            <span className={css['stat-label']}>Following</span>
+                        </div>
+                        <div className={css.stat}>
+                            <span className={css['stat-value']}>
+                                {formatNumber(profile.followers)}
+                            </span>
+                            <span className={css['stat-label']}>Followers</span>
+                        </div>
+                        <div className={css.stat}>
+                            <span className={css['stat-value']}>
+                                {formatNumber(profile.publications)}
+                            </span>
+                            <span className={css['stat-label']}>Publications</span>
+                        </div>
+                    </>
+                }
+                description={profile.description}
+            />
 
-                <InfinitePostGrid userId={profile.uid} />
-            </div>
-        </ProfileLayout>
+            <InfinitePostGrid userId={profile.uid} />
+        </>
     );
 };

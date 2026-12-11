@@ -1,43 +1,51 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/layout' as layout;
 @use '@/shared/styles/vars' as *;
 
 .header {
-    /* Шапка зафиксирована сверху при прокрутке; z-index выше сайдбара,
-       чтобы сайдбар её не перекрывал. Автор: Chernov-Vpnpm */
     position: sticky;
     top: 0;
     z-index: 20;
-    padding: 12px 0;
-
-    /* Минимальная высота по макету (Header fill×60). Нужна, чтобы шапка
-       не схлопывалась на странице профиля, где логотип скрыт. */
-    min-height: 60px;
+    min-height: layout.$header-height;
+    padding-block-start: env(safe-area-inset-top, 0);
     border-bottom: 1px solid $color-dark-300;
     background-color: $color-dark-700;
 }
 
 .logo {
-    display: inline-block;
-    margin-top: 5px;
+    flex: 0 1 auto;
+    width: min(180px, 30vw);
+    min-width: 0;
+
+    img {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
 }
 
 .inner {
-    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-}
+    min-height: calc(#{layout.$header-height} - 1px);
+    gap: 8px;
+    padding-inline: layout.$mobile-padding;
 
-/* На странице платного профиля действия (колокольчик + язык) размещаем справа. */
-.inner-notifications {
-    justify-content: space-between;
+    @include breakpoint(md) {
+        padding-inline: var(--app-navigation-inset)
+            clamp(layout.$mobile-padding, 5vw, layout.$desktop-content-padding-right);
+    }
 }
 
 .header-actions {
     display: flex;
     align-items: center;
-    gap: 24px;
-    margin-left: auto;
+    gap: 8px;
+    margin-inline-start: auto;
+
+    @include breakpoint(sm) {
+        gap: 24px;
+    }
 }
 
 .bell {
@@ -72,39 +80,42 @@
     line-height: 1;
 }
 
-.language {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-}
-
-.inner-confirm-email .language {
-    right: 0;
-    left: auto;
-    transform: none;
-}
-
-/* Внутри .header-actions (справа) позиционирование языка не должно быть абсолютным. */
-.header-actions .language {
-    position: static;
-    transform: none;
-}
-
 .wrap {
     display: flex;
     align-items: center;
-    gap: 24px;
-    margin-left: auto;
+    gap: 4px;
+    white-space: nowrap;
+
+    @include breakpoint(sm) {
+        gap: 24px;
+        margin-inline-end: 12px;
+    }
 }
 
-.button {
+.auth-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 36px;
-    padding: 0 24px;
-    border: none;
+    width: var(--auth-action-width);
+    height: 36px;
     border-radius: 2px;
+
+    @include breakpoint(sm) {
+        width: 100px;
+    }
+}
+
+.link-width {
+    --auth-action-width: 54px;
+}
+
+.button-width {
+    --auth-action-width: 66px;
+}
+
+.button {
+    padding: 0;
+    border: none;
     background-color: $color-accent-500;
     color: $color-light-100;
     font: inherit;
@@ -137,13 +148,9 @@
 }
 
 .link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 8px 12px;
+    padding: 0;
     background: transparent;
     border: none;
-    border-radius: 2px;
     color: $color-accent-500;
     font: inherit;
     font-size: 14px;

@@ -6,6 +6,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 24px;
+    max-width: 100%;
     padding-top: 24px;
 }
 
@@ -15,8 +16,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 192px;
-    height: 192px;
+    width: var(--profile-photo-size, 192px);
+    max-width: 100%;
+    aspect-ratio: 1;
     border-radius: 50%;
     background-color: $color-dark-500;
     color: $color-light-100;

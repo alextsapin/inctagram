@@ -1,19 +1,15 @@
 @use '@/shared/styles/vars' as *;
 
-/* Слева фото, справа автор и описание. Высота окна под шапкой из макета */
-.step {
-    display: flex;
-    height: 503px;
-}
-
 /* Правая часть: отступы 24px, снизу линия, как в макете.
    Под линией в макете блок Add location, по ТЗ он пока не нужен */
 .details {
     display: flex;
     flex-direction: column;
-    flex-grow: 1;
-    align-self: flex-start;
+    align-self: start;
+    min-width: 0;
+    max-height: 100%;
     padding: 24px 24px 18px;
+    overflow-y: auto;
     border-bottom: 1px solid $color-dark-100;
 
     /* Поле высотой 120px, как в макете, и размер не меняется.
@@ -34,6 +30,8 @@
 }
 
 .username {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: 16px;
     font-weight: 600;
     line-height: 24px;

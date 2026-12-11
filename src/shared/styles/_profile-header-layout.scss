@@ -1,0 +1,71 @@
+@mixin profile-header-layout {
+    .layout {
+        container: profile-header / inline-size;
+    }
+
+    .info {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        gap: 38px;
+        margin-block-end: 48px;
+    }
+
+    .avatar {
+        width: clamp(96px, 21cqi, 204px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        overflow: hidden;
+    }
+
+    .content {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        min-width: 0;
+    }
+
+    .name-row {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 16px;
+    }
+
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        max-width: 100%;
+        gap: 12px;
+    }
+
+    .stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px clamp(12px, 7cqi, 36px);
+    }
+
+    // At 600px the avatar and gap leave 436px for the profile details.
+    @container profile-header (min-width: 600px) {
+        .info {
+            grid-template-columns: auto minmax(0, 1fr);
+        }
+    }
+
+    @container profile-header (min-width: 800px) {
+        .name-row {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .actions {
+            flex-shrink: 0;
+        }
+
+        .stats {
+            column-gap: 94px;
+        }
+    }
+}

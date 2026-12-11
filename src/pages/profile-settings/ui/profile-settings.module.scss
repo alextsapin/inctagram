@@ -1,20 +1,12 @@
-.layout {
-    display: flex;
-
-    @media (max-width: 768px) {
-        flex-direction: column;
-    }
-}
+@use '@/shared/styles/breakpoints' as *;
 
 .settings {
     display: flex;
     flex-direction: column;
     gap: 24px;
-    flex: 1;
-    padding: 60px 24px 49px;
 
-    @media (max-width: 768px) {
-        padding: 24px 12px 40px;
+    @include breakpoint(md) {
+        padding-block-start: 25px;
     }
 }
 

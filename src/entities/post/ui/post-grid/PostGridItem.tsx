@@ -71,7 +71,7 @@ export const PostGridItem = ({
                     fill
                     className={`${s.image} ${isLoaded ? s.loaded : ''}`}
                     // Ширина плитки: на телефоне половина экрана, иначе не больше 234px
-                    sizes="(max-width: 768px) 50vw, 234px"
+                    sizes="(max-width: 640px) 50vw, 306px"
                     // Ленивая загрузка (задача 12: «В PostGrid поставить ленивую загрузку»).
                     // eager был временным решением, пока постов в профиле мало.
                     loading="lazy"

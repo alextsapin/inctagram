@@ -11,7 +11,7 @@ import s from './post-header.module.scss';
 
 type Props = {
     author: User;
-    size?: number;
+    size: number;
     actionSlot?: ReactNode;
     subtext?: string;
 };
