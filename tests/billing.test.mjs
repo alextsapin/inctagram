@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { after, afterEach, beforeEach, test } from 'node:test';
@@ -157,6 +158,136 @@ const status = (t, id) => respond(t, subscriptionApi.getCheckoutStatus(id));
 const current = t => respond(t, subscriptionApi.getCurrentSubscription());
 const payments = t => respond(t, paymentApi.getMyPayments(page));
 const cancel = t => respond(t, subscriptionApi.cancelSubscription());
+
+const testWithoutAbortSignalAny = (name, run) =>
+    test(name, async t => {
+        const any = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
+
+        Reflect.deleteProperty(AbortSignal, 'any');
+        t.after(() => {
+            if (any) Object.defineProperty(AbortSignal, 'any', any);
+        });
+        assert.equal(typeof AbortSignal.any, 'undefined');
+        await run(t);
+    });
+
+testWithoutAbortSignalAny(
+    'an already aborted request cannot start checkout',
+    async () => {
+        const controller = new AbortController();
+
+        controller.abort();
+        await assert.rejects(
+            subscriptionApi.createCheckout(dto, 'aborted', controller.signal),
+            {
+                name: 'AbortError',
+            },
+        );
+        assert.equal(storage.has(stateKey), false);
+        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    },
+);
+
+testWithoutAbortSignalAny(
+    'request abort removes the listener and cancels the delayed write',
+    async sub => {
+        const controller = new AbortController();
+        const pending = subscriptionApi.createCheckout(
+            dto,
+            'request-abort',
+            controller.signal,
+        );
+        const rejected = assert.rejects(pending, { name: 'AbortError' });
+
+        assert.equal(getEventListeners(controller.signal, 'abort').length, 1);
+        controller.abort();
+        await rejected;
+        sub.mock.timers.tick(networkDelay);
+        assert.equal(storage.has(stateKey), false);
+        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    },
+);
+
+testWithoutAbortSignalAny(
+    'session abort cancels a request whose own signal is still active',
+    async sub => {
+        const controller = new AbortController();
+        const pending = subscriptionApi.createCheckout(
+            dto,
+            'session-abort',
+            controller.signal,
+        );
+        const rejected = assert.rejects(pending, { name: 'AbortError' });
+
+        clearPaymentSession();
+        await rejected;
+        sub.mock.timers.tick(networkDelay);
+        assert.equal(controller.signal.aborted, false);
+        assert.equal(storage.has(stateKey), false);
+        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    },
+);
+
+testWithoutAbortSignalAny(
+    'abort between timer completion and the write still rejects',
+    async sub => {
+        const controller = new AbortController();
+        const pending = subscriptionApi.createCheckout(
+            dto,
+            'late-abort',
+            controller.signal,
+        );
+        const rejected = assert.rejects(pending, { name: 'AbortError' });
+
+        sub.mock.timers.tick(networkDelay);
+        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+        controller.abort();
+        await rejected;
+        assert.equal(storage.has(stateKey), false);
+    },
+);
+
+testWithoutAbortSignalAny(
+    'aborting after completion leaves the completed checkout intact',
+    async sub => {
+        seedNoSubscription();
+        const controller = new AbortController();
+        const result = await respond(
+            sub,
+            subscriptionApi.createCheckout(dto, 'completed', controller.signal),
+        );
+
+        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+        controller.abort();
+        assert.deepEqual(Object.keys(readState().checkouts), [result.checkoutId]);
+    },
+);
+
+testWithoutAbortSignalAny(
+    'repeated cleanup cancels old work and leaves the new session usable',
+    async sub => {
+        const oldSignal = getCheckoutSessionSignal();
+        const pending = subscriptionApi.createCheckout(dto, 'old-session', oldSignal);
+        const rejected = assert.rejects(pending, { name: 'AbortError' });
+
+        clearPaymentSession();
+        clearPaymentSession();
+        await rejected;
+        assert.equal(oldSignal.aborted, true);
+        assert.equal(getCheckoutSessionSignal().aborted, false);
+        seedNoSubscription();
+        const fresh = await respond(
+            sub,
+            subscriptionApi.createCheckout(
+                dto,
+                'fresh-session',
+                getCheckoutSessionSignal(),
+            ),
+        );
+
+        assert.deepEqual(Object.keys(readState().checkouts), [fresh.checkoutId]);
+    },
+);
 
 test('returns no subscription and allows purchase', async t => {
     seedNoSubscription();

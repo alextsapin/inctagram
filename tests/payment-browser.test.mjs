@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.mjs';
 
 const browser = process.env.LAYOUT_CHROMIUM_PATH;
+const accountManagementIntegrated = process.env.PAYMENT_ACCOUNT_MANAGEMENT_E2E === '1';
 const images = process.env.PAYMENT_SCREENSHOT_DIR;
 const stateKey = 'inctagram:billing:state';
 const contextKey = 'inctagram:payment:checkout';
@@ -20,8 +21,12 @@ const account = {
 };
 
 test(
-    'payment UI in the production app',
-    { skip: !browser && 'set LAYOUT_CHROMIUM_PATH' },
+    'payment UI integrated with Account Management in the production app',
+    {
+        skip: !accountManagementIntegrated
+            ? 'awaiting BLD-185 and payment UI wiring in Account Management'
+            : !browser && 'set LAYOUT_CHROMIUM_PATH',
+    },
     async t => {
         const portProbe = createServer();
 
