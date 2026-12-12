@@ -1,37 +1,61 @@
-import type { PaymentType, SubscriptionType } from './plans';
-
-// Одна активная подписка пользователя. Контракт GET /api/v1/billing/subscription
-// (единственное число).
-export type CurrentSubscription = {
+// Каталог тарифов платного аккаунта (GET /api/v1/billing/plans).
+export type Plan = {
     id: string;
-    subscriptionType: SubscriptionType;
-    // Начало подписки в ISO 8601, например '2026-12-08T10:15:00.000Z'
-    startsAt: string;
-    // Окончание подписки в ISO 8601
-    endsAt: string;
-    // Дата следующего списания. null — автопродление выключено
-    nextPaymentAt: string | null;
+    subscriptionType: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+    // Длительность тарифа в днях — свойство тарифа, приезжает вместе с ним
+    durationDays: number;
+    // Плоские price/currency, как в примере документа (не { amount, currency })
+    price: number;
+    currency: string;
 };
 
-// Ответ GET /api/v1/billing/subscription: подписки и общий для всех флаг
-// автопродления. Пустой items — активной подписки нет.
-export type CurrentSubscriptionsResponse = {
-    items: CurrentSubscription[];
-    autoRenewal: boolean;
+// Способ оплаты из каталога (GET /api/v1/billing/payment-methods).
+export type PaymentMethod = {
+    // Опаковый id каталога, например "stripe"
+    id: string;
+    provider: 'STRIPE' | 'YOOKASSA';
+    // Отображаемое имя: "Stripe", "ЮКасса"
+    name: string;
+};
+
+// Одна активная подписка пользователя (GET /api/v1/billing/subscription).
+// Подписка всегда одна: накопления подписок в контракте больше нет.
+export type CurrentSubscription = {
+    id: string;
+    // Название тарифа UI берёт из каталога (usePlans) по id
+    planId: string;
+    status: 'ACTIVE' | 'CANCELLED';
+    startsAt: string;
+    endsAt: string;
+    // null при status: CANCELLED
+    nextPaymentAt: string | null;
+    // Приходит с бэкенда, фронт не вычисляет
+    canCancel: boolean;
+};
+
+// Ответ GET /api/v1/billing/subscription.
+export type CurrentSubscriptionResponse = {
+    subscription: CurrentSubscription | null;
+    // Независимый флаг backend — не выводится из status на фронте
+    canPurchase: boolean;
 };
 
 // Тело POST /api/v1/billing/checkout.
 export type CreateCheckoutDto = {
-    subscriptionType: SubscriptionType;
-    paymentType: PaymentType;
+    planId: string;
+    paymentMethodId: string;
 };
 
-// Ответ POST /api/v1/billing/checkout: ссылка на страницу оплаты Stripe/PayPal.
+// Ответ POST /api/v1/billing/checkout.
 export type CheckoutResponse = {
-    url: string;
+    // ЧЕРНОВИК: не показан на диаграмме согласования, нужен для сверки с SSE —
+    // рабочее предположение
+    checkoutId: string;
+    // ПОДТВЕРЖДЕНО: именно checkoutUrl, не url
+    checkoutUrl: string;
 };
 
-// Статус оплаты, который фронт опрашивает после возврата со страницы оплаты.
+// Статус оплаты, который фронт сверяет после возврата со страницы оплаты.
 export type CheckoutStatus = 'PENDING' | 'PAID' | 'FAILED';
 
 // Ответ GET /api/v1/billing/checkout/{checkoutId}.

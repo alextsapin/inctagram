@@ -1,4 +1,3 @@
-import { getSubscriptionPlan } from '@/entities/subscription';
 import { delay, MOCK_DELAY_MS, readOrInitPayments } from '@/shared/api/mocks/billing';
 
 import type { GetMyPaymentsParams, MyPaymentsResponse } from '../model/types';
@@ -14,7 +13,7 @@ export const getMockMyPayments = async ({
 }: GetMyPaymentsParams): Promise<MyPaymentsResponse> => {
     await delay(MOCK_DELAY_MS);
 
-    const payments = readOrInitPayments(type => getSubscriptionPlan(type).price);
+    const payments = readOrInitPayments();
     const start = (page - 1) * pageSize;
     const totalCount = payments.length;
 

@@ -7,21 +7,41 @@
 // импортируют внутренности друг друга.
 
 export type BillingSubscriptionType = 'DAILY' | 'WEEKLY' | 'MONTHLY';
-export type BillingPaymentType = 'STRIPE' | 'PAYPAL';
+export type BillingPaymentType = 'STRIPE' | 'YOOKASSA';
+export type BillingSubscriptionStatus = 'ACTIVE' | 'CANCELLED';
+
+// Каталог тарифов. Совпадает по форме с Plan из entities/subscription,
+// но shared не может импортировать entities.
+export type BillingPlan = {
+    id: string;
+    subscriptionType: BillingSubscriptionType;
+    durationDays: number;
+    price: number;
+    currency: string;
+};
+
+// Каталог способов оплаты. Совпадает по форме с PaymentMethod из
+// entities/subscription.
+export type BillingPaymentMethod = {
+    id: string;
+    provider: BillingPaymentType;
+    name: string;
+};
 
 // Одна подписка. Совпадает по форме с CurrentSubscription из
 // entities/subscription, но shared не может импортировать entities.
 export type BillingSubscription = {
     id: string;
-    subscriptionType: BillingSubscriptionType;
+    planId: string;
+    status: BillingSubscriptionStatus;
     startsAt: string;
     endsAt: string;
     nextPaymentAt: string | null;
+    canCancel: boolean;
 };
 
-export type BillingSubscriptionsState = {
-    items: BillingSubscription[];
-    autoRenewal: boolean;
+export type BillingSubscriptionState = {
+    subscription: BillingSubscription | null;
 };
 
 // Одна запись истории платежей. Совпадает по форме с Payment из
@@ -31,13 +51,14 @@ export type BillingPayment = {
     paidAt: string;
     subscriptionEndsAt: string;
     price: number;
+    currency: string;
     subscriptionType: BillingSubscriptionType;
     paymentType: BillingPaymentType;
 };
 
 export type BillingCheckout = {
-    subscriptionType: BillingSubscriptionType;
-    paymentType: BillingPaymentType;
+    planId: string;
+    paymentMethodId: string;
     createdAt: number;
     // Оплата уже прошла: подписку и платёж выдали один раз, повторный опрос
     // статуса их не дублирует
@@ -46,14 +67,6 @@ export type BillingCheckout = {
 
 export type BillingCheckouts = Record<string, BillingCheckout>;
 
-// Длительность подписки в днях — по тарифу. Одна константа на подписку
-// и на платёж: даты не могут разойтись.
-export const SUBSCRIPTION_DURATION_DAYS: Record<BillingSubscriptionType, number> = {
-    DAILY: 1,
-    WEEKLY: 7,
-    MONTHLY: 30,
-};
-
 // eslint-disable-next-line no-magic-numbers -- миллисекунды в сутках
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -61,32 +74,72 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 export const MOCK_DELAY_MS = 400;
 
 // Сколько «оплата обрабатывается» после возврата со страницы оплаты.
-// Меньше таймаута polling в useCheckoutStatus (20 секунд), чтобы успешный
-// сценарий успевал завершиться до isTimedOut.
+// Ускоренная имитация реальных 5–10 минут: статус PENDING сменяется на PAID
+// через несколько секунд, чтобы сценарий можно было проверить руками.
 export const MOCK_PAYMENT_PROCESSING_MS = 3_000;
 
 // Сколько платежей в стартовой истории: 55 записей — это 6 страниц по 10
 export const MOCK_PAYMENTS_COUNT = 55;
 
-// Переключатель активной подписки: задаёт только начальное состояние.
-// Живёт здесь по той же причине, что и MOCK_HAS_PAYMENTS: начальное состояние
-// читают и экран подписки, и успешная оплата.
-export const MOCK_HAS_ACTIVE_SUBSCRIPTION = true;
-
-// Переключатель пустой истории платежей — для проверки empty-состояния.
-// Живёт здесь, а не в entities/payment: историю инициализируют и платежи,
-// и успешная оплата в подписках, поведение должно быть одинаковым.
+// Переключатели начального состояния. Задают только стартовое состояние:
+// после оплаты данные лежат в sessionStorage и возвращаются независимо от них.
+export const MOCK_HAS_SUBSCRIPTION = true;
+export const MOCK_HAS_PLANS = true;
+export const MOCK_HAS_PAYMENT_METHODS = true;
 export const MOCK_HAS_PAYMENTS = true;
+
+// Демо-каталог тарифов: $10/1 день, $50/7 дней, $100/месяц.
+// Цены живут только здесь, в рабочей логике их нет.
+export const MOCK_PLANS: readonly BillingPlan[] = [
+    // eslint-disable-next-line no-magic-numbers -- демо-цены из ТЗ
+    {
+        id: 'daily',
+        subscriptionType: 'DAILY',
+        durationDays: 1,
+        price: 10,
+        currency: 'USD',
+    },
+    // eslint-disable-next-line no-magic-numbers -- демо-цены из ТЗ
+    {
+        id: 'weekly',
+        subscriptionType: 'WEEKLY',
+        durationDays: 7,
+        price: 50,
+        currency: 'USD',
+    },
+    // eslint-disable-next-line no-magic-numbers -- демо-цены из ТЗ
+    {
+        id: 'monthly',
+        subscriptionType: 'MONTHLY',
+        durationDays: 30,
+        price: 100,
+        currency: 'USD',
+    },
+];
+
+// Демо-каталог способов оплаты. PayPal в контракте не участвует.
+export const MOCK_PAYMENT_METHODS: readonly BillingPaymentMethod[] = [
+    { id: 'stripe', provider: 'STRIPE', name: 'Stripe' },
+    { id: 'yookassa', provider: 'YOOKASSA', name: 'ЮКасса' },
+];
 
 // Ключи sessionStorage: состояние живёт одну сессию вкладки и не теряется
 // между рендерами и переходами по страницам.
 const SUBSCRIPTION_KEY = 'inctagram:billing:subscription';
+const PLANS_KEY = 'inctagram:billing:plans';
+const PAYMENT_METHODS_KEY = 'inctagram:billing:payment-methods';
 const CHECKOUTS_KEY = 'inctagram:billing:checkouts';
 const PAYMENTS_KEY = 'inctagram:billing:payments';
 
 // Все ключи модуля — для clearBillingMocks. Чужие ключи sessionStorage
 // не трогаем.
-const BILLING_KEYS = [SUBSCRIPTION_KEY, CHECKOUTS_KEY, PAYMENTS_KEY];
+const BILLING_KEYS = [
+    SUBSCRIPTION_KEY,
+    PLANS_KEY,
+    PAYMENT_METHODS_KEY,
+    CHECKOUTS_KEY,
+    PAYMENTS_KEY,
+];
 
 export const delay = (ms: number): Promise<void> =>
     new Promise(resolve => {
@@ -126,34 +179,101 @@ export const clearBillingMocks = (): void => {
     });
 };
 
-export const readSubscriptions = (): BillingSubscriptionsState | null =>
-    readJson<BillingSubscriptionsState>(SUBSCRIPTION_KEY);
+// --- Каталог тарифов ---
 
-// Единая точка инициализации подписок — симметрично readOrInitPayments.
-// Переключатель MOCK_HAS_ACTIVE_SUBSCRIPTION задаёт только начальное состояние:
-// после оплаты подписка лежит в sessionStorage и возвращается независимо от него.
-export const readOrInitSubscriptions = (): BillingSubscriptionsState => {
-    const stored = readSubscriptions();
+export const readPlans = (): BillingPlan[] | null => readJson<BillingPlan[]>(PLANS_KEY);
+
+export const writePlans = (plans: BillingPlan[]): void => {
+    writeJson(PLANS_KEY, plans);
+};
+
+// Единая точка инициализации каталога: и экран выбора тарифа, и checkout
+// читают каталог через неё, поэтому результат не зависит от порядка вызовов.
+export const readOrInitPlans = (): BillingPlan[] => {
+    const stored = readPlans();
 
     if (stored !== null) {
         return stored;
     }
 
-    const initial: BillingSubscriptionsState = MOCK_HAS_ACTIVE_SUBSCRIPTION
-        ? {
-              items: withNextPaymentAt([createSubscription('MONTHLY', new Date())], true),
-              autoRenewal: true,
-          }
-        : { items: [], autoRenewal: false };
+    const initial = MOCK_HAS_PLANS ? [...MOCK_PLANS] : [];
 
-    writeSubscriptions(initial);
+    writePlans(initial);
 
     return initial;
 };
 
-export const writeSubscriptions = (state: BillingSubscriptionsState): void => {
+// --- Каталог способов оплаты ---
+
+export const readPaymentMethods = (): BillingPaymentMethod[] | null =>
+    readJson<BillingPaymentMethod[]>(PAYMENT_METHODS_KEY);
+
+export const writePaymentMethods = (methods: BillingPaymentMethod[]): void => {
+    writeJson(PAYMENT_METHODS_KEY, methods);
+};
+
+export const readOrInitPaymentMethods = (): BillingPaymentMethod[] => {
+    const stored = readPaymentMethods();
+
+    if (stored !== null) {
+        return stored;
+    }
+
+    const initial = MOCK_HAS_PAYMENT_METHODS ? [...MOCK_PAYMENT_METHODS] : [];
+
+    writePaymentMethods(initial);
+
+    return initial;
+};
+
+// --- Подписка ---
+
+// Неинициализирующее чтение: нужно мутациям (отмена), которые не должны
+// лениво создавать подписку, которой не было.
+export const readSubscriptionState = (): BillingSubscriptionState | null =>
+    readJson<BillingSubscriptionState>(SUBSCRIPTION_KEY);
+
+export const writeSubscriptionState = (state: BillingSubscriptionState): void => {
     writeJson(SUBSCRIPTION_KEY, state);
 };
+
+const createInitialSubscription = (): BillingSubscription => {
+    const startsAt = new Date();
+    const plan = MOCK_PLANS.find(item => item.subscriptionType === 'MONTHLY');
+    const durationDays = plan?.durationDays ?? MOCK_PLANS[0].durationDays;
+    const endsAt = new Date(startsAt.getTime() + durationDays * DAY_MS);
+
+    return {
+        id: `mock-subscription-${startsAt.getTime()}`,
+        planId: plan?.id ?? 'monthly',
+        status: 'ACTIVE',
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        nextPaymentAt: endsAt.toISOString(),
+        canCancel: true,
+    };
+};
+
+// Единая точка инициализации подписки — симметрично readOrInitPayments.
+// Переключатель MOCK_HAS_SUBSCRIPTION задаёт только начальное состояние:
+// после оплаты подписка лежит в sessionStorage и возвращается независимо от него.
+export const readOrInitSubscription = (): BillingSubscriptionState => {
+    const stored = readSubscriptionState();
+
+    if (stored !== null) {
+        return stored;
+    }
+
+    const initial: BillingSubscriptionState = {
+        subscription: MOCK_HAS_SUBSCRIPTION ? createInitialSubscription() : null,
+    };
+
+    writeSubscriptionState(initial);
+
+    return initial;
+};
+
+// --- Checkout'ы ---
 
 export const readCheckouts = (): BillingCheckouts =>
     readJson<BillingCheckouts>(CHECKOUTS_KEY) ?? {};
@@ -161,6 +281,8 @@ export const readCheckouts = (): BillingCheckouts =>
 export const writeCheckouts = (checkouts: BillingCheckouts): void => {
     writeJson(CHECKOUTS_KEY, checkouts);
 };
+
+// --- История платежей ---
 
 export const readPayments = (): BillingPayment[] | null =>
     readJson<BillingPayment[]>(PAYMENTS_KEY);
@@ -172,69 +294,37 @@ export const writePayments = (payments: BillingPayment[]): void => {
 // Единая точка инициализации истории платежей: и getMyPayments, и успешная
 // оплата читают историю через неё, поэтому результат не зависит от того,
 // открывал ли пользователь «My payments» до покупки.
-// Цену передаёт вызывающая сторона: shared не может импортировать
-// entities/subscription, где лежит таблица тарифов.
-export const readOrInitPayments = (
-    getPrice: (subscriptionType: BillingSubscriptionType) => number,
-): BillingPayment[] => {
+export const readOrInitPayments = (): BillingPayment[] => {
     const stored = readPayments();
 
     if (stored !== null) {
         return stored;
     }
 
-    const initial = MOCK_HAS_PAYMENTS ? createInitialPayments(getPrice) : [];
+    const initial = MOCK_HAS_PAYMENTS ? createInitialPayments() : [];
 
     writePayments(initial);
 
     return initial;
 };
 
-// nextPaymentAt есть только у последней подписки в списке: подписка «наперёд»
-// сама не продлевается, у неё нет своего следующего списания
-export const withNextPaymentAt = (
-    items: BillingSubscription[],
-    autoRenewal: boolean,
-): BillingSubscription[] =>
-    items.map((item, index) => ({
-        ...item,
-        nextPaymentAt: autoRenewal && index === items.length - 1 ? item.endsAt : null,
-    }));
-
-export const createSubscription = (
-    subscriptionType: BillingSubscriptionType,
-    startsAt: Date,
-): BillingSubscription => {
-    const endsAt = new Date(
-        startsAt.getTime() + SUBSCRIPTION_DURATION_DAYS[subscriptionType] * DAY_MS,
-    );
-
-    return {
-        id: `mock-subscription-${startsAt.getTime()}`,
-        subscriptionType,
-        startsAt: startsAt.toISOString(),
-        endsAt: endsAt.toISOString(),
-        nextPaymentAt: null,
-    };
-};
-
 // Стартовая история платежей: генерируется один раз и кладётся в sessionStorage,
 // дальше новые платежи добавляются в начало списка.
-// Цену передаёт вызывающая сторона: shared не может импортировать
-// entities/subscription, где лежит таблица тарифов.
-export const createInitialPayments = (
-    getPrice: (subscriptionType: BillingSubscriptionType) => number,
-): BillingPayment[] => {
+// Упрощение для мока, не бизнес-правило: STRIPE → USD, YOOKASSA → RUB.
+// Пример документа показывает USD/Stripe и RUB/ЮКасса в одной истории.
+export const createInitialPayments = (): BillingPayment[] => {
     const subscriptionTypes: readonly BillingSubscriptionType[] = [
         'DAILY',
         'WEEKLY',
         'MONTHLY',
     ];
-    const paymentTypes: readonly BillingPaymentType[] = ['STRIPE', 'PAYPAL'];
+    const paymentTypes: readonly BillingPaymentType[] = ['STRIPE', 'YOOKASSA'];
 
     return Array.from({ length: MOCK_PAYMENTS_COUNT }, (_, index) => {
         const subscriptionType = subscriptionTypes[index % subscriptionTypes.length];
         const paymentType = paymentTypes[index % paymentTypes.length];
+        const plan = MOCK_PLANS.find(item => item.subscriptionType === subscriptionType);
+        const durationDays = plan?.durationDays ?? 1;
         // Свежие платежи сверху: каждый следующий на день старше
         const paidAt = new Date(Date.now() - index * DAY_MS);
 
@@ -242,9 +332,10 @@ export const createInitialPayments = (
             id: `mock-payment-${index + 1}`,
             paidAt: paidAt.toISOString(),
             subscriptionEndsAt: new Date(
-                paidAt.getTime() + SUBSCRIPTION_DURATION_DAYS[subscriptionType] * DAY_MS,
+                paidAt.getTime() + durationDays * DAY_MS,
             ).toISOString(),
-            price: getPrice(subscriptionType),
+            price: plan?.price ?? 0,
+            currency: paymentType === 'STRIPE' ? 'USD' : 'RUB',
             subscriptionType,
             paymentType,
         };

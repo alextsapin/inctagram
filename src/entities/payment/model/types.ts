@@ -1,5 +1,3 @@
-import type { PaymentType, SubscriptionType } from '@/entities/subscription';
-
 // Ответ GET /api/v1/billing/payments: одна строка истории платежей.
 export type Payment = {
     id: string;
@@ -7,10 +5,12 @@ export type Payment = {
     paidAt: string;
     // Дата окончания оплаченной подписки в ISO 8601
     subscriptionEndsAt: string;
-    // Сумма в долларах США
     price: number;
-    subscriptionType: SubscriptionType;
-    paymentType: PaymentType;
+    currency: string;
+    // ЗАМОРОЖЕННАЯ категория, не ссылка на planId: история остаётся читаемой,
+    // даже если тариф в каталоге изменят
+    subscriptionType: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+    paymentType: 'STRIPE' | 'YOOKASSA';
 };
 
 // Параметры страницы истории платежей. Нумерация страниц — с 1.

@@ -4,14 +4,14 @@ import type {
     CheckoutResponse,
     CheckoutStatusResponse,
     CreateCheckoutDto,
-    CurrentSubscriptionsResponse,
+    CurrentSubscriptionResponse,
 } from '../model/types';
 
 import {
+    cancelMockSubscription,
     createMockCheckout,
     getMockCheckoutStatus,
-    getMockCurrentSubscriptions,
-    updateMockAutoRenewal,
+    getMockCurrentSubscription,
 } from './mocks';
 
 // TODO: поставить false и удалить mocks.ts, когда бэкенд добавит
@@ -20,39 +20,39 @@ const USE_MOCKS = true;
 
 // Адрес моковой страницы оплаты. Реального редиректа нет: экран оплаты
 // (задача 6) должен проверить адрес этой функцией и, если true, сразу
-// перейти к опросу статуса checkout, как будто возврат со Stripe уже был.
+// перейти к сверке статуса checkout, как будто возврат со Stripe уже был.
 const MOCK_CHECKOUT_URL_PREFIX = '/mock-checkout/';
 
-export const isMockCheckoutUrl = (url: string): boolean =>
-    USE_MOCKS && url.startsWith(MOCK_CHECKOUT_URL_PREFIX);
+export const isMockCheckoutUrl = (checkoutUrl: string): boolean =>
+    USE_MOCKS && checkoutUrl.startsWith(MOCK_CHECKOUT_URL_PREFIX);
 
 export const subscriptionApi = {
-    // GET /api/v1/billing/subscription — подписки пользователя и общий флаг
-    // автопродления. Access token добавляет interceptor instance.
-    async getCurrentSubscriptions(): Promise<CurrentSubscriptionsResponse> {
+    // GET /api/v1/billing/subscription — одна подписка и флаг canPurchase.
+    // Access token добавляет interceptor instance.
+    async getCurrentSubscription(): Promise<CurrentSubscriptionResponse> {
         if (USE_MOCKS) {
-            return getMockCurrentSubscriptions();
+            return getMockCurrentSubscription();
         }
 
-        const { data } = await instance.get<CurrentSubscriptionsResponse>(
+        const { data } = await instance.get<CurrentSubscriptionResponse>(
             '/api/v1/billing/subscription',
         );
 
         return data;
     },
 
-    // PUT /api/v1/billing/subscription (AutoRenewalDto).
-    // 204 No Content — тело ответа не читаем.
-    async updateAutoRenewal(autoRenewal: boolean): Promise<void> {
+    // POST /api/v1/billing/subscription/cancel — отмена подписки.
+    // ПОДТВЕРЖДЕНО: путь без id в URL, тело не передаётся.
+    async cancelSubscription(): Promise<void> {
         if (USE_MOCKS) {
-            return updateMockAutoRenewal(autoRenewal);
+            return cancelMockSubscription();
         }
 
-        await instance.put('/api/v1/billing/subscription', { autoRenewal });
+        await instance.post('/api/v1/billing/subscription/cancel');
     },
 
-    // POST /api/v1/billing/checkout — создаёт платёжную сессию Stripe/PayPal
-    // и возвращает ссылку на страницу оплаты.
+    // POST /api/v1/billing/checkout — создаёт платёжную сессию и возвращает
+    // checkoutId и ссылку на страницу оплаты.
     async createCheckout(dto: CreateCheckoutDto): Promise<CheckoutResponse> {
         if (USE_MOCKS) {
             return createMockCheckout(dto);
@@ -67,9 +67,7 @@ export const subscriptionApi = {
     },
 
     // GET /api/v1/billing/checkout/{checkoutId} — статус оплаты.
-    // Опрашивается хуком useCheckoutStatus, пока статус PENDING.
-    // signal отменяет уже выполняющийся запрос, когда опрос прекращается
-    // (тайм-аут или размонтирование): поздний ответ не попадёт в кэш.
+    // signal отменяет уже выполняющийся запрос: поздний ответ не попадёт в кэш.
     async getCheckoutStatus(
         checkoutId: string,
         signal?: AbortSignal,
