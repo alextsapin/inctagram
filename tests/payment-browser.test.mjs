@@ -9,7 +9,6 @@ import { test } from 'node:test';
 import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.mjs';
 
 const browser = process.env.LAYOUT_CHROMIUM_PATH;
-const accountManagementIntegrated = process.env.PAYMENT_ACCOUNT_MANAGEMENT_E2E === '1';
 const images = process.env.PAYMENT_SCREENSHOT_DIR;
 const stateKey = 'inctagram:billing:state';
 const contextKey = 'inctagram:payment:checkout';
@@ -22,11 +21,7 @@ const account = {
 
 test(
     'payment UI integrated with Account Management in the production app',
-    {
-        skip: !accountManagementIntegrated
-            ? 'awaiting payment UI wiring at the BLD-185 integration points'
-            : !browser && 'set LAYOUT_CHROMIUM_PATH',
-    },
+    { skip: !browser && 'set LAYOUT_CHROMIUM_PATH' },
     async t => {
         const portProbe = createServer();
 
@@ -151,7 +146,22 @@ test(
                 await go();
                 await controls();
                 await business();
+                await check(
+                    `['$10 per 1 Day', '$50 per 7 Days', '$100 per month'].every(label => document.querySelector('main').textContent.includes(label))`,
+                    'BLD-171 plan labels',
+                );
                 await click('input[value="weekly"]');
+                await click('input[value="PERSONAL"]');
+                await business();
+                await check(
+                    'document.querySelector(\'input[value="weekly"]\')?.checked',
+                    'plan retained after switching account type',
+                );
+                await check(
+                    '!!document.querySelector(\'button[aria-label="Pay with YooKassa"]\')',
+                    'YooKassa available',
+                );
+                await screenshot('methods-desktop');
                 await stripe();
                 await modal('Create payment');
                 assert.equal(
@@ -160,8 +170,8 @@ test(
                     ),
                     true,
                 );
-                await click('dialog[open] input');
                 await screenshot('confirmation-desktop');
+                await click('dialog[open] input');
                 await click('dialog[open] button[aria-label="Close"]');
                 assert.equal(await saved(), null);
                 await stripe();
@@ -188,13 +198,13 @@ test(
                 const before = meReads;
 
                 await modal('Success');
-                await screenshot('success-desktop');
                 await check(
                     'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
                     'current subscription updated',
                 );
                 assert.ok(meReads > before);
                 assert.equal((await settled()).payments.length, 1);
+                await screenshot('success-desktop');
                 await button('OK');
                 await check(
                     `sessionStorage.getItem('${contextKey}')===null`,
@@ -266,6 +276,7 @@ test(
                     'restored method',
                 );
                 assert.equal(await saved(), null);
+                await screenshot('restored-selection-mobile');
             },
         );
         await t.test(

@@ -13,6 +13,7 @@ const exec = promisify(execFile);
 const browser = process.env.LAYOUT_CHROMIUM_PATH;
 const next = resolve('node_modules/next/dist/bin/next');
 const settings = '/profile/settings';
+const accountSettings = `${settings}?part=account`;
 const contextKey = 'inctagram:payment:checkout';
 const stateKey = 'inctagram:billing:state';
 const account = {
@@ -213,7 +214,7 @@ test(
             await button('OK');
         };
         const read = key => `JSON.parse(sessionStorage.getItem(${JSON.stringify(key)}))`;
-        const seed = async (host, entries) => {
+        const seed = async (host, path, content, entries) => {
             const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', {
                 source: `for (const [key, value] of Object.entries(${JSON.stringify(
                     entries,
@@ -221,7 +222,7 @@ test(
             });
 
             try {
-                await go(host, settings, textIn('main h1', 'Payment test fixture'));
+                await go(host, path, content);
             } finally {
                 await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
             }
@@ -230,6 +231,18 @@ test(
             subscription: { subscription: null },
             checkouts: {},
             payments: [],
+        };
+        const fresh = { [contextKey]: null, [stateKey]: empty };
+        const openAccountPayment = async () => {
+            user = account;
+            await seed(
+                origin,
+                accountSettings,
+                textIn('main h1', 'Profile Settings'),
+                fresh,
+            );
+            await click(selector('input[name="accountType"][value="BUSINESS"]'));
+            await click(selector('input[name="subscriptionPlan"][value="weekly"]'));
         };
 
         await t.test(
@@ -267,7 +280,6 @@ test(
                     settings,
                     fixture,
                 );
-                const fresh = { [contextKey]: null, [stateKey]: empty };
 
                 await fixtureTest.test(
                     'empty methods use the catalog color, 14px text and an 18px top margin',
@@ -278,10 +290,12 @@ test(
                             deviceScaleFactor: 1,
                             mobile: false,
                         });
-                        await seed(fixtureOrigin, {
-                            ...fresh,
-                            'inctagram:billing:payment-methods': [],
-                        });
+                        await seed(
+                            fixtureOrigin,
+                            settings,
+                            textIn('main h1', 'Payment test fixture'),
+                            { ...fresh, 'inctagram:billing:payment-methods': [] },
+                        );
                         await check(
                             textIn('main p', 'No payment methods available'),
                             'empty methods',
@@ -301,54 +315,63 @@ test(
                         await send('Emulation.clearDeviceMetricsOverride');
                     },
                 );
+            },
+        );
 
-                await fixtureTest.test(
-                    'checkout creation, reload and status reconciliation reach Success',
-                    async () => {
-                        await seed(fixtureOrigin, {
-                            ...fresh,
-                            'inctagram:billing:payment-methods': [
-                                { id: 'stripe', provider: 'STRIPE', name: 'Stripe' },
-                            ],
-                        });
-                        await purchase();
-                        await check(
-                            textIn('dialog[open] h2', 'Processing'),
-                            'initial checkout status',
-                        );
-                        const context = await evaluate(read(contextKey));
-
-                        assert.equal(context.planId, 'weekly');
-                        assert.equal(context.paymentMethodId, 'stripe');
-                        assert.ok(context.checkoutId);
-                        await go(
-                            fixtureOrigin,
-                            settings,
-                            textIn('dialog[open] h2', 'Processing'),
-                        );
-                        await button('Check status');
-                        await check(
-                            textIn('dialog[open] h2', 'Success'),
-                            'reconciled PAID',
-                        );
-                        const state = await evaluate(read(stateKey));
-
-                        assert.equal(state.checkouts[context.checkoutId].status, 'PAID');
-                        assert.equal(state.payments.length, 1);
-                        await button('OK');
-                        await check(
-                            `!${read(contextKey)}`,
-                            'checkout cleared after acknowledgement',
-                        );
-                        await expectNoAbortSignalAny();
-                    },
+        await t.test(
+            'Account Management creates and restores checkout before reconciling Success',
+            async () => {
+                await openAccountPayment();
+                await purchase();
+                await check(
+                    textIn('dialog[open] h2', 'Processing'),
+                    'initial checkout status',
                 );
+                const context = await evaluate(read(contextKey));
 
-                await fixtureTest.test(
-                    'logout aborts an in-flight checkout and clears the payment session',
-                    async () => {
-                        await seed(fixtureOrigin, fresh);
-                        await evaluate(`(() => {
+                assert.equal(context.planId, 'weekly');
+                assert.equal(context.paymentMethodId, 'stripe');
+                assert.ok(context.checkoutId);
+
+                const setDeadline = expression =>
+                    evaluate(`(() => {
+                    const state = ${read(stateKey)};
+                    state.checkouts[${JSON.stringify(
+                        context.checkoutId,
+                    )}].settlesAt = ${expression};
+                    sessionStorage.setItem(${JSON.stringify(
+                        stateKey,
+                    )}, JSON.stringify(state));
+                })()`);
+
+                await setDeadline('Date.now() + 60_000');
+                await go(
+                    origin,
+                    accountSettings,
+                    textIn('dialog[open] h2', 'Processing'),
+                );
+                assert.deepEqual(await evaluate(read(contextKey)), context);
+                await setDeadline('Date.now() - 1');
+                await button('Check status');
+                await check(textIn('dialog[open] h2', 'Success'), 'reconciled PAID');
+                const state = await evaluate(read(stateKey));
+
+                assert.equal(state.checkouts[context.checkoutId].status, 'PAID');
+                assert.equal(state.payments.length, 1);
+                await button('OK');
+                await check(
+                    `!${read(contextKey)}`,
+                    'checkout cleared after acknowledgement',
+                );
+                await expectNoAbortSignalAny();
+            },
+        );
+
+        await t.test(
+            'logout from Account Management aborts an in-flight checkout and clears the session',
+            async () => {
+                await openAccountPayment();
+                await evaluate(`(() => {
             const schedule = window.setTimeout.bind(window);
             const cancel = window.clearTimeout.bind(window);
             window.setTimeout = (run, delay, ...args) => {
@@ -365,36 +388,25 @@ test(
             };
             sessionStorage.setItem('unrelated', 'keep');
         })()`);
-                        await purchase();
-                        await check(
-                            'Boolean(window.checkoutTimer)',
-                            'pending checkout write',
-                        );
-                        assert.deepEqual((await evaluate(read(stateKey))).checkouts, {});
-                        await click(
-                            selector(
-                                'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
-                            ),
-                        );
-                        await button('Yes');
-                        await check(
-                            'location.pathname === "/sign-in"',
-                            'logout redirect',
-                        );
-                        assert.equal(logoutCount, 1);
-                        assert.equal(
-                            await evaluate('window.checkoutTimerCancelled'),
-                            true,
-                        );
-                        assert.equal(await evaluate(read(contextKey)), null);
-                        assert.equal(await evaluate(read(stateKey)), null);
-                        assert.equal(
-                            await evaluate('sessionStorage.getItem("unrelated")'),
-                            'keep',
-                        );
-                        await expectNoAbortSignalAny();
-                    },
+                await purchase();
+                await check('Boolean(window.checkoutTimer)', 'pending checkout write');
+                assert.deepEqual((await evaluate(read(stateKey))).checkouts, {});
+                await click(
+                    selector(
+                        'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
+                    ),
                 );
+                await button('Yes');
+                await check('location.pathname === "/sign-in"', 'logout redirect');
+                assert.equal(logoutCount, 1);
+                assert.equal(await evaluate('window.checkoutTimerCancelled'), true);
+                assert.equal(await evaluate(read(contextKey)), null);
+                assert.equal(await evaluate(read(stateKey)), null);
+                assert.equal(
+                    await evaluate('sessionStorage.getItem("unrelated")'),
+                    'keep',
+                );
+                await expectNoAbortSignalAny();
             },
         );
     },
