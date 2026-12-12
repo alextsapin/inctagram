@@ -141,7 +141,8 @@ export const PaymentButtons = ({ plan, preferredMethod }: Props): React.JSX.Elem
                 <Spinner />
             </div>
         );
-    if (!available.length) return <p>No payment methods available</p>;
+    if (!available.length)
+        return <p className={css.empty}>No payment methods available</p>;
 
     return (
         <>
