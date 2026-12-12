@@ -12,6 +12,7 @@
         "stylelint": "stylelint \"**/*.{css,scss}\"",
         "stylelint:fix": "stylelint \"**/*.{css,scss}\" --fix",
         "test:layout": "node --test tests/layout-foundation.test.mjs tests/app-layout.test.mjs",
+        "test:billing": "node --test tests/billing.test.mjs",
         "test:navigation": "node --test tests/navigation-browser.test.mjs",
         "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,md}\""
     },
