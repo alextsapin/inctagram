@@ -56,26 +56,50 @@ export type BillingPayment = {
     paymentType: BillingPaymentType;
 };
 
-export type BillingCheckout = {
+type PurchaseSnapshot = Readonly<{
     planId: string;
+    subscriptionType: BillingSubscriptionType;
+    durationDays: number;
+    price: number;
+    currency: string;
     paymentMethodId: string;
+    provider: BillingPaymentType;
+}>;
+
+type FinalCheckoutStatus = 'PAID' | 'FAILED';
+type BillingCheckoutStatus = 'PENDING' | FinalCheckoutStatus;
+
+type BillingCheckout = {
+    purchase: PurchaseSnapshot | null;
+    settlesAt: number;
+    result: FinalCheckoutStatus;
+    status: BillingCheckoutStatus;
+};
+
+type LegacyCheckout = {
     createdAt: number;
-    // Оплата уже прошла: подписку и платёж выдали один раз, повторный опрос
-    // статуса их не дублирует
     paid?: boolean;
 };
 
-export type BillingCheckouts = Record<string, BillingCheckout>;
+type BillingState = {
+    checkouts: Record<string, BillingCheckout>;
+    subscription?: BillingSubscriptionState;
+    payments?: BillingPayment[];
+};
+
+type CheckoutListener = (event: {
+    type: 'payment.status.changed';
+    checkoutId: string;
+    status: FinalCheckoutStatus;
+}) => void;
 
 // eslint-disable-next-line no-magic-numbers -- миллисекунды в сутках
-export const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Имитация сети: без задержки экраны не успевают показать loading-состояния
-export const MOCK_DELAY_MS = 400;
+const MOCK_DELAY_MS = 400;
 
-// Сколько «оплата обрабатывается» после возврата со страницы оплаты.
-// Ускоренная имитация реальных 5–10 минут: статус PENDING сменяется на PAID
-// через несколько секунд, чтобы сценарий можно было проверить руками.
+// Задержка симуляции результата платежа после создания checkout.
 export const MOCK_PAYMENT_PROCESSING_MS = 3_000;
 
 // Сколько платежей в стартовой истории: 55 записей — это 6 страниц по 10
@@ -117,7 +141,7 @@ export const MOCK_PLANS: readonly BillingPlan[] = [
     },
 ];
 
-// Демо-каталог способов оплаты. PayPal в контракте не участвует.
+// Демо-каталог способов оплаты.
 export const MOCK_PAYMENT_METHODS: readonly BillingPaymentMethod[] = [
     { id: 'stripe', provider: 'STRIPE', name: 'Stripe' },
     { id: 'yookassa', provider: 'YOOKASSA', name: 'ЮКасса' },
@@ -125,29 +149,98 @@ export const MOCK_PAYMENT_METHODS: readonly BillingPaymentMethod[] = [
 
 // Ключи sessionStorage: состояние живёт одну сессию вкладки и не теряется
 // между рендерами и переходами по страницам.
-const SUBSCRIPTION_KEY = 'inctagram:billing:subscription';
+const STATE_KEY = 'inctagram:billing:state';
 const PLANS_KEY = 'inctagram:billing:plans';
 const PAYMENT_METHODS_KEY = 'inctagram:billing:payment-methods';
-const CHECKOUTS_KEY = 'inctagram:billing:checkouts';
-const PAYMENTS_KEY = 'inctagram:billing:payments';
+const LEGACY_SUBSCRIPTION_KEY = 'inctagram:billing:subscription';
+const LEGACY_CHECKOUTS_KEY = 'inctagram:billing:checkouts';
+const LEGACY_PAYMENTS_KEY = 'inctagram:billing:payments';
 
 // Все ключи модуля — для clearBillingMocks. Чужие ключи sessionStorage
 // не трогаем.
 const BILLING_KEYS = [
-    SUBSCRIPTION_KEY,
+    STATE_KEY,
     PLANS_KEY,
     PAYMENT_METHODS_KEY,
-    CHECKOUTS_KEY,
-    PAYMENTS_KEY,
+    LEGACY_SUBSCRIPTION_KEY,
+    LEGACY_CHECKOUTS_KEY,
+    LEGACY_PAYMENTS_KEY,
 ];
 
-export const delay = (ms: number): Promise<void> =>
-    new Promise(resolve => {
-        setTimeout(resolve, ms);
+let billingSession = new AbortController();
+const checkoutTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const checkoutListeners = new Set<CheckoutListener>();
+const storageCache = new Map<string, string | null>();
+const unsyncedKeys = new Set<string>();
+
+export const runBillingMock = async <T>(
+    operation: () => T,
+    requestSignal?: AbortSignal,
+): Promise<T> => {
+    const sessionSignal = billingSession.signal;
+    const signal = requestSignal
+        ? AbortSignal.any([sessionSignal, requestSignal])
+        : sessionSignal;
+
+    signal.throwIfAborted();
+
+    await new Promise<void>((resolve, reject) => {
+        const onAbort = (): void => {
+            clearTimeout(timer);
+            reject(signal.reason);
+        };
+        const timer = setTimeout(() => {
+            signal.removeEventListener('abort', onAbort);
+            resolve();
+        }, MOCK_DELAY_MS);
+
+        signal.addEventListener('abort', onAbort, { once: true });
     });
 
+    signal.throwIfAborted();
+
+    return operation();
+};
+
+const writeStorage = (key: string, raw: string | null): void => {
+    storageCache.set(key, raw);
+
+    try {
+        if (raw === null) {
+            sessionStorage.removeItem(key);
+        } else {
+            sessionStorage.setItem(key, raw);
+        }
+
+        unsyncedKeys.delete(key);
+    } catch {
+        // При восстановлении доступа сохраняем последнее значение из памяти.
+        unsyncedKeys.add(key);
+    }
+};
+
+const readStorage = (key: string): string | null => {
+    const cached = storageCache.get(key) ?? null;
+
+    if (unsyncedKeys.has(key)) {
+        writeStorage(key, cached);
+
+        return cached;
+    }
+
+    try {
+        const raw = sessionStorage.getItem(key);
+
+        storageCache.set(key, raw);
+
+        return raw;
+    } catch {
+        return cached;
+    }
+};
+
 const readJson = <T>(key: string): T | null => {
-    const raw = sessionStorage.getItem(key);
+    const raw = readStorage(key);
 
     if (raw === null) {
         return null;
@@ -157,27 +250,59 @@ const readJson = <T>(key: string): T | null => {
         return JSON.parse(raw) as T;
     } catch {
         // Испорченное значение не должно ломать экран: считаем, что данных нет
-        sessionStorage.removeItem(key);
+        writeStorage(key, null);
 
         return null;
     }
 };
 
 const writeJson = (key: string, value: unknown): void => {
-    sessionStorage.setItem(key, JSON.stringify(value));
+    writeStorage(key, JSON.stringify(value));
 };
 
 // Удаляет только ключи биллинга. Вызывается при выходе из аккаунта, чтобы
 // следующий пользователь в этой вкладке не увидел чужие моковые данные.
 export const clearBillingMocks = (): void => {
-    BILLING_KEYS.forEach(key => {
-        try {
-            sessionStorage.removeItem(key);
-        } catch {
-            // Недоступность sessionStorage не должна мешать выходу из аккаунта
-        }
-    });
+    billingSession.abort();
+    billingSession = new AbortController();
+    checkoutTimers.forEach(timer => clearTimeout(timer));
+    checkoutTimers.clear();
+    checkoutListeners.clear();
+    BILLING_KEYS.forEach(key => writeStorage(key, null));
 };
+
+const readBillingState = (): BillingState => {
+    const stored = readJson<BillingState>(STATE_KEY);
+
+    if (stored !== null) {
+        return stored;
+    }
+
+    const legacyCheckouts =
+        readJson<Record<string, LegacyCheckout>>(LEGACY_CHECKOUTS_KEY);
+    const checkouts = Object.fromEntries(
+        Object.entries(legacyCheckouts ?? {}).map(([id, checkout]) => {
+            const migrated: BillingCheckout = {
+                // У старых незавершённых checkout отсутствуют параметры покупки.
+                purchase: null,
+                settlesAt: checkout.createdAt + MOCK_PAYMENT_PROCESSING_MS,
+                result: 'FAILED',
+                status: checkout.paid ? 'PAID' : 'PENDING',
+            };
+
+            return [id, migrated];
+        }),
+    );
+
+    return {
+        checkouts,
+        subscription:
+            readJson<BillingSubscriptionState>(LEGACY_SUBSCRIPTION_KEY) ?? undefined,
+        payments: readJson<BillingPayment[]>(LEGACY_PAYMENTS_KEY) ?? undefined,
+    };
+};
+
+const writeBillingState = (state: BillingState): void => writeJson(STATE_KEY, state);
 
 // --- Каталог тарифов ---
 
@@ -231,27 +356,45 @@ export const readOrInitPaymentMethods = (): BillingPaymentMethod[] => {
 // Неинициализирующее чтение: нужно мутациям (отмена), которые не должны
 // лениво создавать подписку, которой не было.
 export const readSubscriptionState = (): BillingSubscriptionState | null =>
-    readJson<BillingSubscriptionState>(SUBSCRIPTION_KEY);
+    readBillingState().subscription ?? null;
 
 export const writeSubscriptionState = (state: BillingSubscriptionState): void => {
-    writeJson(SUBSCRIPTION_KEY, state);
+    writeBillingState({ ...readBillingState(), subscription: state });
+};
+
+export const isSubscriptionExpired = (subscription: BillingSubscription): boolean =>
+    Date.now() >= Date.parse(subscription.endsAt);
+
+const createSubscription = (
+    id: string,
+    planId: string,
+    durationDays: number,
+    startsAt: Date,
+): BillingSubscription => {
+    const endsAt = new Date(startsAt.getTime() + durationDays * DAY_MS).toISOString();
+
+    return {
+        id: `mock-subscription-${id}`,
+        planId,
+        status: 'ACTIVE',
+        startsAt: startsAt.toISOString(),
+        endsAt,
+        nextPaymentAt: endsAt,
+        canCancel: true,
+    };
 };
 
 const createInitialSubscription = (): BillingSubscription => {
     const startsAt = new Date();
-    const plan = MOCK_PLANS.find(item => item.subscriptionType === 'MONTHLY');
-    const durationDays = plan?.durationDays ?? MOCK_PLANS[0].durationDays;
-    const endsAt = new Date(startsAt.getTime() + durationDays * DAY_MS);
+    const plan =
+        MOCK_PLANS.find(item => item.subscriptionType === 'MONTHLY') ?? MOCK_PLANS[0];
 
-    return {
-        id: `mock-subscription-${startsAt.getTime()}`,
-        planId: plan?.id ?? 'monthly',
-        status: 'ACTIVE',
-        startsAt: startsAt.toISOString(),
-        endsAt: endsAt.toISOString(),
-        nextPaymentAt: endsAt.toISOString(),
-        canCancel: true,
-    };
+    return createSubscription(
+        String(startsAt.getTime()),
+        plan.id,
+        plan.durationDays,
+        startsAt,
+    );
 };
 
 // Единая точка инициализации подписки — симметрично readOrInitPayments.
@@ -273,46 +416,17 @@ export const readOrInitSubscription = (): BillingSubscriptionState => {
     return initial;
 };
 
-// --- Checkout'ы ---
-
-export const readCheckouts = (): BillingCheckouts =>
-    readJson<BillingCheckouts>(CHECKOUTS_KEY) ?? {};
-
-export const writeCheckouts = (checkouts: BillingCheckouts): void => {
-    writeJson(CHECKOUTS_KEY, checkouts);
-};
-
 // --- История платежей ---
-
-export const readPayments = (): BillingPayment[] | null =>
-    readJson<BillingPayment[]>(PAYMENTS_KEY);
-
-export const writePayments = (payments: BillingPayment[]): void => {
-    writeJson(PAYMENTS_KEY, payments);
-};
-
-// Единая точка инициализации истории платежей: и getMyPayments, и успешная
-// оплата читают историю через неё, поэтому результат не зависит от того,
-// открывал ли пользователь «My payments» до покупки.
-export const readOrInitPayments = (): BillingPayment[] => {
-    const stored = readPayments();
-
-    if (stored !== null) {
-        return stored;
-    }
-
-    const initial = MOCK_HAS_PAYMENTS ? createInitialPayments() : [];
-
-    writePayments(initial);
-
-    return initial;
-};
 
 // Стартовая история платежей: генерируется один раз и кладётся в sessionStorage,
 // дальше новые платежи добавляются в начало списка.
 // Упрощение для мока, не бизнес-правило: STRIPE → USD, YOOKASSA → RUB.
 // Пример документа показывает USD/Stripe и RUB/ЮКасса в одной истории.
-export const createInitialPayments = (): BillingPayment[] => {
+const getInitialPayments = (): BillingPayment[] => {
+    if (!MOCK_HAS_PAYMENTS) {
+        return [];
+    }
+
     const subscriptionTypes: readonly BillingSubscriptionType[] = [
         'DAILY',
         'WEEKLY',
@@ -340,4 +454,199 @@ export const createInitialPayments = (): BillingPayment[] => {
             paymentType,
         };
     });
+};
+
+export const readOrInitPayments = (): BillingPayment[] => {
+    const state = readBillingState();
+
+    if (state.payments !== undefined) {
+        return state.payments;
+    }
+
+    const initial = getInitialPayments();
+
+    writeBillingState({ ...state, payments: initial });
+
+    return initial;
+};
+
+const publishCheckoutStatus = (checkoutId: string, status: FinalCheckoutStatus): void => {
+    const event = { type: 'payment.status.changed' as const, checkoutId, status };
+    const sessionSignal = billingSession.signal;
+    const listeners = [...checkoutListeners];
+
+    queueMicrotask(() => {
+        listeners.forEach(listener => {
+            if (sessionSignal.aborted || !checkoutListeners.has(listener)) {
+                return;
+            }
+
+            try {
+                listener(event);
+            } catch (error) {
+                // Остальные подписчики получат событие при ошибке обработчика.
+                // eslint-disable-next-line no-console
+                console.error('Billing mock event listener failed', error);
+            }
+        });
+    });
+};
+
+// Таймер и запрос статуса используют один переход. Подписка, платёж
+// и финальный статус сохраняются одним обновлением до отправки события.
+const settleCheckout = (
+    checkoutId: string,
+    state: BillingState,
+    checkout: BillingCheckout,
+): BillingCheckoutStatus => {
+    if (checkout.status !== 'PENDING' || Date.now() < checkout.settlesAt) {
+        return checkout.status;
+    }
+
+    const timer = checkoutTimers.get(checkoutId);
+
+    if (timer !== undefined) {
+        clearTimeout(timer);
+        checkoutTimers.delete(checkoutId);
+    }
+
+    const { purchase } = checkout;
+    const current = state.subscription?.subscription;
+    let status: FinalCheckoutStatus = 'FAILED';
+
+    if (
+        checkout.result === 'PAID' &&
+        purchase &&
+        (!current || isSubscriptionExpired(current))
+    ) {
+        const paidAt = new Date();
+        const subscription = createSubscription(
+            checkoutId,
+            purchase.planId,
+            purchase.durationDays,
+            paidAt,
+        );
+        const payment: BillingPayment = {
+            id: `mock-payment-${checkoutId}`,
+            paidAt: paidAt.toISOString(),
+            subscriptionEndsAt: subscription.endsAt,
+            price: purchase.price,
+            currency: purchase.currency,
+            subscriptionType: purchase.subscriptionType,
+            paymentType: purchase.provider,
+        };
+
+        state.subscription = { subscription };
+        state.payments = [payment, ...(state.payments ?? getInitialPayments())];
+        status = 'PAID';
+    }
+
+    state.checkouts[checkoutId] = { ...checkout, status };
+    writeBillingState(state);
+    publishCheckoutStatus(checkoutId, status);
+
+    return status;
+};
+
+const scheduleCheckout = (checkoutId: string, checkout: BillingCheckout): void => {
+    if (checkout.status !== 'PENDING' || checkoutTimers.has(checkoutId)) {
+        return;
+    }
+
+    const sessionSignal = billingSession.signal;
+    const timer = setTimeout(() => {
+        if (sessionSignal.aborted) {
+            return;
+        }
+
+        checkoutTimers.delete(checkoutId);
+        reconcileCheckout(checkoutId);
+    }, Math.max(0, checkout.settlesAt - Date.now()));
+
+    checkoutTimers.set(checkoutId, timer);
+};
+
+function reconcileCheckout(checkoutId: string): BillingCheckoutStatus | undefined {
+    const state = readBillingState();
+
+    if (!Object.hasOwn(state.checkouts, checkoutId)) {
+        return undefined;
+    }
+
+    const checkout = state.checkouts[checkoutId];
+    const status = settleCheckout(checkoutId, state, checkout);
+
+    if (status === 'PENDING') {
+        scheduleCheckout(checkoutId, checkout);
+    }
+
+    return status;
+}
+
+const resumePendingCheckouts = (state: BillingState): void => {
+    Object.entries(state.checkouts).forEach(([checkoutId, checkout]) => {
+        scheduleCheckout(checkoutId, checkout);
+    });
+};
+
+const CHECKOUT_ID_WORDS = 4;
+
+export const createBillingCheckout = (
+    plan: BillingPlan,
+    method: BillingPaymentMethod,
+    paymentSucceeds: boolean,
+): string => {
+    const state = readBillingState();
+
+    if (Object.values(state.checkouts).some(checkout => checkout.status === 'PENDING')) {
+        resumePendingCheckouts(state);
+
+        throw new Error('A checkout is already pending');
+    }
+
+    const randomId = crypto.getRandomValues(new Uint32Array(CHECKOUT_ID_WORDS)).join('-');
+    const checkoutId = `mock-checkout-${randomId}`;
+    const checkout: BillingCheckout = {
+        purchase: {
+            planId: plan.id,
+            subscriptionType: plan.subscriptionType,
+            durationDays: plan.durationDays,
+            price: plan.price,
+            currency: plan.currency,
+            paymentMethodId: method.id,
+            provider: method.provider,
+        },
+        settlesAt: Date.now() + MOCK_PAYMENT_PROCESSING_MS,
+        result: paymentSucceeds ? 'PAID' : 'FAILED',
+        status: 'PENDING',
+    };
+
+    state.checkouts[checkoutId] = checkout;
+    writeBillingState(state);
+    scheduleCheckout(checkoutId, checkout);
+
+    return checkoutId;
+};
+
+export const readCheckoutStatus = (checkoutId: string): BillingCheckoutStatus => {
+    const status = reconcileCheckout(checkoutId);
+
+    if (status === undefined) {
+        throw new Error(`Checkout ${checkoutId} not found`);
+    }
+
+    return status;
+};
+
+export const subscribeToBillingMock = (listener: CheckoutListener): (() => void) => {
+    const sessionSignal = billingSession.signal;
+
+    checkoutListeners.add(listener);
+    resumePendingCheckouts(readBillingState());
+
+    return () => {
+        if (!sessionSignal.aborted) {
+            checkoutListeners.delete(listener);
+        }
+    };
 };

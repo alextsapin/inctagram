@@ -18,8 +18,7 @@ export type PaymentMethod = {
     name: string;
 };
 
-// Одна активная подписка пользователя (GET /api/v1/billing/subscription).
-// Подписка всегда одна: накопления подписок в контракте больше нет.
+// Текущая подписка пользователя (GET /api/v1/billing/subscription).
 export type CurrentSubscription = {
     id: string;
     // Название тарифа UI берёт из каталога (usePlans) по id

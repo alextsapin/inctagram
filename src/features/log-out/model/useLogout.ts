@@ -17,17 +17,15 @@ export const useLogout = (): LogoutMutationResult => {
     const queryClient = useQueryClient();
     const router = useRouter();
     const clearClientSession = (): void => {
-        // 1. Стираем Access Token из памяти
-        setAccessToken(null);
-
-        // 2. Полностью чистим кеш запросов (чтобы данные юзера не остались в памяти)
-        queryClient.clear();
-
-        // 3. Чистим моковые данные биллинга: иначе следующий пользователь
-        // в этой вкладке увидит чужую подписку и историю платежей
+        // Инвалидируем операции биллинга этой сессии и очищаем её данные.
         clearBillingMocks();
 
-        // 4. Редирект на страницу логина
+        // Стираем Access Token из памяти
+        setAccessToken(null);
+
+        // Полностью чистим кеш запросов (чтобы данные юзера не остались в памяти)
+        queryClient.clear();
+
         // replace() не даст вернуться назад кнопкой "Назад" в браузере
         router.replace('/sign-in');
     };

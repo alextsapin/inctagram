@@ -8,13 +8,9 @@ import { subscriptionApi } from '../api/subscriptionApi';
 import type { CheckoutStatusResponse } from './types';
 
 /**
- * Разовая сверка статуса оплаты через `GET /api/v1/billing/checkout/{checkoutId}`.
- *
- * Без polling, без тайм-аута и без `recheckStatus`: документ прямо запрещает
- * старый цикл опроса каждые 2 секунды и трактовку 20 секунд как границы оплаты.
- * Повторная сверка — новый вызов хука (например, по кнопке Retry).
- *
- * `checkoutId === null` — оплата ещё не создана, запрос не уходит.
+ * Сверка статуса при открытии экрана, возвращении на вкладку и восстановлении
+ * соединения. Для ручной сверки используется `refetch()`. Без checkoutId
+ * запрос отключён. `PENDING` сохраняет смысл «платёж обрабатывается».
  */
 export const useCheckoutStatus = (
     checkoutId: string | null,
@@ -22,12 +18,17 @@ export const useCheckoutStatus = (
     useQuery({
         queryKey: subscriptionQueryKeys.checkout(checkoutId ?? ''),
         queryFn: ({ signal }) => {
-            if (checkoutId === null) {
+            if (!checkoutId) {
                 throw new Error('checkoutId is required');
             }
 
             return subscriptionApi.getCheckoutStatus(checkoutId, signal);
         },
-        enabled: checkoutId !== null,
+        enabled: Boolean(checkoutId),
+        staleTime: 0,
+        refetchOnMount: true,
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
+        refetchInterval: false,
         retry: false,
     });

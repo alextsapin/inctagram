@@ -1,34 +1,28 @@
 # Подписки и платежи
 
-Платный аккаунт (Stripe/ЮКасса). Бэкенд эндпоинтов `/api/v1/billing` ещё не
-добавил, поэтому весь data-layer работает на моках. UI в этой задаче нет:
-экраны выбора тарифа, оплаты, текущей подписки и истории платежей используют
-готовые типы, функции и хуки.
-
-Контракт — согласованный документ Sprint 06 плюс два пункта, подтверждённые
-напрямую с бэкенд-лидом: путь отмены подписки без `id` в URL и поле
-`checkoutUrl` в ответе `createCheckout`. Остальные места, помеченные в
-документе как «проект, а не утверждённые endpoints», в коде отмечены
-комментарием `ЧЕРНОВИК` и перечислены в разделе «Открытые вопросы».
+Слой данных платного аккаунта поддерживает Stripe и ЮКассу и сейчас работает
+на моках. Для интеграции с backend подтверждены путь отмены подписки без ID
+и поле `checkoutUrl` в ответе `createCheckout`. Остальные детали DTO и событий
+нужно сверить с backend перед переключением на реальные запросы.
 
 ## Где что лежит
 
-| Что | Где |
-| --- | --- |
-| Типы подписки, тарифов и оплаты | `src/entities/subscription/model/types.ts` |
-| Форма SSE-события | `src/entities/subscription/model/events.ts` |
-| Каталог тарифов | `src/entities/subscription/api/plansApi.ts` |
-| Способы оплаты | `src/entities/subscription/api/paymentMethodsApi.ts` |
-| Запросы подписки и checkout | `src/entities/subscription/api/subscriptionApi.ts` |
-| Моки подписки | `src/entities/subscription/api/mocks.ts` |
-| Общее состояние моков биллинга | `src/shared/api/mocks/billing.ts` |
-| Ключи запросов | `src/entities/subscription/api/queryKeys.ts` |
-| Хуки подписки | `src/entities/subscription/model/use*.ts` |
-| Типы платежей | `src/entities/payment/model/types.ts` |
-| Запрос истории платежей | `src/entities/payment/api/paymentApi.ts` |
-| Моки платежей | `src/entities/payment/api/mocks.ts` |
-| Хук истории платежей | `src/entities/payment/model/useMyPayments.ts` |
-| Формат даты `dd.MM.yyyy` | `formatNumericDate` в `src/shared/lib/formatDate.ts` |
+| Что                             | Где                                                  |
+| ------------------------------- | ---------------------------------------------------- |
+| Типы подписки, тарифов и оплаты | `src/entities/subscription/model/types.ts`           |
+| Форма SSE-события               | `src/entities/subscription/model/events.ts`          |
+| Каталог тарифов                 | `src/entities/subscription/api/plansApi.ts`          |
+| Способы оплаты                  | `src/entities/subscription/api/paymentMethodsApi.ts` |
+| Запросы подписки и checkout     | `src/entities/subscription/api/subscriptionApi.ts`   |
+| Моки подписки                   | `src/entities/subscription/api/mocks.ts`             |
+| Общее состояние моков биллинга  | `src/shared/api/mocks/billing.ts`                    |
+| Ключи запросов                  | `src/entities/subscription/api/queryKeys.ts`         |
+| Хуки подписки                   | `src/entities/subscription/model/use*.ts`            |
+| Типы платежей                   | `src/entities/payment/model/types.ts`                |
+| Запрос истории платежей         | `src/entities/payment/api/paymentApi.ts`             |
+| Моки платежей                   | `src/entities/payment/api/mocks.ts`                  |
+| Хук истории платежей            | `src/entities/payment/model/useMyPayments.ts`        |
+| Формат даты `dd.MM.yyyy`        | `formatNumericDate` в `src/shared/lib/formatDate.ts` |
 
 Публичный API слайсов — только через `@/entities/subscription` и
 `@/entities/payment`.
@@ -37,13 +31,13 @@
 
 `Plan`:
 
-| Поле | Тип | Что это |
-| --- | --- | --- |
-| `id` | `string` | Идентификатор тарифа |
-| `subscriptionType` | `DAILY \| WEEKLY \| MONTHLY` | Категория тарифа |
-| `durationDays` | `number` | Длительность тарифа в днях — свойство тарифа |
-| `price` | `number` | Цена |
-| `currency` | `string` | Валюта |
+| Поле               | Тип                          | Что это                                      |
+| ------------------ | ---------------------------- | -------------------------------------------- |
+| `id`               | `string`                     | Идентификатор тарифа                         |
+| `subscriptionType` | `DAILY \| WEEKLY \| MONTHLY` | Категория тарифа                             |
+| `durationDays`     | `number`                     | Длительность тарифа в днях — свойство тарифа |
+| `price`            | `number`                     | Цена                                         |
+| `currency`         | `string`                     | Валюта                                       |
 
 Демо-каталог (`MOCK_PLANS` в `src/shared/api/mocks/billing.ts`): $10/1 день,
 $50/7 дней, $100/месяц. Цены живут только в моковом каталоге, в рабочей
@@ -55,121 +49,145 @@ $50/7 дней, $100/месяц. Цены живут только в моков�
 
 `PaymentMethod`:
 
-| Поле | Тип | Что это |
-| --- | --- | --- |
-| `id` | `string` | Опаковый id каталога, например `stripe` |
-| `provider` | `STRIPE \| YOOKASSA` | Платёжная система |
-| `name` | `string` | Отображаемое имя: `Stripe`, `ЮКасса` |
+| Поле       | Тип                  | Что это                                 |
+| ---------- | -------------------- | --------------------------------------- |
+| `id`       | `string`             | Опаковый id каталога, например `stripe` |
+| `provider` | `STRIPE \| YOOKASSA` | Платёжная система                       |
+| `name`     | `string`             | Отображаемое имя: `Stripe`, `ЮКасса`    |
 
 `getPaymentMethods(planId?)` и `usePaymentMethods(planId?)` принимают
 необязательный `planId`: документ допускает зависимость методов от тарифа
 («с параметром тарифа при необходимости»), но не описывает её. `planId`
 входит в ключ `paymentMethodQueryKeys.byPlan(planId)`.
 
-PayPal в контракте не участвует — заменён на `YOOKASSA`. Список платёжных
-систем в бизнес-логике не хардкодится: он есть только в моковом каталоге.
-
 ## Текущая подписка
 
-Подписка всегда одна — накопления подписок и модели «старт новой от `endsAt`
-предыдущей» больше нет.
+У пользователя может действовать только одна подписка. В моках отменённая
+подписка сохраняет доступ до `endsAt`, после чего покупка снова доступна.
 
 `CurrentSubscription`:
 
-| Поле | Тип | Что это |
-| --- | --- | --- |
-| `id` | `string` | Идентификатор подписки |
-| `planId` | `string` | Название тарифа UI берёт из каталога (`usePlans`) по `id` |
-| `status` | `ACTIVE \| CANCELLED` | Статус |
-| `startsAt` | `string` | Начало, ISO 8601 |
-| `endsAt` | `string` | Окончание, ISO 8601 |
-| `nextPaymentAt` | `string \| null` | Следующее списание; `null` при `CANCELLED` |
-| `canCancel` | `boolean` | Приходит с бэкенда, фронт не вычисляет |
+| Поле            | Тип                   | Что это                                                   |
+| --------------- | --------------------- | --------------------------------------------------------- |
+| `id`            | `string`              | Идентификатор подписки                                    |
+| `planId`        | `string`              | Название тарифа UI берёт из каталога (`usePlans`) по `id` |
+| `status`        | `ACTIVE \| CANCELLED` | Статус                                                    |
+| `startsAt`      | `string`              | Начало, ISO 8601                                          |
+| `endsAt`        | `string`              | Окончание, ISO 8601                                       |
+| `nextPaymentAt` | `string \| null`      | Следующее списание; `null` при `CANCELLED`                |
+| `canCancel`     | `boolean`             | Приходит с бэкенда, фронт не вычисляет                    |
 
 `CurrentSubscriptionResponse`:
 
-| Поле | Тип | Что это |
-| --- | --- | --- |
-| `subscription` | `CurrentSubscription \| null` | Подписка или `null` |
-| `canPurchase` | `boolean` | Независимый флаг backend, не выводится из `status` |
+| Поле           | Тип                           | Что это                                                               |
+| -------------- | ----------------------------- | --------------------------------------------------------------------- |
+| `subscription` | `CurrentSubscription \| null` | Подписка или `null`                                                   |
+| `canPurchase`  | `boolean`                     | Самостоятельный флаг доступности покупки, который UI читает из ответа |
 
 `useCurrentSubscription()` — `useQuery` с ключом
 `subscriptionQueryKeys.current()`.
 
 ## Отмена подписки
 
-ПОДТВЕРЖДЕНО: путь без `id` в URL, сигнатура без аргументов.
+-   `subscriptionApi.cancelSubscription()` отправляет `POST /api/v1/billing/subscription/cancel` без ID и тела запроса.
+-   `useCancelSubscription()` — мутация без аргументов, в `onSuccess`
+    инвалидирует `subscriptionQueryKeys.current()`.
 
-- `subscriptionApi.cancelSubscription()` — `POST /api/v1/billing/subscription/cancel`;
-- `useCancelSubscription()` — мутация без аргументов, в `onSuccess`
-  инвалидирует `subscriptionQueryKeys.current()`.
-
-Мок `cancelMockSubscription()` читает состояние через
-`readSubscriptionState()` (не `readOrInitSubscription()`): мутация не должна
-лениво создавать подписку, которой не было. Если состояния нет или подписки
-нет — честная ошибка `Subscription cannot be cancelled`. Повторная отмена
-идемпотентна: при `status: CANCELLED` ничего не делает.
-
-ЧЕРНОВИК: при отмене `status → CANCELLED`, `nextPaymentAt → null`, `endsAt`
-не меняется (доступ сохраняется до конца оплаченного периода).
+Мок возвращает ошибку `Subscription cannot be cancelled`, если подписки нет,
+срок истёк или `canCancel` запрещает отмену. Успешная отмена выставляет
+`CANCELLED` и `nextPaymentAt: null`, сохраняя оплаченный период до `endsAt`.
+Повторная отмена до истечения периода идемпотентна.
 
 ## Checkout
 
-`CreateCheckoutDto`: `{ planId, paymentMethodId }`.
+`CreateCheckoutDto` передаёт `planId` и `paymentMethodId`. Сумму реального
+платежа определяет backend.
 
 `CheckoutResponse`:
 
-| Поле | Тип | Что это |
-| --- | --- | --- |
-| `checkoutId` | `string` | ЧЕРНОВИК: не показан на диаграмме согласования, нужен для сверки с SSE |
-| `checkoutUrl` | `string` | ПОДТВЕРЖДЕНО: именно `checkoutUrl`, не `url` |
+| Поле          | Тип      | Что это                                                        |
+| ------------- | -------- | -------------------------------------------------------------- |
+| `checkoutId`  | `string` | Рабочее поле для сверки платежа, ожидает подтверждения backend |
+| `checkoutUrl` | `string` | Подтверждённое поле со ссылкой на оплату                       |
 
 `isMockCheckoutUrl(checkoutUrl)` проверяет адрес на основе `checkoutUrl` и
 `USE_MOCKS`. Мок возвращает `{ checkoutId, checkoutUrl: '/mock-checkout/...' }`.
 
-`createMockCheckout` проверяет (бросает `Error`, как 409 у бэкенда):
-неизвестный `planId`, неизвестный `paymentMethodId`, `canPurchase === false`.
+Мок разрешает только один `PENDING` checkout в сессии и проверяет
+`canPurchase`, тариф и метод оплаты. Каждый checkout получает случайный ID
+и снимок параметров покупки с ID и категорией тарифа, длительностью, ценой,
+валютой, ID метода и провайдером. Подписка и платёж создаются из снимка, в том
+числе если тариф или метод успели изменить либо удалить.
+
+Checkout начинается в `PENDING` и переходит в `PAID` или `FAILED`. Таймер и
+ручная сверка используют одну операцию завершения. При успехе финальный статус,
+подписка и платёж сохраняются вместе. Повторная сверка возвращает сохранённый
+статус. После `FAILED` можно повторить покупку при выполнении остальных условий.
 
 ## Сверка статуса оплаты
 
-`useCheckoutStatus(checkoutId)` — простой `useQuery` без polling, без
-тайм-аута и без `recheckStatus`. Документ прямо запрещает старый цикл опроса
-каждые 2 секунды и трактовку 20 секунд как границы оплаты. Повторная сверка —
-новый вызов хука (например, по кнопке Retry).
+`useCheckoutStatus(checkoutId)` использует `staleTime: 0` и обновляет статус
+при открытии экрана, возвращении на вкладку и восстановлении соединения.
+Для кнопки повторной сверки используется `refetch()` из результата хука.
+Без `checkoutId` запрос отключён. Постоянный polling отключён, а длительный
+`PENDING` означает, что платёж всё ещё обрабатывается.
 
-`AbortSignal` прокидывается и в `subscriptionApi.getCheckoutStatus`, и в
-`getMockCheckoutStatus`: мок бросает `DOMException('Aborted', 'AbortError')`,
-если signal уже отменён на входе или становится отменён во время имитации
-задержки. Это защита от гонки при нескольких ручных Retry подряд.
+`subscriptionApi.getCheckoutStatus(checkoutId, signal)` принимает
+`AbortSignal` в обоих режимах. В моках отмена прерывает запрос статуса и
+освобождает таймер его сетевой задержки. Моковый платёж продолжает обработку.
 
-## SSE-события
+## Имитация SSE для BLD-172
 
-`BillingEvent` (`src/entities/subscription/model/events.ts`) — только форма
-данных. Адрес `GET /api/v1/billing/events` ПОДТВЕРЖДЁН. Сам транспорт
-(`EventSource`, reconnect, cleanup, закрытие при logout) — задача 6.
+`subscribeToMockBillingEvents(listener)` экспортируется из
+`@/entities/subscription` и возвращает функцию отписки. Обработчик получает
+одно событие `BillingEvent` с типом `payment.status.changed` и финальным
+статусом после записи результата. Отписка освобождает обработчик. Logout
+освобождает все обработчики и останавливает таймеры сессии.
 
-ЧЕРНОВИК: единственный известный тип события — `payment.status.changed`.
+```tsx
+import { useEffect } from 'react';
 
-При получении `BillingEvent` нужно вызвать `getCheckoutStatus(event.checkoutId)`
-для сверки — не доверять событию вслепую («не активировать Business по данным
-клиента»). Если подтверждён `PAID` — инвалидировать
-`subscriptionQueryKeys.current()`, `paymentQueryKeys.all`, а также профиль и
-токен (это ответственность задач 6/7; `profile` — не наша сущность, функцию
-здесь не пишем).
+import { subscribeToMockBillingEvents, useCheckoutStatus } from '@/entities/subscription';
+
+function useBillingCheckout(checkoutId: string | null) {
+    const checkout = useCheckoutStatus(checkoutId);
+    const { refetch } = checkout;
+
+    useEffect(() => {
+        if (!checkoutId) return undefined;
+
+        return subscribeToMockBillingEvents(event => {
+            if (event.checkoutId === checkoutId) void refetch();
+        });
+    }, [checkoutId, refetch]);
+
+    return checkout;
+}
+```
+
+При повторном открытии страницы подписка на события возобновляет обработку
+сохранённых `PENDING` checkout. Запрос статуса также восстанавливает
+обработку и возвращает результат уже завершившегося платежа. Пропущенные
+события восстанавливаются сверкой статуса. После подтверждения `PAID`
+BLD-172 сможет обновить текущую подписку, историю, профиль и токен.
+
+Форма `BillingEvent` предварительная. Для backend подтверждён адрес
+`GET /api/v1/billing/events`. Реальный транспорт, авторизация и reconnect
+относятся к BLD-172.
 
 ## История платежей
 
 `Payment`:
 
-| Поле | Тип | Что это |
-| --- | --- | --- |
-| `id` | `string` | Идентификатор платежа |
-| `paidAt` | `string` | Дата оплаты, ISO 8601 |
-| `subscriptionEndsAt` | `string` | Окончание оплаченной подписки, ISO 8601 |
-| `price` | `number` | Сумма |
-| `currency` | `string` | Валюта |
-| `subscriptionType` | `DAILY \| WEEKLY \| MONTHLY` | Замороженная категория, не ссылка на `planId` |
-| `paymentType` | `STRIPE \| YOOKASSA` | Способ оплаты |
+| Поле                 | Тип                          | Что это                                       |
+| -------------------- | ---------------------------- | --------------------------------------------- |
+| `id`                 | `string`                     | Идентификатор платежа                         |
+| `paidAt`             | `string`                     | Дата оплаты, ISO 8601                         |
+| `subscriptionEndsAt` | `string`                     | Окончание оплаченной подписки, ISO 8601       |
+| `price`              | `number`                     | Сумма                                         |
+| `currency`           | `string`                     | Валюта                                        |
+| `subscriptionType`   | `DAILY \| WEEKLY \| MONTHLY` | Замороженная категория, не ссылка на `planId` |
+| `paymentType`        | `STRIPE \| YOOKASSA`         | Способ оплаты                                 |
 
 `useMyPayments(page, pageSize)` — история платежей с
 `placeholderData: keepPreviousData`, чтобы таблица не мигала при смене
@@ -190,72 +208,78 @@ PayPal в контракте не участвует — заменён на `YO
 
 Переключатели в `src/shared/api/mocks/billing.ts`:
 
-- `MOCK_HAS_SUBSCRIPTION` — есть ли подписка в начальном состоянии;
-- `MOCK_HAS_PLANS` — есть ли каталог тарифов (`false` — пустой каталог);
-- `MOCK_HAS_PAYMENT_METHODS` — есть ли способы оплаты (`false` — пустой список);
-- `MOCK_HAS_PAYMENTS` — `false` даёт пустую историю.
+-   `MOCK_HAS_SUBSCRIPTION` — есть ли подписка в начальном состоянии;
+-   `MOCK_HAS_PLANS` — есть ли каталог тарифов (`false` — пустой каталог);
+-   `MOCK_HAS_PAYMENT_METHODS` — есть ли способы оплаты (`false` — пустой список);
+-   `MOCK_HAS_PAYMENTS` — `false` даёт пустую историю.
 
 Переключатели в `src/entities/subscription/api/mocks.ts`:
 
-- `MOCK_PAYMENT_SUCCEEDS` — пройдёт ли оплата. `false` — статус всегда `FAILED`;
-- `MOCK_CANCEL_SUBSCRIPTION_FAILS` — `true` заставляет отмену бросать ошибку
-  (для проверки отката UI).
+-   `MOCK_PAYMENT_SUCCEEDS` задаёт исход новых checkout. При `false` они
+    переходят из `PENDING` в `FAILED` после завершения обработки.
+-   `MOCK_CANCEL_SUBSCRIPTION_FAILS` — `true` заставляет отмену бросать ошибку
+    (для проверки отката UI).
 
-Начальное состояние создаётся в общих функциях `readOrInitSubscription()`,
-`readOrInitPlans()`, `readOrInitPaymentMethods()` и `readOrInitPayments()`. Их
-вызывают и запросы, и успешная оплата, поэтому результат не зависит от того,
-что сработало раньше. Отдельно есть неинициализирующее чтение
-`readSubscriptionState()` — только для мутаций.
+Состояние хранится в `sessionStorage` под ключами `inctagram:billing:*`. При
+недоступности хранилища текущая вкладка использует память. Logout отменяет
+запущенные операции через сигнал сессии до чтения или записи, удаляет ключи
+биллинга и очищает QueryClient и Access Token. Остальные ключи
+`sessionStorage` остаются доступными.
 
-Состояние хранится в `sessionStorage` (ключи `inctagram:billing:*`). При выходе
-из аккаунта `useLogout` вызывает `clearBillingMocks()`: функция удаляет только
-ключи биллинга, остальные данные `sessionStorage` не трогает.
+При переходе со старой версии сохраняются подписка, история и статус
+оплаченных checkout. У ранее созданного незавершённого checkout нет
+исходного снимка покупки, поэтому мок завершает его с `FAILED` и разрешает
+создать новый.
 
 ### Сценарии моков
 
-- без подписки (`MOCK_HAS_SUBSCRIPTION = false`);
-- действующая подписка;
-- отмена успешна / ошибка (`MOCK_CANCEL_SUBSCRIPTION_FAILS`);
-- обработка платежа: `PENDING`, ускоренная имитация «5–10 минут»
-  (`MOCK_PAYMENT_PROCESSING_MS`);
-- `PAID` / `FAILED` (`MOCK_PAYMENT_SUCCEEDS`);
-- пустая история (`MOCK_HAS_PAYMENTS = false`);
-- пустой каталог тарифов (`MOCK_HAS_PLANS = false`);
-- отсутствие способов оплаты (`MOCK_HAS_PAYMENT_METHODS = false`);
-- истечение подписки по `endsAt`: при чтении `subscription: null`,
-  `canPurchase: true`;
-- повторная оплата другого тарифа после истечения не портит историю.
+-   без подписки (`MOCK_HAS_SUBSCRIPTION = false`);
+-   действующая подписка;
+-   отмена успешна / ошибка (`MOCK_CANCEL_SUBSCRIPTION_FAILS`);
+-   обработка платежа `PENDING` в течение `MOCK_PAYMENT_PROCESSING_MS`;
+-   `PAID` / `FAILED` (`MOCK_PAYMENT_SUCCEEDS`);
+-   пустая история (`MOCK_HAS_PAYMENTS = false`);
+-   пустой каталог тарифов (`MOCK_HAS_PLANS = false`);
+-   отсутствие способов оплаты (`MOCK_HAS_PAYMENT_METHODS = false`);
+-   истечение подписки по `endsAt`: при чтении `subscription: null`,
+    `canPurchase: true`;
+-   повторная оплата другого тарифа после истечения не портит историю.
 
-ЧЕРНОВИК: `canPurchase` становится `true` только когда `subscription === null`.
-Сама по себе отмена (`status: CANCELLED`, но `endsAt` ещё не наступил) покупку
-немедленно не разблокирует.
-
-В стартовой истории 55 платежей смешаны валюты: упрощение для мока —
-`STRIPE → USD`, `YOOKASSA → RUB` (не бизнес-правило). При успешной оплате
-`getMockCheckoutStatus` находит `Plan` по `checkout.planId` и `PaymentMethod`
-по `checkout.paymentMethodId` и использует их `price`/`currency`/
-`subscriptionType`/`provider` для записи платежа.
+В моках `canPurchase` становится `true` после окончания оплаченного
+периода. Ограничение параллельных checkout проверяется при создании платежа.
+Демонстрационная история содержит примеры USD/Stripe и RUB/ЮКасса. Запись
+нового платежа содержит сумму и валюту из снимка checkout.
 
 ### Как перейти на реальный бэкенд
 
 1. Поставить `USE_MOCKS = false` в `subscriptionApi.ts`, `plansApi.ts`,
    `paymentMethodsApi.ts` и `paymentApi.ts`.
-2. Удалить `mocks.ts` в обеих сущностях и `src/shared/api/mocks/billing.ts`.
-3. Убрать вызов `clearBillingMocks()` из `useLogout`.
-4. Проверить пути и DTO по Swagger, когда бэкенд добавит `/api/v1/billing`.
+2. Проверить пути, DTO и формат событий по Swagger и согласовать открытые вопросы.
+3. После перехода удалить моки, имитацию SSE и вызов `clearBillingMocks()`.
+
+## Регрессионные тесты
+
+```bash
+pnpm install --frozen-lockfile
+pnpm test:billing
+```
+
+Тесты используют встроенный `node:test`, управляемое время и память вместо
+браузерного хранилища. Они проверяют публичные API подписки и истории,
+восстановление checkout, события и изоляцию сессий без запуска backend.
 
 ## Открытые вопросы
 
-- **Отмена**: немедленно или в конце периода доступ? Возвраты? Когда
-  разрешена покупка другого тарифа? (путь/сигнатура сами по себе
-  подтверждены — вопрос только в бизнес-правиле после отмены)
-- **Каталог и валюта**: идентификаторы тарифов, период, денежные единицы
-  (minor units или decimal); провайдеры на пользователя или на тариф.
-- **Checkout**: ПОДТВЕРЖДЕНО — `checkoutUrl`, путь
-  `POST /api/v1/billing/checkout`; ОТКРЫТО — входит ли `checkoutId` в тот же
-  ответ, формат возврата, идемпотентность, допустимые HTTPS origins,
-  email-подтверждение.
-- **SSE**: ПОДТВЕРЖДЁН адрес `GET /api/v1/billing/events`; ОТКРЫТО —
-  авторизация (Bearer не работает в нативном `EventSource`), полный набор
-  типов событий, reconnect, влияние на токен и `accountType`.
-- **Готовность** Billing API, тестовых оплат Stripe/ЮKassa, ответственные QA.
+-   **Отмена**: немедленно или в конце периода доступ? Возвраты? Когда
+    разрешена покупка другого тарифа? (путь/сигнатура сами по себе
+    подтверждены — вопрос только в бизнес-правиле после отмены)
+-   **Каталог и валюта**: идентификаторы тарифов, период, денежные единицы
+    (minor units или decimal); провайдеры на пользователя или на тариф.
+-   **Checkout**: ПОДТВЕРЖДЕНО — `checkoutUrl`, путь
+    `POST /api/v1/billing/checkout`; ОТКРЫТО — входит ли `checkoutId` в тот же
+    ответ, формат возврата, идемпотентность, допустимые HTTPS origins,
+    email-подтверждение.
+-   **SSE**: ПОДТВЕРЖДЁН адрес `GET /api/v1/billing/events`; ОТКРЫТО —
+    авторизация (Bearer не работает в нативном `EventSource`), полный набор
+    типов событий, reconnect, влияние на токен и `accountType`.
+-   **Готовность** Billing API, тестовых оплат Stripe/ЮKassa, ответственные QA.

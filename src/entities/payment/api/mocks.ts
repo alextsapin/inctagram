@@ -1,4 +1,4 @@
-import { delay, MOCK_DELAY_MS, readOrInitPayments } from '@/shared/api/mocks/billing';
+import { readOrInitPayments, runBillingMock } from '@/shared/api/mocks/billing';
 
 import type { GetMyPaymentsParams, MyPaymentsResponse } from '../model/types';
 
@@ -7,21 +7,20 @@ import type { GetMyPaymentsParams, MyPaymentsResponse } from '../model/types';
 export { MOCK_HAS_PAYMENTS } from '@/shared/api/mocks/billing';
 
 // GET /api/v1/billing/payments?page=&pageSize=
-export const getMockMyPayments = async ({
+export const getMockMyPayments = ({
     page,
     pageSize,
-}: GetMyPaymentsParams): Promise<MyPaymentsResponse> => {
-    await delay(MOCK_DELAY_MS);
+}: GetMyPaymentsParams): Promise<MyPaymentsResponse> =>
+    runBillingMock(() => {
+        const payments = readOrInitPayments();
+        const start = (page - 1) * pageSize;
+        const totalCount = payments.length;
 
-    const payments = readOrInitPayments();
-    const start = (page - 1) * pageSize;
-    const totalCount = payments.length;
-
-    return {
-        items: payments.slice(start, start + pageSize),
-        page,
-        pageSize,
-        pagesCount: Math.ceil(totalCount / pageSize),
-        totalCount,
-    };
-};
+        return {
+            items: payments.slice(start, start + pageSize),
+            page,
+            pageSize,
+            pagesCount: Math.ceil(totalCount / pageSize),
+            totalCount,
+        };
+    });

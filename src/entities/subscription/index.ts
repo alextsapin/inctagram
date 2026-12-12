@@ -1,4 +1,8 @@
-export { isMockCheckoutUrl, subscriptionApi } from './api/subscriptionApi';
+export {
+    isMockCheckoutUrl,
+    subscribeToMockBillingEvents,
+    subscriptionApi,
+} from './api/subscriptionApi';
 export { plansApi } from './api/plansApi';
 export { paymentMethodsApi } from './api/paymentMethodsApi';
 export {

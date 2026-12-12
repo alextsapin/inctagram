@@ -1,5 +1,7 @@
 import { instance } from '@/shared/api';
+import { subscribeToBillingMock } from '@/shared/api/mocks/billing';
 
+import type { BillingEvent } from '../model/events';
 import type {
     CheckoutResponse,
     CheckoutStatusResponse,
@@ -25,6 +27,10 @@ const MOCK_CHECKOUT_URL_PREFIX = '/mock-checkout/';
 
 export const isMockCheckoutUrl = (checkoutUrl: string): boolean =>
     USE_MOCKS && checkoutUrl.startsWith(MOCK_CHECKOUT_URL_PREFIX);
+
+export const subscribeToMockBillingEvents = (
+    listener: (event: BillingEvent) => void,
+): (() => void) => (USE_MOCKS ? subscribeToBillingMock(listener) : () => {});
 
 export const subscriptionApi = {
     // GET /api/v1/billing/subscription — одна подписка и флаг canPurchase.
