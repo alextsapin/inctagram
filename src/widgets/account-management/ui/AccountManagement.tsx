@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 
 import { usePlans, useCurrentSubscription, type Plan } from '@/entities/subscription';
+import { PaymentButtons, PaymentResult } from '@/features/manage-subscription';
 import { Button } from '@/shared/ui/button';
 import { RadioGroup } from '@/shared/ui/radio';
 import { Skeleton } from '@/shared/ui/skeleton';
@@ -48,6 +49,7 @@ export const AccountManagement = (): React.JSX.Element => {
     const [selectedType, setSelectedType] = useState('PERSONAL');
     // null: пользователь ещё не выбирал тариф
     const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+    const [preferredMethod, setPreferredMethod] = useState<string>();
 
     // id заголовков: по ним скринридер называет группы радиокнопок
     const typeTitleId = useId();
@@ -57,6 +59,12 @@ export const AccountManagement = (): React.JSX.Element => {
     const handleRetry = (): void => {
         subscriptionQuery.refetch();
         plansQuery.refetch();
+    };
+
+    const handleBackToPayment = (planId: string, methodId: string): void => {
+        setSelectedType('BUSINESS');
+        setSelectedPlanId(planId);
+        setPreferredMethod(methodId);
     };
 
     // Содержимое вкладки: загрузка, ошибка или выбор типа аккаунта и тарифа.
@@ -179,11 +187,13 @@ export const AccountManagement = (): React.JSX.Element => {
                             )}
                         </div>
 
-                        {/* TODO: PaymentButtons, задача «Платёжный интерфейс и интеграция с Billing API».
-                            Пропсы: plan={selectedPlan} и preferredMethod, способ оплаты, который
-                            вернуть после «Back to payment». Способы оплаты для тарифа и обработку
-                            PENDING делает сам PaymentButtons. Показывать только когда selectedPlan
-                            есть: без тарифа платить нечего */}
+                        {selectedPlan && (
+                            <PaymentButtons
+                                key={JSON.stringify(selectedPlan)}
+                                plan={selectedPlan}
+                                preferredMethod={preferredMethod}
+                            />
+                        )}
                     </section>
                 )}
             </>
@@ -193,13 +203,7 @@ export const AccountManagement = (): React.JSX.Element => {
     return (
         <div className={css.root}>
             {renderContent()}
-
-            {/* TODO: PaymentResult, задача «Платёжный интерфейс и интеграция с Billing API».
-                Стоит вне renderContent: окно должно открыться при любом выбранном типе,
-                во время загрузки и при ошибке. Проп onBack(planId, methodId) для
-                «Back to payment»: включить Business (setSelectedType('BUSINESS')),
-                вернуть тариф (setSelectedPlanId(planId)) и способ оплаты. Если тарифа
-                уже нет в каталоге, selectedPlan сам станет первым тарифом */}
+            <PaymentResult onBack={handleBackToPayment} />
         </div>
     );
 };

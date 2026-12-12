@@ -11,6 +11,7 @@ import {
     type BillingPlan,
 } from '@/shared/api/mocks/billing';
 
+import { CheckoutCreationRejected } from '../model/checkoutCreation';
 import type {
     CheckoutResponse,
     CheckoutStatusResponse,
@@ -136,12 +137,16 @@ export const cancelMockSubscription = (): Promise<void> =>
     });
 
 // POST /api/v1/billing/checkout
-export const createMockCheckout = (dto: CreateCheckoutDto): Promise<CheckoutResponse> =>
+export const createMockCheckout = (
+    dto: CreateCheckoutDto,
+    attemptId?: string,
+    signal?: AbortSignal,
+): Promise<CheckoutResponse> =>
     runBillingMock(() => {
         const plan = readOrInitPlans().find(item => item.id === dto.planId);
 
         if (plan === undefined) {
-            throw new Error(`Unknown plan: ${dto.planId}`);
+            throw new CheckoutCreationRejected(`Unknown plan: ${dto.planId}`);
         }
 
         const paymentMethod = readOrInitPaymentMethods().find(
@@ -149,21 +154,24 @@ export const createMockCheckout = (dto: CreateCheckoutDto): Promise<CheckoutResp
         );
 
         if (paymentMethod === undefined) {
-            throw new Error(`Unknown payment method: ${dto.paymentMethodId}`);
+            throw new CheckoutCreationRejected(
+                `Unknown payment method: ${dto.paymentMethodId}`,
+            );
         }
 
         if (!readCurrentSubscriptionResponse().canPurchase) {
-            throw new Error('Subscription purchase is not available');
+            throw new CheckoutCreationRejected('Subscription purchase is not available');
         }
 
         const checkoutId = createBillingCheckout(
             plan,
             paymentMethod,
             MOCK_PAYMENT_SUCCEEDS,
+            attemptId,
         );
 
         return { checkoutId, checkoutUrl: `/mock-checkout/${checkoutId}` };
-    });
+    }, signal);
 
 // GET /api/v1/billing/checkout/{checkoutId}
 export const getMockCheckoutStatus = (

@@ -70,6 +70,7 @@ type FinalCheckoutStatus = 'PAID' | 'FAILED';
 type BillingCheckoutStatus = 'PENDING' | FinalCheckoutStatus;
 
 type BillingCheckout = {
+    attemptId?: string;
     purchase: PurchaseSnapshot | null;
     settlesAt: number;
     result: FinalCheckoutStatus;
@@ -149,6 +150,7 @@ export const MOCK_PAYMENT_METHODS: readonly BillingPaymentMethod[] = [
 
 // Ключи sessionStorage: состояние живёт одну сессию вкладки и не теряется
 // между рендерами и переходами по страницам.
+const OWNER_KEY = 'inctagram:billing:owner';
 const STATE_KEY = 'inctagram:billing:state';
 const PLANS_KEY = 'inctagram:billing:plans';
 const PAYMENT_METHODS_KEY = 'inctagram:billing:payment-methods';
@@ -159,6 +161,7 @@ const LEGACY_PAYMENTS_KEY = 'inctagram:billing:payments';
 // Все ключи модуля — для clearBillingMocks. Чужие ключи sessionStorage
 // не трогаем.
 const BILLING_KEYS = [
+    OWNER_KEY,
     STATE_KEY,
     PLANS_KEY,
     PAYMENT_METHODS_KEY,
@@ -178,26 +181,37 @@ export const runBillingMock = async <T>(
     requestSignal?: AbortSignal,
 ): Promise<T> => {
     const sessionSignal = billingSession.signal;
-    const signal = requestSignal
-        ? AbortSignal.any([sessionSignal, requestSignal])
-        : sessionSignal;
+    const signals = requestSignal ? [sessionSignal, requestSignal] : [sessionSignal];
+    const checkForAbort = (): void => {
+        const abortedSignal = signals.find(signal => signal.aborted);
 
-    signal.throwIfAborted();
+        if (abortedSignal) throw abortedSignal.reason;
+    };
+
+    checkForAbort();
 
     await new Promise<void>((resolve, reject) => {
-        const onAbort = (): void => {
+        function stopListening(): void {
+            signals.forEach(signal => signal.removeEventListener('abort', onAbort));
+        }
+
+        function onAbort(event: Event): void {
             clearTimeout(timer);
-            reject(signal.reason);
-        };
+            stopListening();
+            reject((event.target as AbortSignal).reason);
+        }
+
         const timer = setTimeout(() => {
-            signal.removeEventListener('abort', onAbort);
+            stopListening();
             resolve();
         }, MOCK_DELAY_MS);
 
-        signal.addEventListener('abort', onAbort, { once: true });
+        signals.forEach(signal =>
+            signal.addEventListener('abort', onAbort, { once: true }),
+        );
     });
 
-    signal.throwIfAborted();
+    checkForAbort();
 
     return operation();
 };
@@ -270,6 +284,9 @@ export const clearBillingMocks = (): void => {
     checkoutListeners.clear();
     BILLING_KEYS.forEach(key => writeStorage(key, null));
 };
+
+export const getBillingMockOwner = (): string | null => readJson<string>(OWNER_KEY);
+export const setBillingMockOwner = (userId: string): void => writeJson(OWNER_KEY, userId);
 
 const readBillingState = (): BillingState => {
     const stored = readJson<BillingState>(STATE_KEY);
@@ -595,6 +612,7 @@ export const createBillingCheckout = (
     plan: BillingPlan,
     method: BillingPaymentMethod,
     paymentSucceeds: boolean,
+    attemptId?: string,
 ): string => {
     const state = readBillingState();
 
@@ -607,6 +625,7 @@ export const createBillingCheckout = (
     const randomId = crypto.getRandomValues(new Uint32Array(CHECKOUT_ID_WORDS)).join('-');
     const checkoutId = `mock-checkout-${randomId}`;
     const checkout: BillingCheckout = {
+        attemptId,
         purchase: {
             planId: plan.id,
             subscriptionType: plan.subscriptionType,
@@ -627,6 +646,20 @@ export const createBillingCheckout = (
 
     return checkoutId;
 };
+
+export function findBillingCheckout(
+    attemptId: string,
+): { kind: 'found'; checkoutId: string } | { kind: 'absent' | 'unavailable' } {
+    const checkouts = Object.entries(readBillingState().checkouts);
+    const match = checkouts.find(([, checkout]) => checkout.attemptId === attemptId);
+
+    if (match) return { kind: 'found', checkoutId: match[0] };
+    // An older pending checkout might have been created without a correlation ID.
+    if (checkouts.some(([, checkout]) => checkout.status === 'PENDING'))
+        return { kind: 'unavailable' };
+
+    return { kind: 'absent' };
+}
 
 export const readCheckoutStatus = (checkoutId: string): BillingCheckoutStatus => {
     const status = reconcileCheckout(checkoutId);

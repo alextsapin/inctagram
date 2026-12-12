@@ -1,4 +1,7 @@
 export {
+    clearPaymentSession,
+    createMockCheckoutAttemptId,
+    enterBillingSession,
     isMockCheckoutUrl,
     subscribeToMockBillingEvents,
     subscriptionApi,
@@ -27,3 +30,10 @@ export { useCreateCheckout } from './model/useCreateCheckout';
 export { useCurrentSubscription } from './model/useCurrentSubscription';
 export { usePaymentMethods } from './model/usePaymentMethods';
 export { usePlans } from './model/usePlans';
+export {
+    getCheckoutSessionSignal,
+    readCheckoutContext,
+    saveCheckoutContext,
+    type CheckoutContext,
+} from './model/checkoutContext';
+export { CheckoutCreationRejected } from './model/checkoutCreation';
