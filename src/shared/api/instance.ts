@@ -6,9 +6,13 @@ import { refreshAccessToken } from './refreshToken';
 
 const UNAUTHORIZED = 401;
 
-// Запросы, где 401 не значит «истёк access-токен»: неверный email или пароль при входе
-// и уже завершённая сессия при выходе. Refresh для них не нужен
-const NO_REFRESH_URLS = ['/api/v1/auth/login', '/api/v1/auth/logout'];
+// Вход и выход обрабатывают 401 самостоятельно.
+// Повтор POST checkout требует согласованной семантики идемпотентности.
+const NO_REFRESH_URLS = [
+    '/api/v1/auth/login',
+    '/api/v1/auth/logout',
+    '/api/v1/billing/checkout',
+];
 
 export const instance = axios.create({
     // Пусто — запросы идут через прокси Next.js на том же origin.
@@ -49,7 +53,7 @@ instance.interceptors.response.use(
             throw error;
         }
 
-        // Вход и выход: 401 тут не про токен, отдаём ошибку как есть
+        // Эти запросы возвращают исходную ошибку без автоматического повтора.
         if (NO_REFRESH_URLS.includes(error.config.url ?? '')) {
             throw error;
         }

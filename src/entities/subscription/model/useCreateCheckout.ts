@@ -6,6 +6,8 @@ import { subscriptionApi } from '../api/subscriptionApi';
 
 import type { CheckoutResponse, CreateCheckoutDto } from './types';
 
+type CheckoutVariables = CreateCheckoutDto & { attemptId?: string; signal?: AbortSignal };
+
 /**
  * Создаёт платёжную сессию через `POST /api/v1/billing/checkout`.
  *
@@ -19,8 +21,15 @@ import type { CheckoutResponse, CreateCheckoutDto } from './types';
 export const useCreateCheckout = (): UseMutationResult<
     CheckoutResponse,
     Error,
-    CreateCheckoutDto
+    CheckoutVariables
 > =>
     useMutation({
-        mutationFn: (dto: CreateCheckoutDto) => subscriptionApi.createCheckout(dto),
+        mutationFn: ({ planId, paymentMethodId, attemptId, signal }: CheckoutVariables) =>
+            subscriptionApi.createCheckout(
+                { planId, paymentMethodId },
+                attemptId,
+                signal,
+            ),
+        networkMode: 'always',
+        retry: false,
     });
