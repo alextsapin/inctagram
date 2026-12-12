@@ -181,26 +181,37 @@ export const runBillingMock = async <T>(
     requestSignal?: AbortSignal,
 ): Promise<T> => {
     const sessionSignal = billingSession.signal;
-    const signal = requestSignal
-        ? AbortSignal.any([sessionSignal, requestSignal])
-        : sessionSignal;
+    const signals = requestSignal ? [sessionSignal, requestSignal] : [sessionSignal];
+    const checkForAbort = (): void => {
+        const abortedSignal = signals.find(signal => signal.aborted);
 
-    signal.throwIfAborted();
+        if (abortedSignal) throw abortedSignal.reason;
+    };
+
+    checkForAbort();
 
     await new Promise<void>((resolve, reject) => {
-        const onAbort = (): void => {
+        function stopListening(): void {
+            signals.forEach(signal => signal.removeEventListener('abort', onAbort));
+        }
+
+        function onAbort(event: Event): void {
             clearTimeout(timer);
-            reject(signal.reason);
-        };
+            stopListening();
+            reject((event.currentTarget as AbortSignal).reason);
+        }
+
         const timer = setTimeout(() => {
-            signal.removeEventListener('abort', onAbort);
+            stopListening();
             resolve();
         }, MOCK_DELAY_MS);
 
-        signal.addEventListener('abort', onAbort, { once: true });
+        signals.forEach(signal =>
+            signal.addEventListener('abort', onAbort, { once: true }),
+        );
     });
 
-    signal.throwIfAborted();
+    checkForAbort();
 
     return operation();
 };

@@ -105,9 +105,13 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         }
 
         const controller = new AbortController();
-        const signal = AbortSignal.any([controller.signal, getCheckoutSessionSignal()]);
+        const sessionSignal = getCheckoutSessionSignal();
+        const abort = (): void => controller.abort();
 
-        setScope({ userId, signal });
+        if (sessionSignal.aborted) abort();
+        else sessionSignal.addEventListener('abort', abort, { once: true });
+
+        setScope({ userId, signal: controller.signal });
         busy.current = false;
         synced.current = null;
         setCheckout(userId ? readCheckoutContext(userId) : null);
@@ -116,7 +120,10 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         setActivity(null);
         setSync('idle');
 
-        return () => controller.abort();
+        return () => {
+            sessionSignal.removeEventListener('abort', abort);
+            abort();
+        };
     }, [userId, signedOut, client]);
 
     const reconcile = useCallback(async () => {
