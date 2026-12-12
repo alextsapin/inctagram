@@ -379,9 +379,29 @@ test(
                 );
                 assert.equal((await saved()).checkoutId, null);
                 assert.equal(Object.keys((await settled()).checkouts).length, 1);
+                const blockedStripe =
+                    'document.querySelector(\'button[aria-label="Pay with Stripe"]\')?.disabled';
+                const attempt = await saved();
+
+                await check(blockedStripe, 'uncertain payment blocked');
+                await button('Dismiss');
+                assert.deepEqual(await saved(), attempt);
+                await check(blockedStripe, 'dismissal preserves block');
+                await button('View checkout status');
+                await button('Review payment options');
+                await check(
+                    'document.body.textContent.includes("A previous checkout could not be verified")',
+                    'unavailable recovery',
+                );
+                assert.deepEqual(await saved(), attempt);
+                assert.ok(await evaluate(blockedStripe));
+                await button('My payments');
+                await button('Account Management');
+                await business();
+                await check(blockedStripe, 'navigation preserves block');
                 await send('Page.reload');
                 await check(
-                    'document.body.textContent.includes("Checkout creation could not be confirmed")',
+                    'document.body.textContent.includes("Could not confirm checkout creation")',
                     'unknown attempt restored',
                 );
                 assert.equal(Object.keys((await settled()).checkouts).length, 1);
@@ -538,6 +558,138 @@ test(
                     'fallback after plan removal',
                 );
                 assert.equal(await saved(), null);
+            },
+        );
+        await t.test(
+            'a confirmed create rejection allows a second purchase through fresh validation',
+            async () => {
+                await go();
+                await controls();
+                await business();
+                await stripe();
+                await modal('Create payment');
+                await click('dialog[open] input');
+                // Hide the plan during creation, after the confirmation reads the catalog.
+                await evaluate(`(() => {
+                const get = Storage.prototype.getItem;
+                let reads = 0;
+                Storage.prototype.getItem = function (key) {
+                    if (key === 'inctagram:billing:plans' && ++reads === 2) {
+                        Storage.prototype.getItem = get;
+                        return '[]';
+                    }
+                    return get.call(this, key);
+                };
+            })()`);
+                await button('OK');
+                await check(
+                    'document.body.textContent.includes("Checkout was not created")',
+                    'confirmed rejection',
+                );
+                assert.equal(await saved(), null);
+                assert.deepEqual((await settled()).checkouts, {});
+                await stripe();
+                await modal('Create payment');
+                await click('dialog[open] input');
+                await button('OK');
+                await modal('Processing');
+                assert.ok((await saved()).checkoutId);
+            },
+        );
+        await t.test(
+            'mock recovery restores the correlated checkout and clears a proven absent attempt',
+            async () => {
+                const found = fixture('PAID');
+
+                found[contextKey].checkoutId = null;
+                found[contextKey].attemptId = 'lost-mock-response';
+                found[stateKey].checkouts.resume.attemptId = 'lost-mock-response';
+                await go(found);
+                await button('Review payment options');
+                await modal('Processing');
+                assert.equal((await saved()).checkoutId, 'resume');
+                assert.deepEqual(Object.keys((await settled()).checkouts), ['resume']);
+
+                await go({ [contextKey]: found[contextKey] });
+                await button('Review payment options');
+                await check(
+                    'document.body.textContent.includes("No checkout was created")',
+                    'definitive absence',
+                );
+                assert.equal(await saved(), null);
+                await business();
+                await stripe();
+                await modal('Create payment');
+            },
+        );
+        const nextSessionRead = async () => {
+            const before = meReads;
+
+            await evaluate(`(() => {
+                const now = Date.now.bind(Date);
+                Date.now = () => now() + 61_000;
+                window.dispatchEvent(new Event('visibilitychange'));
+            })()`);
+            await waitFor(() => meReads > before, 'session refresh');
+        };
+
+        await t.test(
+            'unauthorized during PENDING clears payment and the same account starts clean',
+            async () => {
+                await go(fixture('PAID', 180_000));
+                await modal('Processing');
+                meStatus = 401;
+                try {
+                    await nextSessionRead();
+                    await check(
+                        'location.pathname==="/sign-in"',
+                        'unauthorized redirect',
+                    );
+                    assert.equal(await saved(), null);
+                    assert.equal(await settled(), null);
+                } finally {
+                    meStatus = 200;
+                }
+                await send('Page.navigate', {
+                    url: `${origin}/profile/settings?part=account`,
+                });
+                await check(
+                    'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
+                    'clean demo subscription on re-entry',
+                );
+                assert.equal(await saved(), null);
+                assert.deepEqual((await settled()).checkouts, {});
+            },
+        );
+        await t.test('guest during PENDING clears checkout and mock state', async () => {
+            await go(fixture('PAID', 180_000));
+            await modal('Processing');
+            me = null;
+            try {
+                await nextSessionRead();
+                await check('location.pathname==="/sign-in"', 'guest redirect');
+                assert.equal(await saved(), null);
+                assert.equal(await settled(), null);
+            } finally {
+                me = account;
+            }
+        });
+        await t.test(
+            'temporary session API error preserves PENDING and the purchase block',
+            async () => {
+                await go(fixture('PAID', 180_000));
+                await modal('Processing');
+                meStatus = 503;
+                try {
+                    await nextSessionRead();
+                    await button('Close');
+                    await button('View payment status');
+                    await modal('Processing');
+                    assert.equal((await saved()).checkoutId, 'resume');
+                    assert.equal((await settled()).checkouts.resume.status, 'PENDING');
+                } finally {
+                    meStatus = 200;
+                }
             },
         );
     },

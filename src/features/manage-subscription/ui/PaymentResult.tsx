@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import type { CheckoutContext } from '@/entities/subscription';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
@@ -29,18 +30,43 @@ export const PaymentResult = ({
     const payment = useSubscriptionPayment();
     const { checkout, status } = payment;
     const [hidden, setHidden] = useState('');
+    const [dismissedAttempt, setDismissedAttempt] = useState<CheckoutContext>();
 
     if (!checkout || !status) {
-        if (payment.creating) return <p role="status">Creating checkout…</p>;
+        if (payment.activity === 'creating')
+            return <p role="status">Creating checkout…</p>;
+        if (checkout) {
+            if (dismissedAttempt === checkout) {
+                return (
+                    <Button onClick={() => setDismissedAttempt(undefined)}>
+                        View checkout status
+                    </Button>
+                );
+            }
 
-        return payment.notice ? (
-            <div role="alert">
-                {payment.notice}{' '}
-                {checkout && (
-                    <Button onClick={payment.finish}>Review payment options</Button>
-                )}
-            </div>
-        ) : null;
+            return (
+                <div>
+                    <p role="status">
+                        Could not confirm checkout creation. New payments are blocked
+                        until the previous attempt is verified.
+                    </p>
+                    {payment.notice && <p role="status">{payment.notice}</p>}
+                    <Button
+                        disabled={payment.activity === 'recovering'}
+                        onClick={payment.recover}
+                    >
+                        {payment.activity === 'recovering'
+                            ? 'Checking checkout…'
+                            : 'Review payment options'}
+                    </Button>
+                    <Button variant="text" onClick={() => setDismissedAttempt(checkout)}>
+                        Dismiss
+                    </Button>
+                </div>
+            );
+        }
+
+        return payment.notice ? <p role="status">{payment.notice}</p> : null;
     }
     const key = checkout.checkoutId + status;
     const pending = status === 'PENDING';
@@ -50,7 +76,7 @@ export const PaymentResult = ({
         if (pending || (paid && payment.sync !== 'done')) setHidden(key);
         else {
             if (!paid) onBack(checkout.planId, checkout.paymentMethodId);
-            payment.finish();
+            payment.acknowledge();
         }
     };
 
@@ -62,7 +88,7 @@ export const PaymentResult = ({
             <Modal
                 open={hidden !== key}
                 onClose={() => {
-                    if (paid && payment.sync === 'done') payment.finish();
+                    if (paid && payment.sync === 'done') payment.acknowledge();
                     else setHidden(key);
                 }}
                 title={title}

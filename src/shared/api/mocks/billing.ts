@@ -70,6 +70,7 @@ type FinalCheckoutStatus = 'PAID' | 'FAILED';
 type BillingCheckoutStatus = 'PENDING' | FinalCheckoutStatus;
 
 type BillingCheckout = {
+    attemptId?: string;
     purchase: PurchaseSnapshot | null;
     settlesAt: number;
     result: FinalCheckoutStatus;
@@ -273,15 +274,9 @@ export const clearBillingMocks = (): void => {
     BILLING_KEYS.forEach(key => writeStorage(key, null));
 };
 
-export function enterBillingMockSession(userId: string): boolean {
-    const previous = readJson<string>(OWNER_KEY);
-    const changed = previous !== null && previous !== userId;
+export const getBillingMockOwner = (): string | null => readJson<string>(OWNER_KEY);
+export const setBillingMockOwner = (userId: string): void => writeJson(OWNER_KEY, userId);
 
-    if (changed) clearBillingMocks();
-    if (previous !== userId) writeJson(OWNER_KEY, userId);
-
-    return changed;
-}
 const readBillingState = (): BillingState => {
     const stored = readJson<BillingState>(STATE_KEY);
 
@@ -606,6 +601,7 @@ export const createBillingCheckout = (
     plan: BillingPlan,
     method: BillingPaymentMethod,
     paymentSucceeds: boolean,
+    attemptId?: string,
 ): string => {
     const state = readBillingState();
 
@@ -618,6 +614,7 @@ export const createBillingCheckout = (
     const randomId = crypto.getRandomValues(new Uint32Array(CHECKOUT_ID_WORDS)).join('-');
     const checkoutId = `mock-checkout-${randomId}`;
     const checkout: BillingCheckout = {
+        attemptId,
         purchase: {
             planId: plan.id,
             subscriptionType: plan.subscriptionType,
@@ -638,6 +635,20 @@ export const createBillingCheckout = (
 
     return checkoutId;
 };
+
+export function findBillingCheckout(
+    attemptId: string,
+): { kind: 'found'; checkoutId: string } | { kind: 'absent' | 'unavailable' } {
+    const checkouts = Object.entries(readBillingState().checkouts);
+    const match = checkouts.find(([, checkout]) => checkout.attemptId === attemptId);
+
+    if (match) return { kind: 'found', checkoutId: match[0] };
+    // An older pending checkout might have been created without a correlation ID.
+    if (checkouts.some(([, checkout]) => checkout.status === 'PENDING'))
+        return { kind: 'unavailable' };
+
+    return { kind: 'absent' };
+}
 
 export const readCheckoutStatus = (checkoutId: string): BillingCheckoutStatus => {
     const status = reconcileCheckout(checkoutId);

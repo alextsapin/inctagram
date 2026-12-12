@@ -76,6 +76,10 @@ const loadBilling = version => {
 const [
     {
         subscriptionApi,
+        CheckoutCreationRejected,
+        clearPaymentSession,
+        enterBillingSession,
+        getCheckoutSessionSignal,
         plansApi,
         paymentMethodsApi,
         isMockCheckoutUrl,
@@ -671,4 +675,77 @@ test('checkout hook opts out of the shared stale time and refreshes on return or
     });
 });
 
+test('confirmed create rejection records nothing and a fresh attempt can succeed', async t => {
+    seedNoSubscription();
+    const attemptId = 'rejected-attempt';
+
+    await assert.rejects(
+        respond(
+            t,
+            subscriptionApi.createCheckout({ ...dto, planId: 'missing' }, attemptId),
+        ),
+        CheckoutCreationRejected,
+    );
+    assert.deepEqual(await respond(t, subscriptionApi.recoverCheckout(attemptId)), {
+        kind: 'absent',
+    });
+    assert.ok((await create(t)).checkoutId);
+});
+
+test('recovery finds the exact checkout even after completion and never creates another', async t => {
+    seedNoSubscription();
+    assert.deepEqual(await subscriptionApi.recoverCheckout(), { kind: 'unavailable' });
+    const { checkoutId } = await respond(
+        t,
+        subscriptionApi.createCheckout(dto, 'lost-answer'),
+    );
+
+    assert.deepEqual(
+        await respond(t, subscriptionApi.recoverCheckout('another-attempt')),
+        { kind: 'unavailable' },
+    );
+    assert.deepEqual(await respond(t, subscriptionApi.recoverCheckout('lost-answer')), {
+        kind: 'found',
+        checkoutId,
+    });
+    await settle(t);
+    assert.deepEqual(await respond(t, subscriptionApi.recoverCheckout('lost-answer')), {
+        kind: 'found',
+        checkoutId,
+    });
+    assert.equal(Object.keys(readState().checkouts).length, 1);
+});
+
+test('repeated payment session cleanup cancels timers, listeners and writes before same-user re-entry', async t => {
+    enterBillingSession('owner');
+    seedNoSubscription();
+    const events = [];
+
+    subscribeToMockBillingEvents(event => events.push(event));
+    const { checkoutId } = await create(t);
+    const signal = getCheckoutSessionSignal();
+    const oldOperations = Promise.allSettled([
+        subscriptionApi.createCheckout(dto, 'stale-write'),
+        subscriptionApi.recoverCheckout('stale-recovery', signal),
+        subscriptionApi.getCheckoutStatus(checkoutId),
+    ]);
+
+    storage.set('unrelated', 'keep');
+    clearPaymentSession();
+    clearPaymentSession();
+    assert.equal(signal.aborted, true);
+    enterBillingSession('owner');
+    seedNoSubscription();
+    const { checkoutId: freshId } = await create(t);
+
+    await settle(t);
+    assert.ok(
+        (await oldOperations).every(
+            result => result.status === 'rejected' && result.reason.name === 'AbortError',
+        ),
+    );
+    assert.deepEqual(events, []);
+    assert.deepEqual(Object.keys(readState().checkouts), [freshId]);
+    assert.equal(storage.get('unrelated'), 'keep');
+});
 after(() => hooks.deregister());

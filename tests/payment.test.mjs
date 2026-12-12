@@ -125,3 +125,21 @@ test('event source subscribes before reading, filters events, reconciles reconne
     assert.equal(closed, true);
     assert.equal(reads.length, 4);
 });
+
+test('a resolved old Promise cannot write through the new same-user checkout session signal', async () => {
+    const module = await import(new URL(`${storageModule.href}?generation`));
+    const signal = module.getCheckoutSessionSignal();
+    const late = Promise.resolve().then(() => {
+        if (!signal.aborted) module.saveCheckoutContext(attempt);
+    });
+
+    module.clearCheckoutContext();
+    module.clearCheckoutContext();
+    const newAttempt = { ...attempt, checkoutId: null, attemptId: 'new-session' };
+
+    module.saveCheckoutContext(newAttempt);
+    await late;
+    assert.equal(signal.aborted, true);
+    assert.equal(module.getCheckoutSessionSignal().aborted, false);
+    assert.equal(module.readCheckoutContext('u1'), newAttempt);
+});

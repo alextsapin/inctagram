@@ -4,10 +4,20 @@ export type CheckoutContext = {
     planId: string;
     paymentMethodId: string;
     checkoutId: string | null;
+    attemptId?: string;
 };
 
 const key = 'inctagram:payment:checkout';
 let context: CheckoutContext | null | undefined;
+let session = new AbortController();
+
+export const getCheckoutSessionSignal = (): AbortSignal => session.signal;
+
+export function clearCheckoutContext(): void {
+    session.abort();
+    session = new AbortController();
+    saveCheckoutContext(null);
+}
 
 export function saveCheckoutContext(value: CheckoutContext | null): void {
     context = value;
@@ -32,6 +42,8 @@ export function readCheckoutContext(userId: string): CheckoutContext | null {
                 saved.paymentMethodId &&
                 (saved.checkoutId === null ||
                     (typeof saved.checkoutId === 'string' && saved.checkoutId)) &&
+                (saved.attemptId === undefined ||
+                    (typeof saved.attemptId === 'string' && saved.attemptId)) &&
                 saved.userId === userId
             ) {
                 context = saved;
