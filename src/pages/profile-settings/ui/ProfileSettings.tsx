@@ -108,7 +108,7 @@ export const ProfileSettings = ({
                 aria-label="Profile settings tabs"
             >
                 {activeTab === 'info' && user && <EditProfile />}
-                {activeTab === 'account' && <AccountManagement key={user?.userId} />}
+                {activeTab === 'account' && <AccountManagement />}
 
                 {/* остальные вкладки */}
             </Tabs>
