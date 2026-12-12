@@ -149,6 +149,7 @@ export const MOCK_PAYMENT_METHODS: readonly BillingPaymentMethod[] = [
 
 // Ключи sessionStorage: состояние живёт одну сессию вкладки и не теряется
 // между рендерами и переходами по страницам.
+const OWNER_KEY = 'inctagram:billing:owner';
 const STATE_KEY = 'inctagram:billing:state';
 const PLANS_KEY = 'inctagram:billing:plans';
 const PAYMENT_METHODS_KEY = 'inctagram:billing:payment-methods';
@@ -159,6 +160,7 @@ const LEGACY_PAYMENTS_KEY = 'inctagram:billing:payments';
 // Все ключи модуля — для clearBillingMocks. Чужие ключи sessionStorage
 // не трогаем.
 const BILLING_KEYS = [
+    OWNER_KEY,
     STATE_KEY,
     PLANS_KEY,
     PAYMENT_METHODS_KEY,
@@ -271,6 +273,15 @@ export const clearBillingMocks = (): void => {
     BILLING_KEYS.forEach(key => writeStorage(key, null));
 };
 
+export function enterBillingMockSession(userId: string): boolean {
+    const previous = readJson<string>(OWNER_KEY);
+    const changed = previous !== null && previous !== userId;
+
+    if (changed) clearBillingMocks();
+    if (previous !== userId) writeJson(OWNER_KEY, userId);
+
+    return changed;
+}
 const readBillingState = (): BillingState => {
     const stored = readJson<BillingState>(STATE_KEY);
 

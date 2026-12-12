@@ -1,0 +1,29 @@
+@use '@/shared/styles/vars' as *;
+
+.providers {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: clamp(12px, 4vw, 54px);
+    flex-wrap: wrap;
+    margin-top: 18px;
+}
+
+.provider {
+    width: 96px;
+    height: 64px;
+    padding: 0;
+    overflow: hidden;
+    color: $color-light-100;
+    border-color: $color-dark-300;
+}
+
+.provider[data-preferred] {
+    outline: 1px solid $color-accent-300;
+}
+
+.consent {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+}

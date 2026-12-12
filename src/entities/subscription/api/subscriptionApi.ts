@@ -1,5 +1,8 @@
 import { instance } from '@/shared/api';
-import { subscribeToBillingMock } from '@/shared/api/mocks/billing';
+import {
+    enterBillingMockSession,
+    subscribeToBillingMock,
+} from '@/shared/api/mocks/billing';
 
 import type { BillingEvent } from '../model/events';
 import type {
@@ -24,6 +27,9 @@ const USE_MOCKS = true;
 // (задача 6) должен проверить адрес этой функцией и, если true, сразу
 // перейти к сверке статуса checkout, как будто возврат со Stripe уже был.
 const MOCK_CHECKOUT_URL_PREFIX = '/mock-checkout/';
+
+export const enterBillingSession = (userId: string): boolean =>
+    USE_MOCKS && enterBillingMockSession(userId);
 
 export const isMockCheckoutUrl = (checkoutUrl: string): boolean =>
     USE_MOCKS && checkoutUrl.startsWith(MOCK_CHECKOUT_URL_PREFIX);
