@@ -198,7 +198,7 @@ export const runBillingMock = async <T>(
         function onAbort(event: Event): void {
             clearTimeout(timer);
             stopListening();
-            reject((event.currentTarget as AbortSignal).reason);
+            reject((event.target as AbortSignal).reason);
         }
 
         const timer = setTimeout(() => {
