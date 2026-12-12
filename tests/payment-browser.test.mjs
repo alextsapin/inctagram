@@ -24,7 +24,7 @@ test(
     'payment UI integrated with Account Management in the production app',
     {
         skip: !accountManagementIntegrated
-            ? 'awaiting BLD-185 and payment UI wiring in Account Management'
+            ? 'awaiting payment UI wiring at the BLD-185 integration points'
             : !browser && 'set LAYOUT_CHROMIUM_PATH',
     },
     async t => {
