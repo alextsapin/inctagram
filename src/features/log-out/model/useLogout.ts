@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 
+import { clearPaymentSession } from '@/entities/subscription';
 import { setAccessToken } from '@/shared/api/';
 
 import { logoutApi } from '../api/api';
@@ -16,13 +17,15 @@ export const useLogout = (): LogoutMutationResult => {
     const queryClient = useQueryClient();
     const router = useRouter();
     const clearClientSession = (): void => {
-        // 1. Стираем Access Token из памяти
+        // Инвалидируем операции биллинга этой сессии и очищаем её данные.
+        clearPaymentSession();
+
+        // Стираем Access Token из памяти
         setAccessToken(null);
 
-        // 2. Полностью чистим кеш запросов (чтобы данные юзера не остались в памяти)
+        // Полностью чистим кеш запросов (чтобы данные юзера не остались в памяти)
         queryClient.clear();
 
-        // 3. Редирект на страницу логина
         // replace() не даст вернуться назад кнопкой "Назад" в браузере
         router.replace('/sign-in');
     };

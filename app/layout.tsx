@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 
 import { QueryProvider, StoreProvider } from '@/app/providers';
+import { PaymentProvider } from '@/features/manage-subscription';
 import { SuccessAlert } from '@/shared/ui/success-alert';
 import { AppLayout } from '@/widgets/app-layout';
 
@@ -39,7 +40,9 @@ const RootLayout = ({
             <body className={inter.className}>
                 <StoreProvider>
                     <QueryProvider>
-                        <AppLayout>{children}</AppLayout>
+                        <PaymentProvider>
+                            <AppLayout>{children}</AppLayout>
+                        </PaymentProvider>
                         {modal}
                         <SuccessAlert />
                     </QueryProvider>
