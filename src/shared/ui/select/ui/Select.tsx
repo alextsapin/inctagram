@@ -13,6 +13,7 @@ type SelectProps = {
     id?: string;
     placeholder?: string;
     disabled?: boolean;
+    className?: string;
     // Название поля для скринридера, когда видимой подписи (<label>) нет. Например, выбор языка в шапке
     'aria-label'?: string;
 };
@@ -26,6 +27,7 @@ export const Select = ({
     id,
     placeholder = 'Select',
     disabled = false,
+    className,
     // Имя с дефисом нельзя сделать переменной, поэтому при разборе пропсов переименовываем
     'aria-label': ariaLabel,
 }: SelectProps): React.JSX.Element => {
@@ -45,7 +47,7 @@ export const Select = ({
     const triggerClass = isOpen ? `${css.trigger} ${css.open}` : css.trigger;
 
     return (
-        <div ref={rootRef} className={css.root}>
+        <div ref={rootRef} className={`${css.root} ${className ?? ''}`}>
             <button
                 id={id}
                 type="button"

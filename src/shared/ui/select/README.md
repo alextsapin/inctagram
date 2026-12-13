@@ -31,6 +31,7 @@ import { Select, type SelectOption } from '@/shared/ui/select';
 | `placeholder` | `string`                  | `Select`     | Текст, пока ничего не выбрано                     |
 | `disabled`    | `boolean`                 | `false`      | Отключение поля                                   |
 | `aria-label`  | `string`                  | —            | Название поля для скринридера, если нет `<label>` |
+| `className`   | `string`                  | —            | Название поля для скринридера, если нет `<label>` |
 
 Пункт списка:
 
