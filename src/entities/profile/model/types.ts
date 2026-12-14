@@ -56,6 +56,6 @@ export type Profile = {
     publications: number;
     // «About me».
     description: string | null;
-    // Тип аккаунта.
-    accountType: 'PERSONAL' | 'BUSINESS';
+    // TODO: сделать обязательным после подтверждения backend-контракта.
+    accountType?: 'PERSONAL' | 'BUSINESS';
 };

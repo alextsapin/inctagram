@@ -60,6 +60,11 @@ test(
     'responsive navigation in the production React app',
     { skip: !chromium && 'set LAYOUT_CHROMIUM_PATH to run' },
     async t => {
+        const profileOverrides = new Map();
+        const getProfile = username => ({
+            ...profile(username),
+            ...profileOverrides.get(username),
+        });
         let profileReady = Promise.withResolvers();
         const backend = createServer(async (request, response) => {
             const { pathname } = new URL(request.url, 'http://localhost');
@@ -75,8 +80,8 @@ test(
                     return;
                 }
 
-                await profileReady.promise;
-                response.end(JSON.stringify(profile(username)));
+                if (!profileOverrides.has(username)) await profileReady.promise;
+                response.end(JSON.stringify(getProfile(username)));
 
                 return;
             }
@@ -176,7 +181,11 @@ test(
 
                     await browserProfileReady;
 
-                    return respond(requestId, 200, profile(username));
+                    return respond(requestId, 200, getProfile(username));
+                }
+
+                if (pathname === `/api/v1/${account.userId}/posts`) {
+                    return respond(requestId, 200, { items: [post], nextCursor: null });
                 }
 
                 if (!isMe) return respond(requestId, 401, {});
@@ -199,6 +208,7 @@ test(
             patterns: [
                 { urlPattern: '*/api/v1/auth/*' },
                 { urlPattern: '*/api/v1/*/profile' },
+                { urlPattern: `*/api/v1/${account.userId}/posts` },
             ],
         });
 
@@ -1313,5 +1323,169 @@ test(
                 }
             },
         );
+
+        await t.test('Business badge', async t => {
+            const badge = 'main h1 svg[role="img"][aria-label="Business account"]';
+            const expectBadge = async expected => {
+                assert.equal(
+                    await evaluate("document.querySelectorAll('main h1 svg').length"),
+                    expected ? 1 : 0,
+                );
+                if (expected) assert.ok(await evaluate(`Boolean(${visible(badge)})`));
+            };
+
+            t.after(() => {
+                meStatus = undefined;
+                profileOverrides.clear();
+            });
+
+            const checkPublicProfile = async (username, fields, expected) => {
+                profileOverrides.set(username, fields);
+                meStatus = 204;
+                const response = await fetch(`${origin}/profile/${username}`);
+                const html = await response.text();
+                // Check the rendered heading, excluding serialized hydration data.
+                const heading = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0];
+
+                assert.ok(response.ok && heading?.includes(`>${username}</span>`));
+                assert.equal(heading.includes('<svg'), expected);
+                if (expected)
+                    assert.match(heading, /<svg\b[^>]*aria-label="Business account"/);
+
+                await openProfile(username);
+                await loadedProfile(username);
+                await check(
+                    `Boolean(${visible('header a[href^="/sign-in"]')})`,
+                    'guest session',
+                );
+                await expectPublicLayout();
+                assert.equal(
+                    await evaluate(`document.querySelector('${profileActions}')`),
+                    null,
+                );
+                await expectBadge(expected);
+            };
+
+            await resize(1280);
+            await t.test('guest sees BUSINESS in server HTML and after hydration', () =>
+                checkPublicProfile('paid-user', { accountType: 'BUSINESS' }, true),
+            );
+            await t.test('PERSONAL has no badge in server HTML or after hydration', () =>
+                checkPublicProfile('personal-user', { accountType: 'PERSONAL' }, false),
+            );
+            await t.test('missing accountType', () =>
+                checkPublicProfile('legacy-user', {}, false),
+            );
+            await t.test('null accountType', () =>
+                checkPublicProfile('null-user', { accountType: null }, false),
+            );
+            await t.test('unknown accountType', () =>
+                checkPublicProfile('unknown-user', { accountType: 'PREMIUM' }, false),
+            );
+
+            meStatus = 200;
+            await t.test(
+                'owner keeps the badge on reload and follows profile updates',
+                async () => {
+                    const { username } = account;
+                    const ownerAction = `${profileActions} a[href="/profile/settings"]`;
+
+                    profileOverrides.set(username, { accountType: 'BUSINESS' });
+                    await openProfile(username);
+                    await loadedProfile(username);
+                    await check(`Boolean(${visible(ownerAction)})`, 'owner settings');
+                    await expectBadge(true);
+                    const before = meRequests;
+
+                    await send('Page.reload', { ignoreCache: true });
+                    await waitFor(
+                        () => meRequests > before,
+                        'new session request on reload',
+                    );
+                    await loadedProfile(username);
+                    await check(`Boolean(${visible(ownerAction)})`, 'owner after reload');
+                    await expectBadge(true);
+
+                    // Age the query before each focus event. The description proves
+                    // the fresh response was rendered even if accountType is unchanged.
+                    const refresh = async (accountType, description, expected) => {
+                        profileOverrides.set(username, { accountType, description });
+                        await evaluate(`(() => {
+                            const now = Date.now;
+                            Date.now = () => now() + 120_000;
+                            window.dispatchEvent(new Event('visibilitychange'));
+                        })()`);
+                        await check(
+                            `document.querySelector('main')?.innerText.includes(${JSON.stringify(
+                                description,
+                            )})`,
+                            description,
+                        );
+                        await expectBadge(expected);
+                    };
+
+                    await evaluate('window.profileTestDateNow = Date.now');
+                    try {
+                        await refresh('BUSINESS', 'Cancelled with paid access', true);
+                        await refresh('PERSONAL', 'Access expired', false);
+                        await refresh('BUSINESS', 'Access restored', true);
+                    } finally {
+                        await evaluate('Date.now = window.profileTestDateNow');
+                    }
+                },
+            );
+
+            await t.test(
+                'visitor sees an accessible 24px badge beside a long mobile username',
+                async () => {
+                    const username = 'long_business_username'.repeat(3);
+
+                    profileOverrides.set(username, { accountType: 'BUSINESS' });
+                    await resize(320);
+                    await openProfile(username);
+                    await loadedProfile(username);
+                    await check(
+                        `document.querySelector('${profileActions}')?.textContent.includes('Follow')`,
+                        'visitor actions',
+                    );
+                    await check("document.fonts.status === 'loaded'", 'mobile fonts');
+                    await expectBadge(true);
+                    const { nodes } = await send('Accessibility.getFullAXTree');
+
+                    assert.ok(
+                        nodes.some(
+                            node =>
+                                !node.ignored &&
+                                node.role.value === 'image' &&
+                                node.name?.value === 'Business account',
+                        ),
+                        'Chromium exposes the Business account image',
+                    );
+                    const icon = await evaluate(`(() => {
+                        const svg = document.querySelector('${badge}');
+                        const box = svg.getBoundingClientRect();
+                        const name = svg.previousElementSibling.getBoundingClientRect();
+                        return {
+                            viewBox: svg.getAttribute('viewBox'),
+                            width: box.width,
+                            height: box.height,
+                            besideName: name.right <= box.left &&
+                                box.top >= name.top && box.bottom <= name.bottom,
+                            inViewport: box.right <= innerWidth && box.left >= 0,
+                        };
+                    })()`);
+
+                    assert.deepEqual(icon, {
+                        viewBox: '0 0 24 24',
+                        width: 24,
+                        height: 24,
+                        besideName: true,
+                        inViewport: true,
+                    });
+                    assert.equal((await readProfileHeader()).overflow, false);
+                    await screenshot('profile-business-visitor-320', 650);
+                },
+            );
+        });
     },
 );

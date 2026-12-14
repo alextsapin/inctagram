@@ -12,14 +12,12 @@ import css from './profile.module.scss';
 type ProfileProps = {
     username: string;
     variant: ProfileSkeletonVariant;
-    // isVerified?: boolean;
     actions?: ReactNode;
 };
 
 export const Profile = ({
     username,
     variant,
-    // isVerified,
     actions,
 }: ProfileProps): React.JSX.Element | null => {
     const {

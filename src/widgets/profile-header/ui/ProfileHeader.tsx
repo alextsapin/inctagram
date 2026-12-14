@@ -6,7 +6,7 @@ import css from './profile-header.module.scss';
 
 const AVATAR_SIZE = 204;
 
-// Иконка подтверждения аккаунта (двойная галочка) из макета Pixso.
+// Иконка платного Business-аккаунта.
 const VerifiedBadge = (): React.JSX.Element => (
     <svg
         width="24"
