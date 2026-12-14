@@ -41,7 +41,8 @@ pagination/
 -   Автоматическое отображение многоточий при большом количестве страниц.
 -   Выбор количества элементов на странице с помощью общего компонента `Select`.
 -   Преобразование строкового значения `Select` в число.
--   Скрытие компонента, если пагинация и выбор размера страницы не требуются.
+-   При `pagesCount <= 0` компонент возвращает `null`. Навигация и выбор размера страницы скрыты.
+-   При `pagesCount === 1` обе стрелки заблокированы, но выбор количества элементов на странице остаётся доступным.
 
 ## Алгоритм отображения страниц
 
@@ -49,7 +50,7 @@ pagination/
 
 Правила отображения:
 
-1. Если количество страниц не превышает 7 — отображаются все страницы.
+1. Если страниц от 1 до 7 — отображаются все страницы.
 2. Если текущая страница находится в начале списка — отображаются первые 5 страниц, многоточие и последняя страница.
 3. Если текущая страница находится в конце списка — первая страница, многоточие и последние 5 страниц.
 4. Если текущая страница находится в середине — первая страница, многоточие, текущая страница с соседними, многоточие и последняя страница.
@@ -68,31 +69,34 @@ pagination/
 ## Пример использования
 
 ```tsx
-const [page, setPage] = useState(1);
-const [pageSize, setPageSize] = useState(10);
+const UsersPagination = () => {
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
 
-const { data } = useQuery({
-    queryKey: ['users', page, pageSize],
-    queryFn: () => fetchUsers({ page, pageSize }),
-});
+    const { data } = useQuery({
+        queryKey: ['users', page, pageSize],
+        queryFn: () => fetchUsers({ page, pageSize }),
+    });
 
-const pagesCount = Math.ceil(data.totalCount / pageSize);
+    const pagesCount = Math.ceil((data?.totalCount ?? 0) / pageSize);
 
-<Pagination
-    page={page}
-    pagesCount={pagesCount}
-    onPageChange={setPage}
-    pageSize={pageSize}
-    pageSizeOptions={[10, 20, 30, 50]}
-    onPageSizeChange={(size) => {
-        setPageSize(size);
-        setPage(1);
-    }}
-/>
+    return (
+        <Pagination
+            page={page}
+            pagesCount={pagesCount}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={size => {
+                setPageSize(size);
+                setPage(1);
+            }}
+        />
+    );
+};
+```
 
 ## Особенности
 
 Компонент не управляет загрузкой данных самостоятельно. Он получает текущее состояние через props и сообщает родительскому компоненту об изменениях с помощью callback-функций.
 
-Таким образом, родительский компонент отвечает за обновление состояния и выполнение запросов к серверу при смене страницы или размера выборки.
-```
+При изменении `pageSize` родительский компонент обновляет размер выборки и возвращает пользователя на первую страницу вызовом `setPage(1)`.

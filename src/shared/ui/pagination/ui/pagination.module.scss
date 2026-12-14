@@ -1,3 +1,4 @@
+@use '@/shared/styles/breakpoints' as *;
 @use '@/shared/styles/vars' as *;
 
 .pagination {
@@ -10,8 +11,13 @@
 
 .pages {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
+
+    @include breakpoint(sm) {
+        gap: 8px;
+    }
 }
 
 .page,
@@ -26,6 +32,10 @@
     background: transparent;
     cursor: pointer;
     color: $color-light-100;
+}
+
+.page {
+    padding-inline: 2px;
 }
 
 .page:not(.active):hover,
@@ -63,7 +73,7 @@
     gap: 8px;
 }
 
-.select {
+.page-size .select {
     width: 60px;
     flex-shrink: 0;
     font-size: 14px;
@@ -71,6 +81,8 @@
     button {
         height: 24px;
         padding: 4px 6px;
+        gap: 4px;
+        font-size: inherit;
 
         svg {
             width: 16px;
@@ -81,5 +93,6 @@
     ul li {
         min-height: 24px;
         padding: 2px 6px;
+        font-size: inherit;
     }
 }
