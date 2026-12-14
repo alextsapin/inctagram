@@ -1,0 +1,98 @@
+@use '@/shared/styles/breakpoints' as *;
+@use '@/shared/styles/vars' as *;
+
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.pages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+
+    @include breakpoint(sm) {
+        gap: 8px;
+    }
+}
+
+.page,
+.arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    border: transparent;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+    color: $color-light-100;
+}
+
+.page {
+    padding-inline: 2px;
+}
+
+.page:not(.active):hover,
+.arrow:hover:not(:disabled) {
+    background: $color-dark-500;
+}
+
+.page:focus,
+.arrow:focus {
+    outline: 1px solid $color-accent-500;
+}
+
+.active {
+    color: $color-dark-900;
+    background: $color-light-100;
+    font-weight: 600;
+}
+
+.arrow {
+    font-size: 20px;
+}
+
+.arrow:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.dots {
+    padding: 0 4px;
+}
+
+.page-size {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.page-size .select {
+    width: 60px;
+    flex-shrink: 0;
+    font-size: 14px;
+
+    button {
+        height: 24px;
+        padding: 4px 6px;
+        gap: 4px;
+        font-size: inherit;
+
+        svg {
+            width: 16px;
+            height: 16px;
+        }
+    }
+
+    ul li {
+        min-height: 24px;
+        padding: 2px 6px;
+        font-size: inherit;
+    }
+}
