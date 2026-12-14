@@ -2,19 +2,17 @@
 
 import { useState } from 'react';
 
-import { useQueryClient } from '@tanstack/react-query';
-
-import { profileQueryKeys } from '@/entities/profile';
 import {
     formatSubscriptionType,
-    useCancelSubscription,
-    usePlans,
     type CurrentSubscription as CurrentSubscriptionData,
+    type Plan,
 } from '@/entities/subscription';
 import { formatNumericDate } from '@/shared/lib';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Confirmation } from '@/shared/ui/confirmation';
+
+import { useCancelCurrentSubscription } from '../model/useCancelCurrentSubscription';
 
 import css from './current-subscription.module.scss';
 
@@ -23,15 +21,13 @@ const CANCEL_ERROR_MESSAGE = 'Something went wrong. Please try again.';
 
 type Props = {
     subscription: CurrentSubscriptionData;
+    plan?: Plan;
 };
 
-export const CurrentSubscription = ({ subscription }: Props): React.JSX.Element => {
-    const plansQuery = usePlans();
-    const cancelSubscription = useCancelSubscription();
-    const queryClient = useQueryClient();
+export const CurrentSubscription = ({ subscription, plan }: Props): React.JSX.Element => {
+    const cancelSubscription = useCancelCurrentSubscription();
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
-    const plan = plansQuery.data?.items.find(item => item.id === subscription.planId);
     // Тариф мог исчезнуть из каталога, пока подписка ещё действует:
     // показываем сырое значение, а не роняем блок
     const planName = plan
@@ -45,11 +41,7 @@ export const CurrentSubscription = ({ subscription }: Props): React.JSX.Element 
 
     const handleConfirm = (): void => {
         setIsConfirmOpen(false);
-        // Подписку и canPurchase обновляет сам хук отмены, профиль — по требованию тикета
-        cancelSubscription.mutate(undefined, {
-            onSuccess: () =>
-                queryClient.invalidateQueries({ queryKey: profileQueryKeys.own() }),
-        });
+        if (subscription.canCancel) cancelSubscription.mutate();
     };
 
     return (
@@ -94,7 +86,8 @@ export const CurrentSubscription = ({ subscription }: Props): React.JSX.Element 
             )}
 
             <Confirmation
-                open={isConfirmOpen}
+                open={isConfirmOpen && subscription.canCancel}
+                disabled={cancelSubscription.isPending}
                 title="Cancel subscription?"
                 text="Confirm cancellation of your current subscription."
                 confirmText="Cancel"

@@ -90,13 +90,30 @@ $50/7 дней, $100/месяц. Цены живут только в моков�
 ## Отмена подписки
 
 -   `subscriptionApi.cancelSubscription()` отправляет `POST /api/v1/billing/subscription/cancel` без ID и тела запроса.
--   `useCancelSubscription()` — мутация без аргументов, в `onSuccess`
-    инвалидирует `subscriptionQueryKeys.current()`.
+-   `CurrentSubscription` получает `subscription: CurrentSubscription` и `plan?: Plan` из `AccountManagement`. Название тарифа даёт `formatSubscriptionType(plan.subscriptionType)`. При отсутствии тарифа показывается `subscription.planId`.
+-   Кнопка доступна при `canCancel`. Хук `useCancelCurrentSubscription` проверяет наличие незавершённой мутации пользователя в кеше TanStack Query. Повторное подтверждение и возврат на вкладку не создают второй запрос. При ошибке POST доступны Alert и ручной повтор.
+
+Обработчик `onSuccess` в конфигурации `useCancelSubscription` инвалидирует
+`subscriptionQueryKeys.current()` и перечитывает подписку даже после ухода
+со страницы. Фича через тот же обработчик инвалидирует `profileQueryKeys.own()`
+и `profileQueryKeys.detail(username)`. Активные профили обновляются сразу,
+остальные при следующем открытии. Для SSR вызывается `router.refresh()`.
+При смене сессии сигнал биллинга останавливает обновление профилей.
+Ошибка синхронизации не меняет результат отмены и не повторяет POST.
+
+Текущий контракт `/me` содержит только `userId`, `username` и `email`.
+Отмена не меняет эти поля и не создаёт платёж, поэтому кеш `/me`
+и история платежей сохраняются. Доступность новой покупки определяет `canPurchase`.
 
 Мок возвращает ошибку `Subscription cannot be cancelled`, если подписки нет,
 срок истёк или `canCancel` запрещает отмену. Успешная отмена выставляет
 `CANCELLED` и `nextPaymentAt: null`, сохраняя оплаченный период до `endsAt`.
 Повторная отмена до истечения периода идемпотентна.
+
+Модульные проверки входят в `pnpm test:billing`. После `pnpm build` укажите
+путь к Chromium в `LAYOUT_CHROMIUM_PATH` и запустите
+`node --test tests/current-subscription-browser.test.mjs`. Тест проверяет
+в том числе обновление обоих профилей при навигации и изоляцию сессий.
 
 ## Checkout
 

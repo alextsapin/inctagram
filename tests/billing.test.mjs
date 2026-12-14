@@ -4,6 +4,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { after, afterEach, beforeEach, test } from 'node:test';
 
+import { createElement } from 'react';
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
 const src = new URL('../src/', import.meta.url);
@@ -80,6 +84,7 @@ const [
         CheckoutCreationRejected,
         clearPaymentSession,
         enterBillingSession,
+        formatSubscriptionType,
         getCheckoutSessionSignal,
         plansApi,
         paymentMethodsApi,
@@ -88,11 +93,28 @@ const [
         subscriptionQueryKeys,
         planQueryKeys,
         paymentMethodQueryKeys,
+        useCancelSubscription,
         useCheckoutStatus: readCheckoutQueryOptions,
     },
     { paymentApi, paymentQueryKeys },
     billing,
 ] = await loadBilling();
+
+test('subscription labels follow the catalog and preserve historical values', () => {
+    assert.equal(formatSubscriptionType('DAILY'), 'Daily');
+    assert.equal(formatSubscriptionType('WEEKLY'), 'Weekly');
+    assert.equal(formatSubscriptionType('MONTHLY'), 'Monthly');
+    ['YEARLY', ' Legacy Plan ', 'constructor', '__proto__'].forEach(value => {
+        assert.equal(formatSubscriptionType(value), value);
+    });
+});
+
+test('missing, blank and malformed subscription types have a safe label', () => {
+    assert.equal(formatSubscriptionType(), '—');
+    [null, '', '  ', 42, false, [], {}, Symbol('plan')].forEach(value => {
+        assert.equal(formatSubscriptionType(value), '—');
+    });
+});
 
 const billingPrefix = 'inctagram:billing:';
 const stateKey = `${billingPrefix}state`;
@@ -491,6 +513,67 @@ test('checkout completes after plan and payment method are removed', async t => 
 
     assert.deepEqual(await status(t, checkoutId), { status: 'PAID' });
     assert.equal((await payments(t)).items[0].price, 50);
+});
+
+// Exercise the real mutation after its component has gone away.
+const cancellation = (client, onSuccess) => {
+    let mutation;
+
+    const Probe = () => {
+        mutation = useCancelSubscription({ onSuccess });
+
+        return null;
+    };
+
+    renderToStaticMarkup(
+        createElement(QueryClientProvider, { client }, createElement(Probe)),
+    );
+
+    return mutation.mutateAsync;
+};
+
+test('a rejected refresh cannot turn a successful cancellation into a failed POST', async t => {
+    const client = new QueryClient();
+    const currentKey = subscriptionQueryKeys.current();
+    const post = t.mock.method(subscriptionApi, 'cancelSubscription', async () => {});
+    const refresh = t.mock.fn(async () => {
+        throw new Error('Profile update failed');
+    });
+
+    client.setQueryData(currentKey, await current(t));
+    client.setQueryData(paymentQueryKeys.all, []);
+    await cancellation(client, refresh)();
+    assert.equal(post.mock.callCount(), 1);
+    assert.equal(refresh.mock.callCount(), 1);
+    assert.ok(client.getQueryState(currentKey).isInvalidated);
+    assert.equal(client.getQueryState(paymentQueryKeys.all).isInvalidated, false);
+});
+
+test('a late POST success cannot invalidate a new session for the same user', async t => {
+    const client = new QueryClient();
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    const refresh = t.mock.fn();
+
+    t.mock.method(subscriptionApi, 'cancelSubscription', () => {
+        started.resolve();
+
+        return response.promise;
+    });
+    enterBillingSession('owner');
+    const pending = cancellation(client, refresh)();
+
+    await started.promise;
+    clearPaymentSession();
+    enterBillingSession('owner');
+    client.setQueryData(subscriptionQueryKeys.current(), await current(t));
+    response.resolve();
+    await pending;
+    assert.equal(refresh.mock.callCount(), 0);
+    assert.equal(
+        client.getQueryState(subscriptionQueryKeys.current()).isInvalidated,
+        false,
+    );
 });
 
 test('cancels current subscription without ID and retains access until expiry', async t => {

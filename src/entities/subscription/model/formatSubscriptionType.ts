@@ -1,7 +1,6 @@
-// Категория тарифа в читаемом виде: 'DAILY' → 'Daily'.
-// Тип вынесен сюда, чтобы подпись переиспользовали и текущая подписка,
-// и история платежей, не дублируя union в нескольких местах.
-export type SubscriptionType = 'DAILY' | 'WEEKLY' | 'MONTHLY';
+import type { Plan } from './types';
+
+export type SubscriptionType = Plan['subscriptionType'];
 
 const SUBSCRIPTION_TYPE_LABELS: Record<SubscriptionType, string> = {
     DAILY: 'Daily',
@@ -9,5 +8,10 @@ const SUBSCRIPTION_TYPE_LABELS: Record<SubscriptionType, string> = {
     MONTHLY: 'Monthly',
 };
 
-export const formatSubscriptionType = (type: SubscriptionType): string =>
-    SUBSCRIPTION_TYPE_LABELS[type];
+export const formatSubscriptionType = (type?: unknown): string => {
+    if (typeof type !== 'string' || !type.trim()) return '—';
+
+    return Object.hasOwn(SUBSCRIPTION_TYPE_LABELS, type)
+        ? SUBSCRIPTION_TYPE_LABELS[type as SubscriptionType]
+        : type;
+};

@@ -143,7 +143,12 @@ export const AccountManagement = (): React.JSX.Element => {
         return (
             <>
                 {/* Подписка уже загружена выше: компонент не запрашивает её повторно */}
-                {subscription && <CurrentSubscription subscription={subscription} />}
+                {subscription && (
+                    <CurrentSubscription
+                        subscription={subscription}
+                        plan={plans.find(plan => plan.id === subscription.planId)}
+                    />
+                )}
 
                 <section className={css.section}>
                     <h2 id={typeTitleId} className={css.title}>
