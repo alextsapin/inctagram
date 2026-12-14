@@ -1,0 +1,63 @@
+@use '@/shared/styles/vars' as *;
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+}
+
+.box {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid $color-dark-300;
+    border-radius: 2px;
+    background-color: $color-dark-500;
+}
+
+.plan {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 24px;
+}
+
+.status {
+    color: $color-light-900;
+    font-weight: 400;
+}
+
+.details {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+}
+
+.row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+    line-height: 24px;
+}
+
+.term {
+    color: $color-light-900;
+}
+
+.value {
+    margin: 0;
+}
+
+.cancel {
+    align-self: flex-start;
+}

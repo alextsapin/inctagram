@@ -428,10 +428,7 @@ export const CreatePaymentModal = ({
                 </>
             }
         >
-            <p>
-                Auto-renewal will be enabled with this payment. You can disable it anytime
-                in your profile settings
-            </p>
+            <p>You can cancel your subscription in your profile settings.</p>
         </Modal>
     );
 };

@@ -3,7 +3,11 @@
 import { useId, useState } from 'react';
 
 import { usePlans, useCurrentSubscription, type Plan } from '@/entities/subscription';
-import { PaymentButtons, PaymentResult } from '@/features/manage-subscription';
+import {
+    CurrentSubscription,
+    PaymentButtons,
+    PaymentResult,
+} from '@/features/manage-subscription';
 import { Button } from '@/shared/ui/button';
 import { RadioGroup } from '@/shared/ui/radio';
 import { Skeleton } from '@/shared/ui/skeleton';
@@ -138,17 +142,13 @@ export const AccountManagement = (): React.JSX.Element => {
 
         return (
             <>
-                {/* TODO: CurrentSubscription, задача «Текущая подписка и отмена».
-                    Показывать только когда подписка есть. Пропсы: subscription (подписка
-                    из useCurrentSubscription) и plan (тариф из каталога по subscription.planId,
-                    может быть undefined, если тарифа уже нет). Отмену блок делает сам через
-                    useCancelSubscription
-                    {subscription && (
-                        <CurrentSubscription
-                            subscription={subscription}
-                            plan={plans.find(plan => plan.id === subscription.planId)}
-                        />
-                    )} */}
+                {/* Подписка уже загружена выше: компонент не запрашивает её повторно */}
+                {subscription && (
+                    <CurrentSubscription
+                        subscription={subscription}
+                        plan={plans.find(plan => plan.id === subscription.planId)}
+                    />
+                )}
 
                 <section className={css.section}>
                     <h2 id={typeTitleId} className={css.title}>
