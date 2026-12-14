@@ -451,7 +451,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 └── 📁 types/
 ```
 
-**Общие UI-компоненты, уже подготовленные в проекте:** `Alert`, `Button`, `Checkbox`, `DatePicker` и `DateRangePicker`, `Input`, `Modal`, `PhotoCropper`, `RadioGroup`, `Select`, `Spinner`, `SuccessAlert`, `Tabs`, `Textarea`. Их подробное описание и примеры использования вынесены в [собственные README](#документация-общих-компонентов). Остальные названия в дереве — элементы целевой схемы и не означают, что компоненты уже реализованы.
+**Общие UI-компоненты, уже подготовленные в проекте:** `Alert`, `Button`, `Checkbox`, `DatePicker` и `DateRangePicker`, `Input`, `Modal`, `Pagination`, `PhotoCropper`, `RadioGroup`, `Select`, `Spinner`, `SuccessAlert`, `Tabs`, `Textarea`. Их подробное описание и примеры использования вынесены в [собственные README](#документация-общих-компонентов). Остальные названия в дереве — элементы целевой схемы и не означают, что компоненты уже реализованы.
 
 ### Примеры готовых слайсов
 
@@ -539,6 +539,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 | **Input**                       | `src/shared/ui/input/`         | [README Input](src/shared/ui/input/README.md)                |
 | **Modal**                       | `src/shared/ui/modal/`         | [README Modal](src/shared/ui/modal/README.md)                |
 | **Navigation**                  | `src/shared/ui/navigation/`    | [README Navigation](src/shared/ui/navigation/README.md)      |
+| **Pagination**                  | `src/shared/ui/pagination/`    | [README Pagination](src/shared/ui/pagination/README.md)      |
 | **PhotoCropper**                | `src/shared/ui/photo-cropper/` | [README PhotoCropper](src/shared/ui/photo-cropper/README.md) |
 | **Popover**                     | `src/shared/ui/popover/`       | [README Popover](src/shared/ui/popover/README.md)            |
 | **RadioGroup**                  | `src/shared/ui/radio/`         | [README RadioGroup](src/shared/ui/radio/README.md)           |
