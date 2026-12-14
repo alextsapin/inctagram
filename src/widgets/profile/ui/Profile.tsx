@@ -12,14 +12,14 @@ import css from './profile.module.scss';
 type ProfileProps = {
     username: string;
     variant: ProfileSkeletonVariant;
-    isVerified?: boolean;
+    // isVerified?: boolean;
     actions?: ReactNode;
 };
 
 export const Profile = ({
     username,
     variant,
-    isVerified,
+    // isVerified,
     actions,
 }: ProfileProps): React.JSX.Element | null => {
     const {
@@ -77,7 +77,7 @@ export const Profile = ({
         return null;
     }
 
-    const verified = isVerified ?? false;
+    const isBusiness = profile.accountType === 'BUSINESS';
     // Аватар с сервера; локальная картинка — только fallback.
     const avatar = profile.avatar ?? '/profile/avatar.png';
 
@@ -86,7 +86,7 @@ export const Profile = ({
             <ProfileHeader
                 username={profile.username}
                 avatarUrl={avatar}
-                isVerified={verified}
+                isVerified={isBusiness}
                 actions={actions}
                 stats={
                     <>
