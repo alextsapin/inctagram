@@ -1,4 +1,3 @@
-
 # Table
 
 Универсальная таблица для отображения структурированных данных в интерфейсе Inctagram.
@@ -10,10 +9,11 @@
 Компонент находится в слое `shared` архитектуры FSD, поскольку не привязан к конкретной сущности или бизнес-логике. Его можно импортировать из любого слоя выше: `entities`, `features`, `widgets`, `pages`.
 
 `Table` отвечает только за отображение данных и визуальные состояния:
-- заголовки колонок;
-- строки и ячейки;
-- скелетон во время загрузки;
-- сообщение, если данных нет.
+
+-   заголовки колонок;
+-   строки и ячейки;
+-   скелетон во время загрузки;
+-   сообщение, если данных нет.
 
 Компонент не выполняет запросы к серверу, не управляет пагинацией, сортировкой и фильтрацией. Эти задачи остаются на уровне родительского компонента.
 
@@ -27,7 +27,7 @@ import { Table, type TableColumn } from '@/shared/ui/table';
 
 ## Свойства (Props)
 
- Prop         | Тип                  | По умолчанию | Назначение                                                |
+| Prop        | Тип                  | По умолчанию | Назначение                                                |
 | :---------- | :------------------- | :----------- | :-------------------------------------------------------- |
 | `columns`   | `TableColumn<T>[]`   | —            | Конфигурация колонок (обязательный)                       |
 | `rows`      | `T[]`                | —            | Массив данных для отображения (обязательный)              |
@@ -47,13 +47,13 @@ export type TableColumn<T> = {
 };
 ```
 
-| Prop     | Тип                              | Назначение                                   |
-| :------- | :------------------------------- | :------------------------------------------- |
-| `key`    | `string`                         | Уникальный идентификатор колонки             |
-| `title`  | `string`                         | Заголовок колонки                            |
-| `render` | `(row: T) => ReactNode`          | Функция отображения содержимого ячейки       |
-| `width`  | `string`                         | Ширина колонки, например `150px` или `20%`   |
-| `align`  | `'left' \| 'center' \| 'right'`  | Выравнивание содержимого ячеек и заголовка   |
+| Prop     | Тип                             | Назначение                                 |
+| :------- | :------------------------------ | :----------------------------------------- |
+| `key`    | `string`                        | Уникальный идентификатор колонки           |
+| `title`  | `string`                        | Заголовок колонки                          |
+| `render` | `(row: T) => ReactNode`         | Функция отображения содержимого ячейки     |
+| `width`  | `string`                        | Ширина колонки, например `150px` или `20%` |
+| `align`  | `'left' \| 'center' \| 'right'` | Выравнивание содержимого ячеек и заголовка |
 
 ### Generic-типизация
 
@@ -68,6 +68,8 @@ type Payment = {
     id: string;
     paidAt: string;
     price: number;
+    currency: string;
+    subscriptionType: string;
     paymentType: string;
 };
 ```
@@ -165,6 +167,11 @@ export const UsersTable = (): React.JSX.Element => (
 Для отображения форматированных значений используй `render`.
 
 ```tsx
+import { formatPaymentType } from '@/entities/payment';
+import { formatSubscriptionType } from '@/entities/subscription';
+import { formatCurrency } from '@/shared/lib';
+import { formatNumericDate } from '@/shared/lib/formatDate';
+
 const columns: TableColumn<Payment>[] = [
     {
         key: 'paidAt',
@@ -175,7 +182,17 @@ const columns: TableColumn<Payment>[] = [
         key: 'price',
         title: 'Price',
         align: 'right',
-        render: payment => `$${payment.price}`,
+        render: payment => formatCurrency(payment.price, payment.currency),
+    },
+    {
+        key: 'subscriptionType',
+        title: 'Subscription Type',
+        render: payment => formatSubscriptionType(payment.subscriptionType),
+    },
+    {
+        key: 'paymentType',
+        title: 'Payment Type',
+        render: payment => formatPaymentType(payment.paymentType),
     },
 ];
 ```
@@ -191,18 +208,15 @@ const columns: TableColumn<Payment>[] = [
 ```tsx
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-
-import { getPayments } from '@/entities/payment';
+import { useMyPayments } from '@/entities/payment';
+import { paymentColumns } from '../lib/paymentColumns';
 import { Table } from '@/shared/ui/table';
 
-import { paymentColumns } from '../lib/paymentColumns';
+const DEFAULT_PAGE = 1;
+const DEFAULT_PAGE_SIZE = 10;
 
 export const PaymentsTable = (): React.JSX.Element => {
-    const { data, isLoading } = useQuery({
-        queryKey: ['payments'],
-        queryFn: getPayments,
-    });
+    const { data, isLoading } = useMyPayments(DEFAULT_PAGE, DEFAULT_PAGE_SIZE);
 
     return (
         <Table
@@ -225,36 +239,51 @@ export const PaymentsTable = (): React.JSX.Element => {
 Пример с серверной пагинацией:
 
 ```tsx
-const [page, setPage] = useState(1);
-const [pageSize, setPageSize] = useState(10);
+'use client';
 
-const { data, isLoading } = useMyPayments(page, pageSize);
+import { useState } from 'react';
 
-return (
-    <>
-        <Table
-            columns={paymentColumns}
-            rows={data?.items ?? []}
-            getRowKey={payment => payment.id}
-            isLoading={isLoading}
-            emptyText="No payment history"
-        />
+import { useMyPayments } from '@/entities/payment';
+import { Pagination } from '@/shared/ui/pagination';
+import { Table } from '@/shared/ui/table';
 
-        {!isLoading && data?.items.length > 0 && (
-            <Pagination
-                page={page}
-                pagesCount={data.pagesCount}
-                onPageChange={setPage}
-                pageSize={pageSize}
-                pageSizeOptions={[10, 20, 30, 50]}
-                onPageSizeChange={size => {
-                    setPageSize(size);
-                    setPage(1);
-                }}
+import { paymentColumns } from '../lib/paymentColumns';
+
+const DEFAULT_PAGE = 1;
+const DEFAULT_PAGE_SIZE = 10;
+
+export const PaymentsTable = (): React.JSX.Element => {
+    const [page, setPage] = useState(DEFAULT_PAGE);
+    const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+    const { data, isLoading } = useMyPayments(page, pageSize);
+
+    return (
+        <>
+            <Table
+                columns={paymentColumns}
+                rows={data?.items ?? []}
+                getRowKey={payment => payment.id}
+                isLoading={isLoading}
+                emptyText="No payment history"
             />
-        )}
-    </>
-);
+
+            {!isLoading && data?.items.length > 0 && (
+                <Pagination
+                    page={page}
+                    pagesCount={data.pagesCount}
+                    onPageChange={setPage}
+                    pageSize={pageSize}
+                    pageSizeOptions={[10, 20, 30, 50]}
+                    onPageSizeChange={size => {
+                        setPageSize(size);
+                        setPage(DEFAULT_PAGE);
+                    }}
+                />
+            )}
+        </>
+    );
+};
 ```
 
 При изменении страницы или размера страницы родитель отправляет новый запрос. `Table` получает обновлённые данные через `rows`.
@@ -263,13 +292,13 @@ return (
 
 Основные стили находятся в `table.module.scss`.
 
-| Элемент           | Назначение                                  |
-| :---------------- | :------------------------------------------ |
-| `wrapper`         | Обёртка таблицы с горизонтальной прокруткой |
-| `table`           | Основная таблица                            |
-| `skeleton-row`    | Строка скелетона                            |
-| `skeleton-cell`   | Имитация содержимого ячейки                 |
-| `empty-cell`      | Ячейка пустого состояния                    |
+| Элемент         | Назначение                                  |
+| :-------------- | :------------------------------------------ |
+| `wrapper`       | Обёртка таблицы с горизонтальной прокруткой |
+| `table`         | Основная таблица                            |
+| `skeleton-row`  | Строка скелетона                            |
+| `skeleton-cell` | Имитация содержимого ячейки                 |
+| `empty-cell`    | Ячейка пустого состояния                    |
 
 Ширина таблицы составляет 100% от родительского контейнера. Для колонок можно задавать `width`, а для содержимого — `align`.
 
@@ -284,18 +313,22 @@ table/
 └── README.md
 ```
 
-- `ui/Table.tsx` — типы `TableColumn` и `TableProps`, разметка таблицы и логика отображения трёх состояний.
-- `ui/table.module.scss` — оформление таблицы, ячеек, скелетона и пустого состояния.
-- `index.ts` — публичный экспорт компонента и его типов.
-- `README.md` — документация по использованию.
+-   `ui/Table.tsx` — типы `TableColumn` и `TableProps`, разметка таблицы и логика отображения трёх состояний.
+-   `ui/table.module.scss` — оформление таблицы, ячеек, скелетона и пустого состояния.
+-   `index.ts` — публичный экспорт компонента и его типов.
+-   `README.md` — документация по использованию.
 
 ## Ограничения текущего API
 
-- Сортировки нет. Если она понадобится, её состояние и обработку лучше реализовать на уровне родительского компонента.
-- Пагинация не встроена. Таблица отображает только те записи, которые переданы через `rows`.
-- Фильтрации нет. Фильтрование данных выполняется снаружи.
-- Компонент не обрабатывает ошибки серверных запросов. Ошибки должны обрабатываться родительским компонентом.
-- Скелетон всегда отображает 5 строк. Количество задаётся внутри компонента.
-- Таблица не поддерживает встроенные редактирование и удаление записей. При необходимости интерактивные элементы передаются через `render`.
+-   Сортировки нет. Если она понадобится, её состояние и обработку лучше реализовать на уровне родительского компонента.
+-   Пагинация не встроена. Таблица отображает только те записи, которые переданы через `rows`.
+-   Фильтрации нет. Фильтрование данных выполняется снаружи.
+-   Компонент не обрабатывает ошибки серверных запросов. Ошибки должны обрабатываться родительским компонентом.
+-   Скелетон всегда отображает 5 строк. Количество задаётся внутри компонента.
+-   Таблица не поддерживает встроенные редактирование и удаление записей. При необходимости интерактивные элементы передаются через `render`.
 
 `Table` отвечает за универсальное отображение данных. Запросы, бизнес-логику, пагинацию, сортировку и фильтрацию оставляй на уровне компонентов, которые используют таблицу.
+
+```
+
+```

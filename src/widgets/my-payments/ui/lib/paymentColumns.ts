@@ -1,8 +1,8 @@
-import type { Payment } from '@/entities/payment';
+import { formatPaymentType, type Payment } from '@/entities/payment';
+import { formatSubscriptionType } from '@/entities/subscription';
+import { formatCurrency } from '@/shared/lib';
 import { formatNumericDate } from '@/shared/lib/formatDate';
 import type { TableColumn } from '@/shared/ui/table';
-
-import { paymentTypeLabels, subscriptionTypeLabels } from './paymentLabels';
 
 export const paymentColumns: TableColumn<Payment>[] = [
     {
@@ -19,16 +19,16 @@ export const paymentColumns: TableColumn<Payment>[] = [
         key: 'price',
         title: 'Price',
         align: 'right',
-        render: payment => `$${payment.price}`,
+        render: payment => formatCurrency(payment.price, payment.currency),
     },
     {
         key: 'subscriptionType',
         title: 'Subscription Type',
-        render: payment => subscriptionTypeLabels[payment.subscriptionType],
+        render: payment => formatSubscriptionType(payment.subscriptionType),
     },
     {
         key: 'paymentType',
         title: 'Payment Type',
-        render: payment => paymentTypeLabels[payment.paymentType],
+        render: payment => formatPaymentType(payment.paymentType),
     },
 ];

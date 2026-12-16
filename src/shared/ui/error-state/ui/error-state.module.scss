@@ -1,0 +1,55 @@
+@use '@/shared/styles/vars' as *;
+
+.error-container {
+    width: 100%;
+    min-height: 320px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+    text-align: center;
+}
+
+.error-icon {
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+    color: $color-danger-500;
+}
+
+.error-title {
+    margin: 0 0 12px;
+    color: $color-light-100;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.error-description {
+    max-width: 360px;
+    margin: 0 0 24px;
+    color: $color-light-900;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.error-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+}
+
+.support-link {
+    color: $color-accent-500;
+    font-size: 14px;
+    text-decoration: none;
+
+    &:hover {
+        text-decoration: underline;
+    }
+}

@@ -548,6 +548,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 | **Spinner**                     | `src/shared/ui/spinner/`       | [README Spinner](src/shared/ui/spinner/README.md)            |
 | **SuccessAlert**                | `src/shared/ui/success-alert/` | [README SuccessAlert](src/shared/ui/success-alert/README.md) |
 | **Tabs**                        | `src/shared/ui/tabs/`          | [README Tabs](src/shared/ui/tabs/README.md)                  |
+| **Table**                       | `src/shared/ui/table/`          | [README Tabs](src/shared/ui/table/README.md)                  |
 | **Textarea**                    | `src/shared/ui/textarea/`      | [README Textarea](src/shared/ui/textarea/README.md)          |
 
 Для их использования импортируем компоненты через публичные API соответствующих папок (`index.ts`). Подробные props, состояния, примеры и интеграцию с React Hook Form **не дублируем здесь** — они описаны в README каждого компонента.

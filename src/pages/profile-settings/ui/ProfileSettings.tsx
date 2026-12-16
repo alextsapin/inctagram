@@ -110,7 +110,7 @@ export const ProfileSettings = ({
             >
                 {activeTab === 'info' && user && <EditProfile />}
                 {activeTab === 'account' && <AccountManagement key={user?.userId} />}
-                {activeTab === 'payments' && <MyPayments />}
+                {activeTab === 'payments' && <MyPayments key={user?.userId} />}
                 {/* остальные вкладки */}
             </Tabs>
         </div>
