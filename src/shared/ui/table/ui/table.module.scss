@@ -24,7 +24,6 @@
             padding: 12px 20px;
             color: $color-light-100;
             font-weight: 600;
-            text-align: left;
             white-space: nowrap;
         }
 
@@ -55,7 +54,6 @@
             padding: 14px 20px;
             color: $color-light-100;
             font-weight: 400;
-            text-align: left;
             white-space: nowrap;
         }
     }
@@ -69,29 +67,15 @@
 }
 
 .skeleton-cell {
+    display: inline-block;
     width: 100%;
     max-width: 140px;
-    height: 16px;
-    border-radius: 4px;
-    background-color: $color-dark-300;
-    animation: skeleton-pulse 1.5s ease-in-out infinite;
+    vertical-align: middle;
 }
 
 // Empty state
 .empty-cell {
     height: 120px;
-    color: $color-light-900;
-    text-align: center !important;
+    text-align: center;
     vertical-align: middle;
-}
-
-@keyframes skeleton-pulse {
-    0%,
-    100% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: 0.4;
-    }
 }

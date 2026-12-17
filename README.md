@@ -434,10 +434,13 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 │   ├── 📁 select/
 │   ├── 📁 checkbox/
 │   ├── 📁 date-picker/
+│   ├── 📁 error-state/
 │   ├── 📁 radio/
+│   ├── 📁 table/
 │   ├── 📁 tabs/
 │   ├── 📁 pagination/
 │   ├── 📁 avatar/
+│   ├── 📁 skeleton/
 │   ├── 📁 spinner/
 │   └── 📁 success-alert/
 ├── 📁 api/
@@ -451,7 +454,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 └── 📁 types/
 ```
 
-**Общие UI-компоненты, уже подготовленные в проекте:** `Alert`, `Button`, `Checkbox`, `DatePicker` и `DateRangePicker`, `Input`, `Modal`, `Pagination`, `PhotoCropper`, `RadioGroup`, `Select`, `Spinner`, `SuccessAlert`, `Tabs`, `Textarea`. Их подробное описание и примеры использования вынесены в [собственные README](#документация-общих-компонентов). Остальные названия в дереве — элементы целевой схемы и не означают, что компоненты уже реализованы.
+**Готовые UI-компоненты** включают `Alert`, `Button`, `Checkbox`, `DatePicker` и `DateRangePicker`, `ErrorState`, `Input`, `Modal`, `Pagination`, `PhotoCropper`, `RadioGroup`, `Select`, `Skeleton`, `Spinner`, `SuccessAlert`, `Table`, `Tabs`, `Textarea`. Их подробное описание и примеры использования вынесены в [собственные README](#документация-общих-компонентов). Остальные названия в дереве — элементы целевой схемы и не означают, что компоненты уже реализованы.
 
 ### Примеры готовых слайсов
 

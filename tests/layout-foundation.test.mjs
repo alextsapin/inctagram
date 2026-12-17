@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -8,79 +6,27 @@ import { createElement } from 'react';
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as sass from 'sass';
-import ts from 'typescript';
 
+import { loadSharedUi, sassOptions, src } from './load-shared-ui.mjs';
 import { runLayoutInBrowser } from './run-layout-in-browser.mjs';
 import { verifyLayout } from './verify-layout-in-browser.mjs';
 import { verifyNavigation } from './verify-navigation-in-browser.mjs';
 import { verifyPages } from './verify-pages-in-browser.mjs';
 
-const src = new URL('../src/', import.meta.url);
-const sharedUi = new URL('shared/ui/', src);
-const stylesheets = [];
-const sassOptions = {
-    importers: [
-        {
-            findFileUrl: specifier =>
-                specifier.startsWith('@/') ? new URL(specifier.slice(2), src) : null,
-        },
+const {
+    modules: [
+        { breakpoints },
+        { getResponsiveStyles },
+        { Container },
+        { Grid, GridItem },
     ],
-};
-
-// Render the production components with their Sass in the isolated browser fixture.
-const hooks = registerHooks({
-    resolve(specifier, context, nextResolve) {
-        if (context.parentURL?.startsWith(sharedUi.href) && specifier.startsWith('.')) {
-            const resolved = new URL(specifier, context.parentURL);
-            const source = ['.ts', '.tsx']
-                .map(extension => new URL(resolved.href + extension))
-                .find(file => existsSync(file));
-
-            if (source) return { url: source.href, shortCircuit: true };
-        }
-
-        return nextResolve(specifier, context);
-    },
-    load(url, context, nextLoad) {
-        if (!url.startsWith(sharedUi.href)) return nextLoad(url, context);
-
-        const file = new URL(url);
-
-        if (url.endsWith('.module.scss')) {
-            const { css } = sass.compile(fileURLToPath(file), sassOptions);
-            const classes = Object.fromEntries(
-                Array.from(css.matchAll(/\.([a-z][\w-]*)\s*\{/g), ([, name]) => [
-                    name,
-                    name,
-                ]),
-            );
-
-            stylesheets.push(css);
-
-            return {
-                format: 'module',
-                source: `export default ${JSON.stringify(classes)};`,
-                shortCircuit: true,
-            };
-        }
-
-        const { outputText } = ts.transpileModule(readFileSync(file, 'utf8'), {
-            fileName: fileURLToPath(file),
-            compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext },
-        });
-
-        return { format: 'module', source: outputText, shortCircuit: true };
-    },
-});
-
-const { breakpoints } = await import(new URL('grid/model/types.ts', sharedUi));
-const { getResponsiveStyles } = await import(
-    new URL('grid/lib/getResponsiveStyles.ts', sharedUi)
+    stylesheets,
+} = await loadSharedUi(
+    'grid/model/types.ts',
+    'grid/lib/getResponsiveStyles.ts',
+    'container/index.ts',
+    'grid/index.ts',
 );
-const { Container } = await import(new URL('container/index.ts', sharedUi));
-const { Grid, GridItem } = await import(new URL('grid/index.ts', sharedUi));
-
-hooks.deregister();
 
 test('Sass and TypeScript declare the same breakpoints in order', () => {
     const { css } = sass.compileString(

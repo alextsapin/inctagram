@@ -417,7 +417,7 @@ test(
                 await check(blockedStripe, 'navigation preserves block');
                 await send('Page.reload');
                 await check(
-                    'document.body.textContent.includes("Could not confirm checkout creation")',
+                    'document.readyState === "complete" && document.body.textContent.includes("Could not confirm checkout creation")',
                     'unknown attempt restored',
                 );
                 assert.equal(Object.keys((await settled()).checkouts).length, 1);
@@ -748,6 +748,24 @@ test(
                 );
             },
         );
+        await t.test('payment history scrolls inside the table on mobile', async () => {
+            await resize(320);
+            try {
+                await go({ [stateKey]: { ...baseState, payments: history } });
+                await button('My payments');
+                await check(`${ready} && ${rows}.length === 10`, 'mobile history');
+                await screenshot('payment-history-mobile');
+                assert.ok(
+                    await evaluate(`(() => {
+                        const wrapper = ${ready}.parentElement;
+                        wrapper.scrollLeft = 100;
+                        return wrapper.scrollLeft > 0;
+                    })()`),
+                );
+            } finally {
+                await resize(1280);
+            }
+        });
         await t.test(
             'page size resets the page and a new user starts with default pagination',
             async () => {

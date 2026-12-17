@@ -267,7 +267,32 @@ test(
         await t.test(
             'one POST, pending on return, paid period and history survive reload',
             async () => {
+                const openHistory = async () => {
+                    await click('My payments');
+                    await check(
+                        '!!document.querySelector("table[aria-busy=false] tbody")',
+                        'payment history loaded',
+                    );
+
+                    return evaluate(
+                        '[...document.querySelectorAll("tbody td")].map(cell => cell.textContent)',
+                    );
+                };
+
                 await go();
+                // Cache the history GET before holdBilling starts counting 400 ms timers.
+                const history = await openHistory();
+
+                assert.deepEqual(history, [
+                    '10.02.2099',
+                    '17.02.2099',
+                    await evaluate(
+                        'new Intl.NumberFormat(undefined, {style: "currency", currency: "USD"}).format(50)',
+                    ),
+                    'Weekly',
+                    'Stripe',
+                ]);
+                await click('Account Management');
                 await confirm();
                 await click('My payments');
                 await check(`!${text('Your subscription:')}`, 'unmounted subscription');
@@ -279,6 +304,7 @@ test(
                 await send('Page.reload');
                 await check('!window.testPage', 'new document');
                 await scheduled();
+                assert.deepEqual(await openHistory(), history);
             },
         );
         await t.test(

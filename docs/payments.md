@@ -216,9 +216,16 @@ BLD-172 обновляет подписку, историю, собственн�
 | `subscriptionType`   | `DAILY \| WEEKLY \| MONTHLY` | Замороженная категория, не ссылка на `planId` |
 | `paymentType`        | `STRIPE \| YOOKASSA`         | Способ оплаты                                 |
 
-`useMyPayments(page, pageSize)` — история платежей с
-`placeholderData: keepPreviousData`, чтобы таблица не мигала при смене
-страницы. Пагинация, ключи и `formatNumericDate` не менялись.
+Виджет [MyPayments](../src/widgets/my-payments/ui/MyPayments.tsx) получает историю
+через `useMyPayments(page, pageSize)` и передаёт в общую [Table](../src/shared/ui/table/README.md)
+строки `rows={data?.items ?? []}` и колонки [paymentColumns](../src/widgets/my-payments/ui/lib/paymentColumns.ts).
+В колонке цены `formatCurrency(payment.price, payment.currency)` показывает фактическую
+сумму в валюте платежа. Даты форматирует `formatNumericDate`.
+
+`MyPayments` управляет пагинацией, загрузкой и обработкой ошибок. При смене страницы
+`placeholderData: keepPreviousData` сохраняет предыдущие строки до получения ответа.
+При ошибке первой загрузки виджет показывает `ErrorState` с кнопкой повтора, при ошибке
+фонового обновления — `Alert` над сохранёнными данными.
 
 ## Моки
 
