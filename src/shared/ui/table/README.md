@@ -1,5 +1,3 @@
-
-
 Свойства (Props) (API) - Напиши так, что бы можно было вставить как таблицу (скопировал из чата и вставил).
 Практические примеры вместо пример
 Распиши в примере как выглядят табы.
@@ -9,8 +7,6 @@
 Как устроен код - отдельный пункт
 Использование в Next.js
 Ограничения текущего API - если есть
-
-
 
 # Table
 
@@ -35,24 +31,24 @@ import { Table, type TableColumn } from '@/shared/ui/table';
 ## Свойства (Props)
 
 ```md
-| Prop        | Тип                  | Обязательный | По умолчанию | Назначение |
-| ----------- | -------------------- | ------------ | ------------ | ---------- |
-| `columns`   | `TableColumn<Row>[]` | Да           | —            | Описание столбцов таблицы |
-| `rows`      | `Row[]`              | Да           | —            | Строки с данными |
-| `getRowKey` | `(row: Row) => Key`  | Да           | —            | Возвращает уникальный ключ строки |
+| Prop        | Тип                  | Обязательный | По умолчанию | Назначение                         |
+| ----------- | -------------------- | ------------ | ------------ | ---------------------------------- |
+| `columns`   | `TableColumn<Row>[]` | Да           | —            | Описание столбцов таблицы          |
+| `rows`      | `Row[]`              | Да           | —            | Строки с данными                   |
+| `getRowKey` | `(row: Row) => Key`  | Да           | —            | Возвращает уникальный ключ строки  |
 | `isLoading` | `boolean`            | Нет          | `false`      | Показывает скелетоны вместо данных |
-| `emptyText` | `ReactNode`          | Нет          | `No data`    | Содержимое пустого состояния |
+| `emptyText` | `ReactNode`          | Нет          | `No data`    | Содержимое пустого состояния       |
 ```
 
 Столбец описывается типом `TableColumn<Row>`:
 
 ```md
-| Поле     | Тип                             | Назначение |
-| -------- | ------------------------------- | ---------- |
-| `key`    | `string`                        | Уникальный идентификатор столбца |
-| `title`  | `ReactNode`                     | Содержимое заголовка столбца |
-| `render` | `(row: Row) => ReactNode`       | Возвращает содержимое ячейки |
-| `width`  | `CSSProperties['width']`        | Задаёт ширину ячеек столбца |
+| Поле     | Тип                             | Назначение                                          |
+| -------- | ------------------------------- | --------------------------------------------------- |
+| `key`    | `string`                        | Уникальный идентификатор столбца                    |
+| `title`  | `ReactNode`                     | Содержимое заголовка столбца                        |
+| `render` | `(row: Row) => ReactNode`       | Возвращает содержимое ячейки                        |
+| `width`  | `CSSProperties['width']`        | Задаёт ширину ячеек столбца                         |
 | `align`  | `'left' \| 'center' \| 'right'` | Выравнивание заголовка и ячеек; по умолчанию `left` |
 ```
 
@@ -65,6 +61,7 @@ import { Table, type TableColumn } from '@/shared/ui/table';
 ### Таблица платежей
 
 TablePreview.tsx
+
 ```tsx
 'use client';
 
@@ -74,11 +71,11 @@ import { Table, type TableColumn } from '@/shared/ui/table';
 
 type User = {
     id: number;
-    "Date of Payment": string;
-    "End date of subscription": string;
-    "Price": string;
-    "Subscription Type": string;
-    "Payment Type": string;
+    'Date of Payment': string;
+    'End date of subscription': string;
+    Price: string;
+    'Subscription Type': string;
+    'Payment Type': string;
 };
 
 type TableMode = 'data' | 'loading' | 'empty';
@@ -86,59 +83,59 @@ type TableMode = 'data' | 'loading' | 'empty';
 const users: User[] = [
     {
         id: 1,
-        "Date of Payment": "12.12.2022",
-    "End date of subscription": "12.12.2022",
-    "Price": "$10",
-    "Subscription Type": "1 day",
-    "Payment Type": "Stripe"
+        'Date of Payment': '12.12.2022',
+        'End date of subscription': '12.12.2022',
+        Price: '$10',
+        'Subscription Type': '1 day',
+        'Payment Type': 'Stripe',
     },
     {
         id: 2,
-       "Date of Payment": "12.12.2022",
-    "End date of subscription": "12.12.2022",
-    "Price": "$50",
-    "Subscription Type": "7 days",
-    "Payment Type": "Stripe"
+        'Date of Payment': '12.12.2022',
+        'End date of subscription': '12.12.2022',
+        Price: '$50',
+        'Subscription Type': '7 days',
+        'Payment Type': 'Stripe',
     },
     {
         id: 3,
-       "Date of Payment": "12.12.2022",
-    "End date of subscription": "12.12.2022",
-    "Price": "$100",
-    "Subscription Type": "1 month",
-    "Payment Type": "Paypal"
+        'Date of Payment': '12.12.2022',
+        'End date of subscription': '12.12.2022',
+        Price: '$100',
+        'Subscription Type': '1 month',
+        'Payment Type': 'Paypal',
     },
 ];
 
 const columns: TableColumn<User>[] = [
     {
-        key: "Date of Payment",
-        title: "Date of Payment",
-        render: user => user["Date of Payment"],
+        key: 'Date of Payment',
+        title: 'Date of Payment',
+        render: user => user['Date of Payment'],
         align: 'left',
     },
     {
-        key: "End date of subscription",
-        title: "End date of subscription",
-        render: user => user["End date of subscription"],
+        key: 'End date of subscription',
+        title: 'End date of subscription',
+        render: user => user['End date of subscription'],
         align: 'left',
     },
     {
-        key: "Price",
-        title: "Price",
-        render: user => user["Price"],
+        key: 'Price',
+        title: 'Price',
+        render: user => user['Price'],
         align: 'center',
     },
     {
-        key: "Subscription Type",
-        title: "Subscription Type",
-        render: user => user["Subscription Type"],
+        key: 'Subscription Type',
+        title: 'Subscription Type',
+        render: user => user['Subscription Type'],
         align: 'left',
     },
     {
-        key: "Payment Type",
-        title: "Payment Type",
-        render: user => user["Payment Type"],
+        key: 'Payment Type',
+        title: 'Payment Type',
+        render: user => user['Payment Type'],
         align: 'left',
     },
 ];
@@ -155,24 +152,15 @@ export default function TablePreview(): React.JSX.Element {
     return (
         <main>
             <div>
-                <button
-                    type="button"
-                    onClick={() => setMode('data')}
-                >
+                <button type="button" onClick={() => setMode('data')}>
                     Data
                 </button>
 
-                <button
-                    type="button"
-                    onClick={() => setMode('loading')}
-                >
+                <button type="button" onClick={() => setMode('loading')}>
                     Loading
                 </button>
 
-                <button
-                    type="button"
-                    onClick={() => setMode('empty')}
-                >
+                <button type="button" onClick={() => setMode('empty')}>
                     Empty
                 </button>
             </div>
@@ -190,8 +178,8 @@ export default function TablePreview(): React.JSX.Element {
 ```
 
 Table.tsx
-```tsx
 
+```tsx
 import { Skeleton } from '../../skeleton';
 import type { CSSProperties, Key, ReactNode } from 'react';
 
@@ -300,7 +288,6 @@ export function Table<Row>({
                                         key={String(column.key)}
                                         className={styles[column.align ?? 'left']}
                                         style={{ width: column.width }}
-                                        
                                     >
                                         {/* render полностью определяет содержимое ячейки */}
                                         {column.render(row)}
@@ -315,6 +302,7 @@ export function Table<Row>({
     );
 }
 ```
+
 Таблица будет выглядеть примерно так:
 
 | Date of Payment | End date of subscription | Price | Subscription Type | Payment Type |
@@ -346,11 +334,11 @@ const rows = mode === 'data' ? payments : [];
 
 ## Состояния
 
-| Состояние         | Что отображает компонент |
-| ------------------| ------------------------ |
-| Данные            | Для каждой строки из `rows` создаётся строка `<tr>`. Содержимое каждой ячейки возвращает `render`. |
-| Загрузка          | При `isLoading={true}` отображается строка скелетонов — по одному в каждой колонке. Загрузка имеет приоритет над данными и пустым состоянием. |
-| Пустой результат  | Если загрузка завершена и `rows` пуст, показывается `emptyText` в ячейке, объединяющей все столбцы через `colSpan`. |
+| Состояние        | Что отображает компонент                                                                                                                      |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Данные           | Для каждой строки из `rows` создаётся строка `<tr>`. Содержимое каждой ячейки возвращает `render`.                                            |
+| Загрузка         | При `isLoading={true}` отображается строка скелетонов — по одному в каждой колонке. Загрузка имеет приоритет над данными и пустым состоянием. |
+| Пустой результат | Если загрузка завершена и `rows` пуст, показывается `emptyText` в ячейке, объединяющей все столбцы через `colSpan`.                           |
 
 ## Как устроен код
 
@@ -362,12 +350,12 @@ table/
 └── index.ts               # Публичный API
 ```
 
-- `Table.tsx` создаёт семантическую разметку `<table>`, `<thead>`, `<tbody>`, `<th>` и `<td>`.
-- `TableColumn<Row>` типизирует описание столбцов и аргумент функции `render`.
-- `TableProps<Row>` описывает пропсы компонента.
-- `table.module.scss` задаёт оформление таблицы и прокрутку обёртки на узком экране.
-- `index.ts` экспортирует компонент и его публичные типы.
-- `TablePreview.tsx` — демонстрационный компонент. В production-страницах следует использовать `Table` напрямую.
+-   `Table.tsx` создаёт семантическую разметку `<table>`, `<thead>`, `<tbody>`, `<th>` и `<td>`.
+-   `TableColumn<Row>` типизирует описание столбцов и аргумент функции `render`.
+-   `TableProps<Row>` описывает пропсы компонента.
+-   `table.module.scss` задаёт оформление таблицы и прокрутку обёртки на узком экране.
+-   `index.ts` экспортирует компонент и его публичные типы.
+-   `TablePreview.tsx` — демонстрационный компонент. В production-страницах следует использовать `Table` напрямую.
 
 ## Использование в Next.js
 
@@ -377,9 +365,7 @@ table/
 
 ## Ограничения текущего API
 
-- Сортировка, фильтрация, пагинация и выбор строк не входят в API `Table`; их должна реализовать страница или отдельный компонент.
-- Во время загрузки отображается одна строка скелетонов, количество строк скелетонов не настраивается.
-- `columns` ожидается непустым массивом: отдельной обработки таблицы без столбцов нет.
-- `width` задан в типе столбца и применяется к ячейкам `<td>`, но сейчас не передаётся заголовку `<th>`.
-
-
+-   Сортировка, фильтрация, пагинация и выбор строк не входят в API `Table`; их должна реализовать страница или отдельный компонент.
+-   Во время загрузки отображается одна строка скелетонов, количество строк скелетонов не настраивается.
+-   `columns` ожидается непустым массивом: отдельной обработки таблицы без столбцов нет.
+-   `width` задан в типе столбца и применяется к ячейкам `<td>`, но сейчас не передаётся заголовку `<th>`.
