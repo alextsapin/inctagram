@@ -1,3 +1,5 @@
+import type { CSSProperties, Key, ReactNode } from 'react';
+
 import { Skeleton } from '../../skeleton';
 
 import styles from './table.module.scss';
@@ -5,65 +7,101 @@ import styles from './table.module.scss';
 type TableAlign = 'left' | 'center' | 'right';
 
 export type TableColumn<Row> = {
-    // Ключ свойства строки.
-    // Он нужен для типобезопасности и уникального key столбца.
-    key: keyof Row;
+    // Уникальный идентификатор столбца; не обязан совпадать с полем строки.
+    key: string;
 
-    // Заголовок столбца
-    title: React.ReactNode;
+    // Содержимое заголовка.
+    title: ReactNode;
 
-    // Определяет содержимое ячейки.
-    // В render передаётся вся строка текущего типа Row.
-    render: (row: Row) => React.ReactNode;
+    // Определяет содержимое ячейки; получает всю типизированную строку.
+    render: (row: Row) => ReactNode;
 
-    // Горизонтальное выравнивание заголовка и содержимого ячейки
+    // Ширина столбца.
+    width?: CSSProperties['width'];
+
+    // Выравнивание заголовка и ячеек; по умолчанию left.
     align?: TableAlign;
 };
 
 export type TableProps<Row> = {
-    // Описание столбцов таблицы
+    // Описание столбцов.
     columns: TableColumn<Row>[];
 
-    // Строки таблицы
+    // Строки данных.
     rows: Row[];
 
-    // Возвращает уникальный key для каждой строки
-    getRowKey: (row: Row) => React.Key;
+    // Уникальный стабильный ключ каждой строки.
+    getRowKey: (row: Row) => Key;
 
-    // Переключает таблицу в состояние загрузки
+    // Показывает скелетоны вместо данных; по умолчанию false.
     isLoading?: boolean;
 
-    // Текст для пустого состояния
-    emptyText?: React.ReactNode;
+    // Содержимое пустого состояния; по умолчанию "No data".
+    emptyText?: ReactNode;
 };
 
 const DEFAULT_EMPTY_TEXT = 'No data';
 
-export function Table<Row>({
+export const Table = <Row,>({
     columns,
     rows,
     getRowKey,
     isLoading = false,
     emptyText = DEFAULT_EMPTY_TEXT,
-}: TableProps<Row>): React.JSX.Element {
-    // Пустое состояние показывается только после завершения загрузки.
+}: TableProps<Row>): React.JSX.Element => {
     const isEmpty = !isLoading && rows.length === 0;
+
+    let tableBody: ReactNode;
+
+    if (isLoading) {
+        tableBody = (
+            <tr>
+                {columns.map(column => (
+                    <td
+                        key={column.key}
+                        className={styles[column.align ?? 'left']}
+                        style={{ width: column.width }}
+                    >
+                        <Skeleton />
+                    </td>
+                ))}
+            </tr>
+        );
+    } else if (isEmpty) {
+        tableBody = (
+            <tr>
+                <td className={styles.empty} colSpan={columns.length}>
+                    {emptyText}
+                </td>
+            </tr>
+        );
+    } else {
+        tableBody = rows.map(row => (
+            <tr key={getRowKey(row)}>
+                {columns.map(column => (
+                    <td
+                        key={column.key}
+                        className={styles[column.align ?? 'left']}
+                        style={{ width: column.width }}
+                    >
+                        {column.render(row)}
+                    </td>
+                ))}
+            </tr>
+        ));
+    }
 
     return (
         <div className={styles.wrapper}>
-            <table
-                className={styles.table}
-                // Помогает скринридерам понять,
-                // что данные таблицы сейчас загружаются.
-                aria-busy={isLoading}
-            >
+            <table className={styles.table} aria-busy={isLoading}>
                 <thead>
                     <tr>
                         {columns.map(column => (
                             <th
-                                key={String(column.key)}
+                                key={column.key}
                                 scope="col"
                                 className={styles[column.align ?? 'left']}
+                                style={{ width: column.width }}
                             >
                                 {column.title}
                             </th>
@@ -71,47 +109,8 @@ export function Table<Row>({
                     </tr>
                 </thead>
 
-                <tbody>
-                    {isLoading ? (
-                        <tr>
-                            {columns.map(column => (
-                                <td
-                                    key={String(column.key)}
-                                    className={styles[column.align ?? 'left']}
-                                >
-                                    {/* Skeleton отображается отдельно в каждой колонке */}
-                                    <Skeleton />
-                                </td>
-                            ))}
-                        </tr>
-                    ) : isEmpty ? (
-                        <tr>
-                            <td
-                                className={styles.empty}
-                                // Число объединённых колонок равно
-                                // количеству переданных столбцов.
-                                colSpan={columns.length}
-                            >
-                                {emptyText}
-                            </td>
-                        </tr>
-                    ) : (
-                        rows.map(row => (
-                            <tr key={getRowKey(row)}>
-                                {columns.map(column => (
-                                    <td
-                                        key={String(column.key)}
-                                        className={styles[column.align ?? 'left']}
-                                    >
-                                        {/* render полностью определяет содержимое ячейки */}
-                                        {column.render(row)}
-                                    </td>
-                                ))}
-                            </tr>
-                        ))
-                    )}
-                </tbody>
+                <tbody>{tableBody}</tbody>
             </table>
         </div>
     );
-}
+};

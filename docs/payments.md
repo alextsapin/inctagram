@@ -220,6 +220,18 @@ BLD-172 обновляет подписку, историю, собственн�
 `placeholderData: keepPreviousData`, чтобы таблица не мигала при смене
 страницы. Пагинация, ключи и `formatNumericDate` не менялись.
 
+### Отображение истории
+
+При подключении истории платежей в интерфейсе можно использовать общий компонент [`Table`](../src/shared/ui/table/README.md), импортируя его через публичный API:
+
+```tsx
+import { Table, type TableColumn } from '@/shared/ui/table';
+```
+
+Для строк типа `Payment` столбцы могут отображать дату оплаты (`paidAt`), окончание подписки (`subscriptionEndsAt`), сумму и валюту (`price`, `currency`), тип подписки (`subscriptionType`) и способ оплаты (`paymentType`). Даты форматируются через `formatNumericDate`, а уникальный ключ строки берётся из `Payment.id`.
+
+Результат `useMyPayments(page, pageSize)` передаётся в `rows`, состояние загрузки — в `isLoading`, а `emptyText` задаёт сообщение для пустой истории. Пагинация остаётся ответственностью страницы и хука `useMyPayments`: компонент `Table` её не реализует. Подробное описание пропсов, состояний и примера использования находится в [README таблицы](../src/shared/ui/table/README.md).
+
 ## Моки
 
 В начале `subscriptionApi.ts`, `plansApi.ts`, `paymentMethodsApi.ts` и

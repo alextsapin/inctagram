@@ -1,21 +1,28 @@
+
+
+Свойства (Props) (API) - Напиши так, что бы можно было вставить как таблицу (скопировал из чата и вставил).
+Практические примеры вместо пример
+Распиши в примере как выглядят табы.
+Можешь взять примериз проекта(буду еще править, уберу кнопочки и отдельное отображение в пути)
+
+Состояния опиши разные сосотояния
+Как устроен код - отдельный пункт
+Использование в Next.js
+Ограничения текущего API - если есть
+
+
+
 # Table
 
-Универсальная таблица для отображения структурированных данных в интерфейсе Inctagram.
+Универсальная таблица для отображения типизированных строк данных.
 
 ## Назначение
 
-`Table` — общий UI-компонент для отображения данных в виде строк и колонок. Пример использования в проекте — [история платежей](../../../widgets/my-payments/ui/MyPayments.tsx).
+`Table` строит таблицу из массива столбцов и массива строк. Для каждого столбца можно задать заголовок, содержимое ячейки, выравнивание и ширину.
 
-Компонент находится в слое `shared` архитектуры FSD, поскольку не привязан к конкретной сущности или бизнес-логике. Его можно импортировать из любого слоя выше: `entities`, `features`, `widgets`, `pages`.
+Компонент подходит для разных наборов данных: тип строки задаётся через TypeScript-дженерик, а функция `render` получает строку целиком. Уникальный ключ каждой строки компонент получает через `getRowKey`.
 
-`Table` отвечает только за отображение данных и визуальные состояния:
-
--   заголовки колонок;
--   строки и ячейки;
--   скелетон во время загрузки;
--   сообщение, если данных нет.
-
-Компонент не выполняет запросы к серверу, не управляет пагинацией, сортировкой и фильтрацией. Эти задачи остаются на уровне родительского компонента.
+Таблица поддерживает три состояния: данные, загрузка и пустой результат. На узком экране её можно прокручивать по горизонтали.
 
 ## Импорт
 
@@ -23,317 +30,356 @@
 import { Table, type TableColumn } from '@/shared/ui/table';
 ```
 
-Импортируй компонент через публичный API слайса (`index.ts`). Не используй прямые пути к внутренним файлам `ui/`.
+Импортируй компонент и типы через публичный API `index.ts`, а не напрямую из `ui/Table`.
 
 ## Свойства (Props)
 
-| Prop        | Тип                  | По умолчанию | Назначение                                                |
-| :---------- | :------------------- | :----------- | :-------------------------------------------------------- |
-| `columns`   | `TableColumn<T>[]`   | —            | Конфигурация колонок (обязательный)                       |
-| `rows`      | `T[]`                | —            | Массив данных для отображения (обязательный)              |
-| `getRowKey` | `(row: T) => string` | —            | Функция получения уникального ключа строки (обязательный) |
-| `isLoading` | `boolean`            | —            | Состояние загрузки (обязательный)                         |
-| `emptyText` | `string`             | —            | Текст при отсутствии данных (обязательный)                |
-
-### Конфигурация колонки
-
-```ts
-import type { ReactNode } from 'react';
-
-export type TableColumn<T> = {
-    key: string;
-    title: string;
-    render: (row: T) => ReactNode;
-    width?: string;
-    align?: 'left' | 'center' | 'right';
-};
+```md
+| Prop        | Тип                  | Обязательный | По умолчанию | Назначение |
+| ----------- | -------------------- | ------------ | ------------ | ---------- |
+| `columns`   | `TableColumn<Row>[]` | Да           | —            | Описание столбцов таблицы |
+| `rows`      | `Row[]`              | Да           | —            | Строки с данными |
+| `getRowKey` | `(row: Row) => Key`  | Да           | —            | Возвращает уникальный ключ строки |
+| `isLoading` | `boolean`            | Нет          | `false`      | Показывает скелетоны вместо данных |
+| `emptyText` | `ReactNode`          | Нет          | `No data`    | Содержимое пустого состояния |
 ```
 
-| Prop     | Тип                             | Назначение                                 |
-| :------- | :------------------------------ | :----------------------------------------- |
-| `key`    | `string`                        | Уникальный идентификатор колонки           |
-| `title`  | `string`                        | Заголовок колонки                          |
-| `render` | `(row: T) => ReactNode`         | Функция отображения содержимого ячейки     |
-| `width`  | `string`                        | Ширина колонки, например `150px` или `20%` |
-| `align`  | `'left' \| 'center' \| 'right'` | Выравнивание содержимого ячеек и заголовка |
+Столбец описывается типом `TableColumn<Row>`:
 
-### Generic-типизация
+```md
+| Поле     | Тип                             | Назначение |
+| -------- | ------------------------------- | ---------- |
+| `key`    | `string`                        | Уникальный идентификатор столбца |
+| `title`  | `ReactNode`                     | Содержимое заголовка столбца |
+| `render` | `(row: Row) => ReactNode`       | Возвращает содержимое ячейки |
+| `width`  | `CSSProperties['width']`        | Задаёт ширину ячеек столбца |
+| `align`  | `'left' \| 'center' \| 'right'` | Выравнивание заголовка и ячеек; по умолчанию `left` |
+```
 
-`Table` использует обобщённый тип `T`. Он определяет структуру данных, которые передаются в таблицу.
+`key` столбца должен быть уникальным среди `columns`. Это идентификатор столбца, а не обязательно имя поля в объекте строки. Содержимое ячейки задаёт `render`.
 
-Тип передаётся через `TableColumn<T>` и `TableProps<T>`, поэтому TypeScript проверяет доступность полей внутри `render` и `getRowKey`.
-
-В истории платежей тип `Payment` импортируется из `@/entities/payment`. Для `TableColumn<Payment>` TypeScript подсказывает доступные поля платежа внутри `render`.
-
-## Как работает
-
-### 1. Отображение заголовков
-
-Заголовки формируются автоматически из массива `columns`.
-
-Для каждой колонки создаётся элемент `<th>`, содержимое которого определяется свойством `title`.
-
-### 2. Отображение строк
-
-Для каждой записи из `rows` создаётся строка `<tr>`.
-
-Уникальный ключ строки определяется функцией `getRowKey`. Обычно используется `id` сущности.
-
-Для каждой ячейки вызывается `render`, которому передаётся объект текущей строки.
-
-Это позволяет отображать обычные значения, форматированные даты, цены, статусы и другие React-элементы.
-
-### 3. Состояние загрузки
-
-Когда `isLoading === true`, вместо данных отображается скелетон из 5 строк.
-
-Количество строк задаётся константой `SKELETON_ROWS_COUNT` внутри компонента.
-
-Скелетон не зависит от структуры конкретной сущности: количество ячеек соответствует количеству колонок.
-
-### 4. Пустое состояние
-
-Когда загрузка завершена и `rows.length === 0`, отображается одна строка с сообщением `emptyText`.
-
-Ячейка занимает всю ширину таблицы благодаря `colSpan={columns.length}`.
-
-### 5. Обычное состояние
-
-Когда данные загружены и массив `rows` не пустой, таблица отображает все полученные записи.
+`getRowKey` должен возвращать стабильное уникальное значение для каждой строки — например, `id` платежа или пользователя.
 
 ## Практические примеры
 
-### 1. Простая таблица
+### Таблица платежей
 
-```tsx
-import { Table, type TableColumn } from '@/shared/ui/table';
-
-type User = {
-    id: string;
-    username: string;
-    email: string;
-};
-
-const columns: TableColumn<User>[] = [
-    {
-        key: 'username',
-        title: 'Username',
-        render: user => user.username,
-    },
-    {
-        key: 'email',
-        title: 'Email',
-        render: user => user.email,
-    },
-];
-
-const users: User[] = [
-    {
-        id: '1',
-        username: 'John',
-        email: 'john@example.com',
-    },
-    {
-        id: '2',
-        username: 'Anna',
-        email: 'anna@example.com',
-    },
-];
-
-export const UsersTable = (): React.JSX.Element => (
-    <Table
-        columns={columns}
-        rows={users}
-        getRowKey={user => user.id}
-        isLoading={false}
-        emptyText="No users found"
-    />
-);
-```
-
-### 2. Форматирование значений
-
-В [конфигурации колонок](../../../widgets/my-payments/ui/lib/paymentColumns.ts) функции `render` форматируют даты, цену, тип подписки и способ оплаты.
-
-```tsx
-import { formatPaymentType, type Payment } from '@/entities/payment';
-import { formatSubscriptionType } from '@/entities/subscription';
-import { formatCurrency, formatNumericDate } from '@/shared/lib';
-import type { TableColumn } from '@/shared/ui/table';
-
-export const paymentColumns: TableColumn<Payment>[] = [
-    {
-        key: 'paidAt',
-        title: 'Date of Payment',
-        render: payment => formatNumericDate(payment.paidAt),
-    },
-    {
-        key: 'subscriptionEndsAt',
-        title: 'End date of subscription',
-        render: payment => formatNumericDate(payment.subscriptionEndsAt),
-    },
-    {
-        key: 'price',
-        title: 'Price',
-        align: 'right',
-        render: payment => formatCurrency(payment.price, payment.currency),
-    },
-    {
-        key: 'subscriptionType',
-        title: 'Subscription Type',
-        render: payment => formatSubscriptionType(payment.subscriptionType),
-    },
-    {
-        key: 'paymentType',
-        title: 'Payment Type',
-        render: payment => formatPaymentType(payment.paymentType),
-    },
-];
-```
-
-Форматирование остаётся снаружи `Table`, в конфигурации конкретной таблицы.
-
-### 3. Использование с серверным запросом
-
-`Table` не выполняет запрос самостоятельно. Родительский компонент получает данные с сервера и передаёт их через `rows`.
-
-Оба следующих примера рассчитаны на файл рядом с `MyPayments.tsx` в `src/widgets/my-payments/ui/`. Отсюда колонки доступны по относительному пути `./lib/paymentColumns`.
-
-```tsx
-'use client';
-
-import { useMyPayments } from '@/entities/payment';
-import { ErrorState } from '@/shared/ui/error-state';
-import { Table } from '@/shared/ui/table';
-
-import { paymentColumns } from './lib/paymentColumns';
-
-const DEFAULT_PAGE = 1;
-const DEFAULT_PAGE_SIZE = 10;
-
-export const PaymentsTable = (): React.JSX.Element => {
-    const { data, isLoading, isLoadingError, refetch } = useMyPayments(
-        DEFAULT_PAGE,
-        DEFAULT_PAGE_SIZE,
-    );
-
-    if (isLoadingError) {
-        return (
-            <ErrorState
-                title="Failed to load payment history"
-                description="Check your internet connection or try again later."
-                onRetry={() => refetch()}
-            />
-        );
-    }
-
-    return (
-        <Table
-            columns={paymentColumns}
-            rows={data?.items ?? []}
-            getRowKey={payment => payment.id}
-            isLoading={isLoading}
-            emptyText="No payment history"
-        />
-    );
-};
-```
-
-При первой загрузке `isLoading` включает скелетон. При фоновом обновлении `isFetching` может быть равен `true`, пока таблица показывает данные из кеша. При ошибке обновления виджет сохраняет таблицу и показывает [Alert](../alert/README.md).
-
-### 4. Использование с пагинацией
-
-Пагинация не встроена в `Table`. Она располагается снаружи и управляется родительским компонентом.
-
-В примере показано управление страницей и её размером. Обработка ошибок описана в [документации ErrorState](../error-state/README.md).
-
+TablePreview.tsx
 ```tsx
 'use client';
 
 import { useState } from 'react';
 
-import { useMyPayments } from '@/entities/payment';
-import { Pagination } from '@/shared/ui/pagination';
-import { Table } from '@/shared/ui/table';
+import { Table, type TableColumn } from '@/shared/ui/table';
 
-import { paymentColumns } from './lib/paymentColumns';
+type User = {
+    id: number;
+    "Date of Payment": string;
+    "End date of subscription": string;
+    "Price": string;
+    "Subscription Type": string;
+    "Payment Type": string;
+};
 
-const DEFAULT_PAGE = 1;
-const DEFAULT_PAGE_SIZE = 10;
+type TableMode = 'data' | 'loading' | 'empty';
 
-export const PaymentsTable = (): React.JSX.Element => {
-    const [page, setPage] = useState(DEFAULT_PAGE);
-    const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+const users: User[] = [
+    {
+        id: 1,
+        "Date of Payment": "12.12.2022",
+    "End date of subscription": "12.12.2022",
+    "Price": "$10",
+    "Subscription Type": "1 day",
+    "Payment Type": "Stripe"
+    },
+    {
+        id: 2,
+       "Date of Payment": "12.12.2022",
+    "End date of subscription": "12.12.2022",
+    "Price": "$50",
+    "Subscription Type": "7 days",
+    "Payment Type": "Stripe"
+    },
+    {
+        id: 3,
+       "Date of Payment": "12.12.2022",
+    "End date of subscription": "12.12.2022",
+    "Price": "$100",
+    "Subscription Type": "1 month",
+    "Payment Type": "Paypal"
+    },
+];
 
-    const { data, isLoading } = useMyPayments(page, pageSize);
+const columns: TableColumn<User>[] = [
+    {
+        key: "Date of Payment",
+        title: "Date of Payment",
+        render: user => user["Date of Payment"],
+        align: 'left',
+    },
+    {
+        key: "End date of subscription",
+        title: "End date of subscription",
+        render: user => user["End date of subscription"],
+        align: 'left',
+    },
+    {
+        key: "Price",
+        title: "Price",
+        render: user => user["Price"],
+        align: 'center',
+    },
+    {
+        key: "Subscription Type",
+        title: "Subscription Type",
+        render: user => user["Subscription Type"],
+        align: 'left',
+    },
+    {
+        key: "Payment Type",
+        title: "Payment Type",
+        render: user => user["Payment Type"],
+        align: 'left',
+    },
+];
+
+export default function TablePreview(): React.JSX.Element {
+    // Текущее состояние временного примера:
+    // данные, загрузка или пустой список.
+    const [mode, setMode] = useState<TableMode>('data');
+
+    // Во время загрузки и в пустом состоянии
+    // передаём пустой массив строк.
+    const rows = mode === 'data' ? users : [];
 
     return (
-        <>
-            <Table
-                columns={paymentColumns}
-                rows={data?.items ?? []}
-                getRowKey={payment => payment.id}
-                isLoading={isLoading}
-                emptyText="No payment history"
-            />
+        <main>
+            <div>
+                <button
+                    type="button"
+                    onClick={() => setMode('data')}
+                >
+                    Data
+                </button>
 
-            {!isLoading && data && data.items.length > 0 && (
-                <Pagination
-                    page={page}
-                    pagesCount={data.pagesCount}
-                    onPageChange={setPage}
-                    pageSize={pageSize}
-                    pageSizeOptions={[10, 20, 30, 50, 100]}
-                    onPageSizeChange={size => {
-                        setPageSize(size);
-                        setPage(DEFAULT_PAGE);
-                    }}
-                />
-            )}
-        </>
+                <button
+                    type="button"
+                    onClick={() => setMode('loading')}
+                >
+                    Loading
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => setMode('empty')}
+                >
+                    Empty
+                </button>
+            </div>
+
+            <Table
+                columns={columns}
+                rows={rows}
+                getRowKey={user => user.id}
+                isLoading={mode === 'loading'}
+                emptyText="Users not found"
+            />
+        </main>
     );
-};
+}
 ```
 
-При смене размера страницы виджет возвращается на первую страницу. Пока загружается новая страница, `keepPreviousData` сохраняет предыдущие строки. В `MyPayments` проверка доступности страницы выполняется после получения ответа, когда `isPlaceholderData` равен `false`. Если число страниц уменьшилось, виджет переходит на последнюю доступную страницу. При пустой истории пагинация скрыта.
+Table.tsx
+```tsx
 
-## Стилизация
+import { Skeleton } from '../../skeleton';
+import type { CSSProperties, Key, ReactNode } from 'react';
 
-Основные стили находятся в `table.module.scss`.
+import styles from './table.module.scss';
 
-| Элемент         | Назначение                                  |
-| :-------------- | :------------------------------------------ |
-| `wrapper`       | Обёртка таблицы с горизонтальной прокруткой |
-| `table`         | Основная таблица                            |
-| `skeleton-row`  | Строка скелетона                            |
-| `skeleton-cell` | Имитация содержимого ячейки                 |
-| `empty-cell`    | Ячейка пустого состояния                    |
+type TableAlign = 'left' | 'center' | 'right';
 
-Ширина таблицы составляет 100% от родительского контейнера. Для колонок можно задавать `width`, а для содержимого — `align`.
+export type TableColumn<Row> = {
+    // Уникальный идентификатор столбца; не обязан совпадать с полем строки.
+    key: string;
+
+    // Содержимое заголовка.
+    title: ReactNode;
+
+    // Определяет содержимое ячейки; получает всю типизированную строку.
+    render: (row: Row) => ReactNode;
+
+    // Ширина столбца, применяемая к заголовку и ячейкам.
+    width?: CSSProperties['width'];
+
+    // Выравнивание заголовка и ячеек; по умолчанию left.
+    align?: TableAlign;
+};
+
+export type TableProps<Row> = {
+    // Описание столбцов.
+    columns: TableColumn<Row>[];
+
+    // Строки данных.
+    rows: Row[];
+
+    // Уникальный стабильный ключ каждой строки.
+    getRowKey: (row: Row) => Key;
+
+    // Показывает скелетоны вместо данных; по умолчанию false.
+    isLoading?: boolean;
+
+    // Содержимое пустого состояния; по умолчанию "No data".
+    emptyText?: ReactNode;
+};
+
+const DEFAULT_EMPTY_TEXT = 'No data';
+
+export function Table<Row>({
+    columns,
+    rows,
+    getRowKey,
+    isLoading = false,
+    emptyText = DEFAULT_EMPTY_TEXT,
+}: TableProps<Row>): React.JSX.Element {
+    // Пустое состояние показывается только после завершения загрузки.
+    const isEmpty = !isLoading && rows.length === 0;
+
+    return (
+        <div className={styles.wrapper}>
+            <table
+                className={styles.table}
+                // Помогает скринридерам понять,
+                // что данные таблицы сейчас загружаются.
+                aria-busy={isLoading}
+            >
+                <thead>
+                    <tr>
+                        {columns.map(column => (
+                            <th
+                                key={String(column.key)}
+                                scope="col"
+                                className={styles[column.align ?? 'left']}
+                            >
+                                {column.title}
+                            </th>
+                        ))}
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {isLoading ? (
+                        <tr>
+                            {columns.map(column => (
+                                <td
+                                    key={String(column.key)}
+                                    className={styles[column.align ?? 'left']}
+                                    style={{ width: column.width }}
+                                >
+                                    {/* Skeleton отображается отдельно в каждой колонке */}
+                                    <Skeleton />
+                                </td>
+                            ))}
+                        </tr>
+                    ) : isEmpty ? (
+                        <tr>
+                            <td
+                                className={styles.empty}
+                                // Число объединённых колонок равно
+                                // количеству переданных столбцов.
+                                colSpan={columns.length}
+                            >
+                                {emptyText}
+                            </td>
+                        </tr>
+                    ) : (
+                        rows.map(row => (
+                            <tr key={getRowKey(row)}>
+                                {columns.map(column => (
+                                    <td
+                                        key={String(column.key)}
+                                        className={styles[column.align ?? 'left']}
+                                        style={{ width: column.width }}
+                                        
+                                    >
+                                        {/* render полностью определяет содержимое ячейки */}
+                                        {column.render(row)}
+                                    </td>
+                                ))}
+                            </tr>
+                        ))
+                    )}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+```
+Таблица будет выглядеть примерно так:
+
+| Date of Payment | End date of subscription | Price | Subscription Type | Payment Type |
+| --------------- | ------------------------ | ----- | ----------------- | ------------ |
+| 12.12.2022      | 12.12.2022               | $10   | 1 day             | Stripe       |
+| 12.12.2022      | 12.12.2022               | $50   | 7 days            | Stripe       |
+
+Названия полей в реальной интеграции можно заменить на тип и данные конкретной страницы.
+
+### Демонстрация состояний
+
+В `TablePreview.tsx` состояние переключается между `data`, `loading` и `empty`. Для загрузки и пустого результата передаётся пустой массив строк; `isLoading` определяет, показывать ли скелетоны или текст пустого состояния.
+
+```tsx
+type TableMode = 'data' | 'loading' | 'empty';
+
+const rows = mode === 'data' ? payments : [];
+
+<Table
+    columns={columns}
+    rows={rows}
+    getRowKey={payment => payment.id}
+    isLoading={mode === 'loading'}
+    emptyText="Payments not found"
+/>;
+```
+
+Временные кнопки в `TablePreview.tsx` только переключают режим для демонстрации. Сам `TablePreview` и маршрут `/table-preview` не являются частью публичного API таблицы и не нужны для её использования в реальной странице.
+
+## Состояния
+
+| Состояние         | Что отображает компонент |
+| ------------------| ------------------------ |
+| Данные            | Для каждой строки из `rows` создаётся строка `<tr>`. Содержимое каждой ячейки возвращает `render`. |
+| Загрузка          | При `isLoading={true}` отображается строка скелетонов — по одному в каждой колонке. Загрузка имеет приоритет над данными и пустым состоянием. |
+| Пустой результат  | Если загрузка завершена и `rows` пуст, показывается `emptyText` в ячейке, объединяющей все столбцы через `colSpan`. |
 
 ## Как устроен код
 
 ```text
 table/
 ├── ui/
-│   ├── Table.tsx
-│   └── table.module.scss
-├── index.ts
-└── README.md
+│   ├── Table.tsx          # Компонент, типы API и разметка состояний
+│   └── table.module.scss  # Стили таблицы и горизонтальной прокрутки
+└── index.ts               # Публичный API
 ```
 
--   `ui/Table.tsx` — типы `TableColumn` и `TableProps`, разметка таблицы и логика отображения трёх состояний.
--   `ui/table.module.scss` — оформление таблицы, ячеек, скелетона и пустого состояния.
--   `index.ts` — публичный экспорт компонента и его типов.
--   `README.md` — документация по использованию.
+- `Table.tsx` создаёт семантическую разметку `<table>`, `<thead>`, `<tbody>`, `<th>` и `<td>`.
+- `TableColumn<Row>` типизирует описание столбцов и аргумент функции `render`.
+- `TableProps<Row>` описывает пропсы компонента.
+- `table.module.scss` задаёт оформление таблицы и прокрутку обёртки на узком экране.
+- `index.ts` экспортирует компонент и его публичные типы.
+- `TablePreview.tsx` — демонстрационный компонент. В production-страницах следует использовать `Table` напрямую.
+
+## Использование в Next.js
+
+`Table` не использует React-хуки и обработчики событий, поэтому сам компонент не требует директивы `'use client'`. Его можно использовать как в Server Component, так и в Client Component.
+
+Для показа загрузки или переключения демонстрационных состояний нужен компонент-родитель с состоянием. Такой родитель должен быть клиентским и начинаться с директивы `'use client'`. Именно так устроен временный `TablePreview.tsx`.
 
 ## Ограничения текущего API
 
--   Сортировки нет. Если она понадобится, её состояние и обработку лучше реализовать на уровне родительского компонента.
--   Пагинация не встроена. Таблица отображает только те записи, которые переданы через `rows`.
--   Фильтрации нет. Фильтрование данных выполняется снаружи.
--   Компонент не обрабатывает ошибки серверных запросов. Ошибки должны обрабатываться родительским компонентом.
--   Скелетон всегда отображает 5 строк. Количество задаётся внутри компонента.
--   Таблица не поддерживает встроенные редактирование и удаление записей. При необходимости интерактивные элементы передаются через `render`.
+- Сортировка, фильтрация, пагинация и выбор строк не входят в API `Table`; их должна реализовать страница или отдельный компонент.
+- Во время загрузки отображается одна строка скелетонов, количество строк скелетонов не настраивается.
+- `columns` ожидается непустым массивом: отдельной обработки таблицы без столбцов нет.
+- `width` задан в типе столбца и применяется к ячейкам `<td>`, но сейчас не передаётся заголовку `<th>`.
 
-`Table` отвечает за универсальное отображение данных. Запросы, бизнес-логику, пагинацию, сортировку и фильтрацию оставляй на уровне компонентов, которые используют таблицу.
+

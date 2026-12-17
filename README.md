@@ -436,7 +436,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 │   ├── 📁 date-picker/
 │   ├── 📁 radio/
 │   ├── 📁 tabs/
-│   ├── 📁 pagination/
+│   ├── 📁 table/│   ├── 📁 pagination/
 │   ├── 📁 avatar/
 │   ├── 📁 spinner/
 │   └── 📁 success-alert/
@@ -451,7 +451,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 └── 📁 types/
 ```
 
-**Общие UI-компоненты, уже подготовленные в проекте:** `Alert`, `Button`, `Checkbox`, `DatePicker` и `DateRangePicker`, `Input`, `Modal`, `Pagination`, `PhotoCropper`, `RadioGroup`, `Select`, `Spinner`, `SuccessAlert`, `Tabs`, `Textarea`. Их подробное описание и примеры использования вынесены в [собственные README](#документация-общих-компонентов). Остальные названия в дереве — элементы целевой схемы и не означают, что компоненты уже реализованы.
+**Общие UI-компоненты, уже подготовленные в проекте:** `Alert`, `Button`, `Checkbox`, `DatePicker` и `DateRangePicker`, `Input`, `Modal`, `PhotoCropper`, `RadioGroup`, `Select`, `Spinner`, `SuccessAlert`, `Table`, `Tabs`, `Textarea`. Их подробное описание и примеры использования вынесены в [собственные README](#документация-общих-компонентов). Остальные названия в дереве — элементы целевой схемы и не означают, что компоненты уже реализованы.
 
 ### Примеры готовых слайсов
 
@@ -535,12 +535,10 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 | **Confirmation**                | `src/shared/ui/confirmation/`  | [README Confirmation](src/shared/ui/confirmation/README.md)  |
 | **Container**                   | `src/shared/ui/container/`     | [README Container](src/shared/ui/container/README.md)        |
 | **DatePicker, DateRangePicker** | `src/shared/ui/date-picker/`   | [README DatePicker](src/shared/ui/date-picker/README.md)     |
-| **ErrorState**                  | `src/shared/ui/error-state/`   | [README ErrorState](src/shared/ui/error-state/README.md)     |
 | **Grid, GridItem**              | `src/shared/ui/grid/`          | [README Grid](src/shared/ui/grid/README.md)                  |
 | **Input**                       | `src/shared/ui/input/`         | [README Input](src/shared/ui/input/README.md)                |
 | **Modal**                       | `src/shared/ui/modal/`         | [README Modal](src/shared/ui/modal/README.md)                |
 | **Navigation**                  | `src/shared/ui/navigation/`    | [README Navigation](src/shared/ui/navigation/README.md)      |
-| **Pagination**                  | `src/shared/ui/pagination/`    | [README Pagination](src/shared/ui/pagination/README.md)      |
 | **PhotoCropper**                | `src/shared/ui/photo-cropper/` | [README PhotoCropper](src/shared/ui/photo-cropper/README.md) |
 | **Popover**                     | `src/shared/ui/popover/`       | [README Popover](src/shared/ui/popover/README.md)            |
 | **RadioGroup**                  | `src/shared/ui/radio/`         | [README RadioGroup](src/shared/ui/radio/README.md)           |
@@ -548,8 +546,8 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 | **Skeleton**                    | `src/shared/ui/skeleton/`      | [README Skeleton](src/shared/ui/skeleton/README.md)          |
 | **Spinner**                     | `src/shared/ui/spinner/`       | [README Spinner](src/shared/ui/spinner/README.md)            |
 | **SuccessAlert**                | `src/shared/ui/success-alert/` | [README SuccessAlert](src/shared/ui/success-alert/README.md) |
-| **Tabs**                        | `src/shared/ui/tabs/`          | [README Tabs](src/shared/ui/tabs/README.md)                  |
 | **Table**                       | `src/shared/ui/table/`         | [README Table](src/shared/ui/table/README.md)                |
+| **Tabs**                        | `src/shared/ui/tabs/`          | [README Tabs](src/shared/ui/tabs/README.md)                  |
 | **Textarea**                    | `src/shared/ui/textarea/`      | [README Textarea](src/shared/ui/textarea/README.md)          |
 
 Для их использования импортируем компоненты через публичные API соответствующих папок (`index.ts`). Подробные props, состояния, примеры и интеграцию с React Hook Form **не дублируем здесь** — они описаны в README каждого компонента.
