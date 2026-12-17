@@ -535,6 +535,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 | **Confirmation**                | `src/shared/ui/confirmation/`  | [README Confirmation](src/shared/ui/confirmation/README.md)  |
 | **Container**                   | `src/shared/ui/container/`     | [README Container](src/shared/ui/container/README.md)        |
 | **DatePicker, DateRangePicker** | `src/shared/ui/date-picker/`   | [README DatePicker](src/shared/ui/date-picker/README.md)     |
+| **ErrorState**                  | `src/shared/ui/error-state/`   | [README ErrorState](src/shared/ui/error-state/README.md)     |
 | **Grid, GridItem**              | `src/shared/ui/grid/`          | [README Grid](src/shared/ui/grid/README.md)                  |
 | **Input**                       | `src/shared/ui/input/`         | [README Input](src/shared/ui/input/README.md)                |
 | **Modal**                       | `src/shared/ui/modal/`         | [README Modal](src/shared/ui/modal/README.md)                |
@@ -548,7 +549,7 @@ src/pages/<слайс>/ui/<Компонент>.tsx
 | **Spinner**                     | `src/shared/ui/spinner/`       | [README Spinner](src/shared/ui/spinner/README.md)            |
 | **SuccessAlert**                | `src/shared/ui/success-alert/` | [README SuccessAlert](src/shared/ui/success-alert/README.md) |
 | **Tabs**                        | `src/shared/ui/tabs/`          | [README Tabs](src/shared/ui/tabs/README.md)                  |
-| **Table**                       | `src/shared/ui/table/`          | [README Tabs](src/shared/ui/table/README.md)                  |
+| **Table**                       | `src/shared/ui/table/`         | [README Table](src/shared/ui/table/README.md)                |
 | **Textarea**                    | `src/shared/ui/textarea/`      | [README Textarea](src/shared/ui/textarea/README.md)          |
 
 Для их использования импортируем компоненты через публичные API соответствующих папок (`index.ts`). Подробные props, состояния, примеры и интеграцию с React Hook Form **не дублируем здесь** — они описаны в README каждого компонента.

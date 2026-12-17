@@ -6,6 +6,29 @@ import {
     consumePaymentReturn,
     validateCheckoutUrl,
 } from '../src/features/manage-subscription/model/paymentReturn.ts';
+import { formatCurrency } from '../src/shared/lib/formatCurrency.ts';
+
+test('payment prices use the local currency format without converting the amount', () => {
+    ['USD', 'RUB', 'EUR', 'JPY', 'KWD'].forEach(currency => {
+        const format = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+
+        [0, 1234.56].forEach(amount => {
+            assert.equal(formatCurrency(amount, currency), format.format(amount));
+        });
+    });
+    assert.equal(formatCurrency(10, ' usd '), formatCurrency(10, 'USD'));
+});
+
+test('invalid currencies keep the amount and invalid amounts show a dash', () => {
+    ['', ' ', 'INVALID', 'ZZZ', '12$', null, undefined].forEach(currency => {
+        assert.equal(formatCurrency(1234.56, currency), (1234.56).toLocaleString());
+        assert.equal(formatCurrency(0, currency), (0).toLocaleString());
+    });
+    [NaN, Infinity, -Infinity, null, undefined, '10'].forEach(amount => {
+        assert.equal(formatCurrency(amount, 'USD'), '—');
+        assert.equal(formatCurrency(amount, ''), '—');
+    });
+});
 
 const allowed = ['https://checkout.example'];
 

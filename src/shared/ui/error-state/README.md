@@ -1,8 +1,16 @@
 # ErrorState
 
-`ErrorState` — универсальный компонент для отображения ошибки при загрузке данных или выполнении операции. Показывает заголовок, описание ошибки, кнопку повторной попытки и необязательную ссылку на поддержку.
+`ErrorState` заменяет содержимое раздела, когда загрузка завершилась ошибкой и показывать пока нечего. Компонент выводит заголовок, описание, кнопку Retry и необязательную ссылку Support.
 
-Компонент находится в `shared/ui` и может использоваться в разных частях приложения.
+## Когда использовать ErrorState и Alert
+
+| Сценарий | Компонент | Поведение |
+| --- | --- | --- |
+| Не удалось впервые загрузить историю платежей | `ErrorState` | Заменяет таблицу и предлагает повторить запрос |
+| При обновлении произошла ошибка, но в кеше есть данные | [`Alert`](../alert/README.md) с `type="error"` | Сообщает о сбое, сохраняя таблицу и пагинацию |
+| Пользователь успешно выполнил действие, например сохранил профиль | `Alert` с `type="success"` | Подтверждает действие, сохраняя содержимое страницы |
+
+Для одной ошибки выбирайте один компонент. При успешном ответе с пустым списком покажите пустое состояние [таблицы](../table/README.md).
 
 ## Props
 
@@ -14,106 +22,97 @@
 | `isLoading`   | `boolean`     | Нет      | `false` | Состояние выполнения повторной попытки      |
 | `supportUrl`  | `string`      | Нет      | —       | URL страницы поддержки                      |
 
-## Usage
+## Повторная загрузка
 
-### Basic usage
-
-```tsx
-import { ErrorState } from '@/shared/ui/error-state';
-
-export const Example = (): React.JSX.Element => {
-    const handleRetry = (): void => {
-        // Повторная загрузка данных
-    };
-
-    return (
-        <ErrorState
-            title="Something went wrong"
-            description="Unable to load the data. Please try again."
-            onRetry={handleRetry}
-        />
-    );
-};
-```
-
-### With loading state
-
-Для отображения состояния повторной загрузки можно передать `isLoading`.
-
-Пока значение `isLoading` равно `true`:
-- кнопка Retry становится неактивной;
-- вместо текста Retry отображается Loading...
+Родитель передаёт обработчик `onRetry` и состояние запроса. При `isLoading={true}` кнопка отключена и показывает `Loading...`. Ссылка `supportUrl` открывается в новой вкладке с `rel="noopener noreferrer"`.
 
 ```tsx
 'use client';
 
-import { useState } from 'react';
-
 import { ErrorState } from '@/shared/ui/error-state';
 
-export const Example = (): React.JSX.Element => {
-    const [isLoading, setIsLoading] = useState(false);
+type LoadErrorProps = {
+    retry: () => void;
+    isFetching: boolean;
+    supportUrl?: string;
+};
 
-    const handleRetry = async (): Promise<void> => {
-        setIsLoading(true);
+export const LoadError = ({
+    retry,
+    isFetching,
+    supportUrl,
+}: LoadErrorProps): React.JSX.Element => (
+    <ErrorState
+        title="Failed to load data"
+        description="Check your internet connection or try again later."
+        onRetry={retry}
+        isLoading={isFetching}
+        supportUrl={supportUrl}
+    />
+);
+```
 
-        try {
-            // Повторная загрузка данных
-        } finally {
-            setIsLoading(false);
-        }
-    };
+## Пример с TanStack Query
+
+В [MyPayments](../../../widgets/my-payments/ui/MyPayments.tsx) признак `isLoadingError` означает ошибку без данных. При повторном запросе `isLoading` снова становится `true`. Время предыдущей ошибки позволяет оставить на экране заблокированную кнопку Retry до получения ответа.
+
+При `isRefetchError` сохраните содержимое и покажите `Alert`. В примере ниже `children` — это содержимое раздела. После закрытия уведомления запоминается только `errorUpdatedAt`. Обычный рендер не открывает его повторно. При следующем сбое время ошибки меняется, а после успешного обновления `isRefetchError` становится `false`.
+
+```tsx
+'use client';
+
+import { useState, type ReactNode } from 'react';
+
+import type { UseQueryResult } from '@tanstack/react-query';
+
+import type { MyPaymentsResponse } from '@/entities/payment';
+import { Alert } from '@/shared/ui/alert';
+import { ErrorState } from '@/shared/ui/error-state';
+
+type PaymentContentProps = {
+    query: UseQueryResult<MyPaymentsResponse, Error>;
+    children: ReactNode;
+};
+
+export const PaymentContent = ({
+    query,
+    children,
+}: PaymentContentProps): React.JSX.Element => {
+    const [dismissedErrorAt, setDismissedErrorAt] = useState<number | null>(null);
+    const { errorUpdatedAt, isFetching, isLoading, isLoadingError, isRefetchError } = query;
+
+    if (isLoadingError || (isLoading && errorUpdatedAt > 0)) {
+        return (
+            <ErrorState
+                title="Failed to load payment history"
+                description="Check your internet connection or try again later."
+                onRetry={() => query.refetch()}
+                isLoading={isFetching}
+            />
+        );
+    }
 
     return (
-        <ErrorState
-            title="Failed to load data"
-            description="An error occurred while loading the data."
-            onRetry={handleRetry}
-            isLoading={isLoading}
-        />
+        <>
+            <Alert
+                open={isRefetchError && dismissedErrorAt !== errorUpdatedAt}
+                onClose={() => setDismissedErrorAt(errorUpdatedAt)}
+                type="error"
+                message="Could not refresh payment history. Showing previously loaded data."
+            />
+            {children}
+        </>
     );
 };
 ```
 
-### With support link
-
-Для отображения ссылки на поддержку передайте `supportUrl`.
-
-```tsx
-<ErrorState
-    title="Something went wrong"
-    description="Please try again later or contact support."
-    onRetry={handleRetry}
-    supportUrl="https://example.com/support"
-/>
-```
-
-Ссылка открывается в новой вкладке с атрибутами `rel="noopener noreferrer"`.
-
-## Features
-
-- Универсальное отображение ошибок.
-- Настраиваемые заголовок и описание.
-- Повторное выполнение операции через `onRetry`.
-- Блокировка кнопки во время повторной загрузки.
-- Необязательная ссылка на поддержку.
-- Адаптация текста кнопки в зависимости от состояния загрузки.
-
-## Structure
+## Структура
 
 ```text
 error-state/
 ├── ui/
-│   ├── ErrorState.tsx
+│   ├── error-state.tsx
 │   └── error-state.module.scss
 ├── index.ts
 └── README.md
 ```
-
-## Limitations
-
-- Компонент не выполняет запросы самостоятельно — повторная попытка реализуется через `onRetry` в родительском компоненте.
-- Компонент не определяет тип ошибки и не формирует тексты автоматически.
-- Состояние загрузки контролируется родительским компонентом через `isLoading`.
-- Ссылка на поддержку отображается только при передаче `supportUrl`.
-- Компонент не заменяет обработку ошибок на уровне React Query или API.

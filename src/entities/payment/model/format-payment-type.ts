@@ -1,4 +1,4 @@
-import { Payment } from '@/entities/payment';
+import type { Payment } from './types';
 
 export type PaymentType = Payment['paymentType'];
 

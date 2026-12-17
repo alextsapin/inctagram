@@ -4,7 +4,7 @@
 
 ## Назначение
 
-`Table` — общий UI-компонент для отображения данных в виде строк и колонок. Используется в истории платежей, административной панели, списках пользователей и других разделах приложения.
+`Table` — общий UI-компонент для отображения данных в виде строк и колонок. Пример использования в проекте — [история платежей](../../../widgets/my-payments/ui/MyPayments.tsx).
 
 Компонент находится в слое `shared` архитектуры FSD, поскольку не привязан к конкретной сущности или бизнес-логике. Его можно импортировать из любого слоя выше: `entities`, `features`, `widgets`, `pages`.
 
@@ -38,6 +38,8 @@ import { Table, type TableColumn } from '@/shared/ui/table';
 ### Конфигурация колонки
 
 ```ts
+import type { ReactNode } from 'react';
+
 export type TableColumn<T> = {
     key: string;
     title: string;
@@ -61,20 +63,7 @@ export type TableColumn<T> = {
 
 Тип передаётся через `TableColumn<T>` и `TableProps<T>`, поэтому TypeScript проверяет доступность полей внутри `render` и `getRowKey`.
 
-Например, для платежей:
-
-```ts
-type Payment = {
-    id: string;
-    paidAt: string;
-    price: number;
-    currency: string;
-    subscriptionType: string;
-    paymentType: string;
-};
-```
-
-При использовании `TableColumn<Payment>` TypeScript будет знать структуру объекта платежа и подсказывать доступные поля.
+В истории платежей тип `Payment` импортируется из `@/entities/payment`. Для `TableColumn<Payment>` TypeScript подсказывает доступные поля платежа внутри `render`.
 
 ## Как работает
 
@@ -164,19 +153,24 @@ export const UsersTable = (): React.JSX.Element => (
 
 ### 2. Форматирование значений
 
-Для отображения форматированных значений используй `render`.
+В [конфигурации колонок](../../../widgets/my-payments/ui/lib/paymentColumns.ts) функции `render` форматируют даты, цену, тип подписки и способ оплаты.
 
 ```tsx
-import { formatPaymentType } from '@/entities/payment';
+import { formatPaymentType, type Payment } from '@/entities/payment';
 import { formatSubscriptionType } from '@/entities/subscription';
-import { formatCurrency } from '@/shared/lib';
-import { formatNumericDate } from '@/shared/lib/formatDate';
+import { formatCurrency, formatNumericDate } from '@/shared/lib';
+import type { TableColumn } from '@/shared/ui/table';
 
-const columns: TableColumn<Payment>[] = [
+export const paymentColumns: TableColumn<Payment>[] = [
     {
         key: 'paidAt',
         title: 'Date of Payment',
         render: payment => formatNumericDate(payment.paidAt),
+    },
+    {
+        key: 'subscriptionEndsAt',
+        title: 'End date of subscription',
+        render: payment => formatNumericDate(payment.subscriptionEndsAt),
     },
     {
         key: 'price',
@@ -203,20 +197,35 @@ const columns: TableColumn<Payment>[] = [
 
 `Table` не выполняет запрос самостоятельно. Родительский компонент получает данные с сервера и передаёт их через `rows`.
 
-Пример с React Query:
+Оба следующих примера рассчитаны на файл рядом с `MyPayments.tsx` в `src/widgets/my-payments/ui/`. Отсюда колонки доступны по относительному пути `./lib/paymentColumns`.
 
 ```tsx
 'use client';
 
 import { useMyPayments } from '@/entities/payment';
-import { paymentColumns } from '../lib/paymentColumns';
+import { ErrorState } from '@/shared/ui/error-state';
 import { Table } from '@/shared/ui/table';
+
+import { paymentColumns } from './lib/paymentColumns';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 10;
 
 export const PaymentsTable = (): React.JSX.Element => {
-    const { data, isLoading } = useMyPayments(DEFAULT_PAGE, DEFAULT_PAGE_SIZE);
+    const { data, isLoading, isLoadingError, refetch } = useMyPayments(
+        DEFAULT_PAGE,
+        DEFAULT_PAGE_SIZE,
+    );
+
+    if (isLoadingError) {
+        return (
+            <ErrorState
+                title="Failed to load payment history"
+                description="Check your internet connection or try again later."
+                onRetry={() => refetch()}
+            />
+        );
+    }
 
     return (
         <Table
@@ -230,13 +239,13 @@ export const PaymentsTable = (): React.JSX.Element => {
 };
 ```
 
-Во время запроса отображается скелетон. После получения ответа таблица автоматически показывает данные или сообщение об их отсутствии.
+При первой загрузке `isLoading` включает скелетон. При фоновом обновлении `isFetching` может быть равен `true`, пока таблица показывает данные из кеша. При ошибке обновления виджет сохраняет таблицу и показывает [Alert](../alert/README.md).
 
 ### 4. Использование с пагинацией
 
 Пагинация не встроена в `Table`. Она располагается снаружи и управляется родительским компонентом.
 
-Пример с серверной пагинацией:
+В примере показано управление страницей и её размером. Обработка ошибок описана в [документации ErrorState](../error-state/README.md).
 
 ```tsx
 'use client';
@@ -247,7 +256,7 @@ import { useMyPayments } from '@/entities/payment';
 import { Pagination } from '@/shared/ui/pagination';
 import { Table } from '@/shared/ui/table';
 
-import { paymentColumns } from '../lib/paymentColumns';
+import { paymentColumns } from './lib/paymentColumns';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 10;
@@ -268,13 +277,13 @@ export const PaymentsTable = (): React.JSX.Element => {
                 emptyText="No payment history"
             />
 
-            {!isLoading && data?.items.length > 0 && (
+            {!isLoading && data && data.items.length > 0 && (
                 <Pagination
                     page={page}
                     pagesCount={data.pagesCount}
                     onPageChange={setPage}
                     pageSize={pageSize}
-                    pageSizeOptions={[10, 20, 30, 50]}
+                    pageSizeOptions={[10, 20, 30, 50, 100]}
                     onPageSizeChange={size => {
                         setPageSize(size);
                         setPage(DEFAULT_PAGE);
@@ -286,7 +295,7 @@ export const PaymentsTable = (): React.JSX.Element => {
 };
 ```
 
-При изменении страницы или размера страницы родитель отправляет новый запрос. `Table` получает обновлённые данные через `rows`.
+При смене размера страницы виджет возвращается на первую страницу. Пока загружается новая страница, `keepPreviousData` сохраняет предыдущие строки. В `MyPayments` проверка доступности страницы выполняется после получения ответа, когда `isPlaceholderData` равен `false`. Если число страниц уменьшилось, виджет переходит на последнюю доступную страницу. При пустой истории пагинация скрыта.
 
 ## Стилизация
 
@@ -328,7 +337,3 @@ table/
 -   Таблица не поддерживает встроенные редактирование и удаление записей. При необходимости интерактивные элементы передаются через `render`.
 
 `Table` отвечает за универсальное отображение данных. Запросы, бизнес-логику, пагинацию, сортировку и фильтрацию оставляй на уровне компонентов, которые используют таблицу.
-
-```
-
-```

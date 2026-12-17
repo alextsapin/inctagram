@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { useMyPayments } from '@/entities/payment';
+import { Alert } from '@/shared/ui/alert';
 import { ErrorState } from '@/shared/ui/error-state';
 import { Pagination } from '@/shared/ui/pagination';
 import { Table } from '@/shared/ui/table';
@@ -20,8 +21,17 @@ export const MyPayments = (): React.JSX.Element => {
     const [page, setPage] = useState(DEFAULT_PAGE);
     const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
-    const { data, isLoading, isError, refetch, isFetching, isPlaceholderData } =
-        useMyPayments(page, pageSize);
+    const [dismissedErrorAt, setDismissedErrorAt] = useState<number | null>(null);
+    const {
+        data,
+        errorUpdatedAt,
+        isFetching,
+        isLoading,
+        isLoadingError,
+        isPlaceholderData,
+        isRefetchError,
+        refetch,
+    } = useMyPayments(page, pageSize);
 
     useEffect(() => {
         if (!data || isLoading || isPlaceholderData) {
@@ -41,8 +51,8 @@ export const MyPayments = (): React.JSX.Element => {
         }
     }, [data, isLoading, isPlaceholderData, page]);
 
-    // Ошибка загрузки истории платежей.
-    if (isError) {
+    // При повторной попытке без данных запрос снова переходит в состояние загрузки.
+    if (isLoadingError || (isLoading && errorUpdatedAt > 0)) {
         return (
             <ErrorState
                 title="Failed to load payment history"
@@ -55,9 +65,14 @@ export const MyPayments = (): React.JSX.Element => {
 
     const payments = data?.items ?? [];
 
-    // Пустая история платежей.
     return (
         <div className={css.wrapper}>
+            <Alert
+                open={isRefetchError && dismissedErrorAt !== errorUpdatedAt}
+                onClose={() => setDismissedErrorAt(errorUpdatedAt)}
+                type="error"
+                message="Could not refresh payment history. Showing previously loaded data."
+            />
             <Table
                 columns={paymentColumns}
                 rows={payments}
