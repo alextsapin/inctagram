@@ -649,6 +649,150 @@ test(
             await waitFor(() => meReads > before, 'session refresh');
         };
 
+        const currencies = ['USD', 'RUB', 'EUR', '', 'INVALID'];
+        const history = Array.from({ length: 41 }, (_, index) => ({
+            id: String(index),
+            paidAt: '2026-01-01T00:00:00Z',
+            subscriptionEndsAt: '2026-01-02T00:00:00Z',
+            price: index,
+            currency: currencies[index] ?? 'USD',
+            subscriptionType: 'DAILY',
+            paymentType: 'STRIPE',
+        }));
+        const replaceHistory = payments =>
+            evaluate(
+                `sessionStorage.setItem('${stateKey}', ${JSON.stringify(
+                    JSON.stringify({ ...baseState, payments }),
+                )})`,
+            );
+        const currentPage =
+            'document.querySelector("button[aria-current=page]")?.textContent';
+        const pageSize = 'document.querySelector(\'[aria-label="Items per page"]\')';
+        const rows = 'document.querySelectorAll("tbody tr")';
+        const alert = 'document.querySelector("main [role=alert]")';
+        const loadError =
+            'document.body.textContent.includes("Failed to load payment history")';
+        const ready = 'document.querySelector("table[aria-busy=false]")';
+        // Allow for the automatic retries and backoff before the query reports an error.
+        const waitForHistoryError = expression =>
+            waitFor(
+                () => evaluate(expression),
+                'payment history error',
+                Date.now() + 15_000,
+            );
+
+        await t.test(
+            'payment history retries a failed initial load and shows empty data',
+            async () => {
+                // A malformed history makes the existing billing mock reject the query.
+                await go({ [stateKey]: { ...baseState, payments: null } });
+                await button('My payments');
+                await check(
+                    `${rows}.length === 5 && ${rows}[0].ariaHidden === "true"`,
+                    'skeleton',
+                );
+                await waitForHistoryError(loadError);
+                assert.equal(
+                    await evaluate(`!!${alert} || !!document.querySelector("table")`),
+                    false,
+                );
+                await replaceHistory([]);
+                await button('Retry');
+                await check(
+                    '[...document.querySelectorAll("button:disabled")].some(b => b.textContent === "Loading...")',
+                    'retry disabled',
+                );
+                await check(
+                    `${ready}?.textContent.includes("No payment history")`,
+                    'empty history',
+                );
+                assert.equal(await evaluate(`!!${pageSize}`), false);
+            },
+        );
+        await t.test(
+            'payment history survives refetch failures and dismisses each alert once',
+            async () => {
+                await go({ [stateKey]: { ...baseState, payments: history } });
+                await button('My payments');
+                await button('5');
+                await check(
+                    `${rows}.length === 1 && ${currentPage} === "5"`,
+                    'last page',
+                );
+                const lastRow = await evaluate(`${rows}[0].textContent`);
+                const cached = `${ready} && ${currentPage} === "5" && ${rows}[0].textContent === ${JSON.stringify(
+                    lastRow,
+                )}`;
+
+                await replaceHistory(null);
+                await nextSessionRead();
+                await check(cached, 'cached page during refresh');
+                await waitForHistoryError(`!!${alert}`);
+                assert.equal(await evaluate(`${cached} && !${loadError}`), true);
+                await click('main [aria-label="Dismiss alert"]');
+                await check(`!${alert}`, 'dismissed alert');
+                await nextSessionRead();
+                assert.equal(await evaluate(`${cached} && !${alert}`), true);
+                await waitForHistoryError(`!!${alert}`);
+                await replaceHistory(history);
+                await nextSessionRead();
+                await check(
+                    `!${alert} && ${cached}`,
+                    'successful refresh clears the alert',
+                );
+                await replaceHistory(history.slice(0, 13));
+                await nextSessionRead();
+                await check(
+                    `!${alert} && ${currentPage} === "2" && ${rows}.length === 3`,
+                    'recovery on last available page',
+                );
+            },
+        );
+        await t.test(
+            'page size resets the page and a new user starts with default pagination',
+            async () => {
+                await go({ [stateKey]: { ...baseState, payments: history } });
+                await button('My payments');
+                await check(`${rows}.length === 10`, 'first page');
+                assert.equal(
+                    await evaluate(`['USD', 'RUB', 'EUR', null, null].every((currency, index) => {
+                        const options = currency ? { style: 'currency', currency } : {};
+                        const expected = new Intl.NumberFormat(undefined, options).format(index);
+                        return ${rows}[index].cells[2].textContent === expected;
+                    })`),
+                    true,
+                );
+                await button('5');
+                await check(`${rows}.length === 1`, 'last payment');
+                await click('[aria-label="Items per page"]');
+                assert.deepEqual(
+                    await evaluate(
+                        '[...document.querySelectorAll("[role=option]")].map(el => el.textContent)',
+                    ),
+                    ['10', '20', '30', '50', '100'],
+                );
+                await click('[role=option]:nth-child(2)');
+                await check(
+                    `${currentPage} === "1" && ${rows}.length === 20`,
+                    'new page size',
+                );
+                await button('3');
+                await check(
+                    `${currentPage} === "3" && ${rows}.length === 1`,
+                    'new last page',
+                );
+                me = { ...account, userId: 'other-user' };
+                try {
+                    await nextSessionRead();
+                    await check(
+                        `${currentPage} === "1" && ${pageSize}?.textContent === "10" && ${rows}.length === 10`,
+                        'default pagination for the next user',
+                    );
+                } finally {
+                    me = account;
+                }
+            },
+        );
         await t.test(
             'unauthorized during PENDING clears payment and the same account starts clean',
             async () => {
