@@ -1,4 +1,4 @@
-import { Country } from 'country-state-city';
+import Country from 'country-state-city/lib/country';
 
 import type { SelectOption } from '@/shared/ui/select';
 
@@ -8,11 +8,11 @@ const getCountryName = (country: (typeof countries)[number]): string =>
     // Сохраняем старое значение профиля и контракт API для России.
     country.isoCode === 'RU' ? 'Russia' : country.name;
 
-const countriesByName = new Map<string, (typeof countries)[number]>();
+const codes = new Map(
+    countries.map(country => [getCountryName(country), country.isoCode]),
+);
 
-countries.forEach(country => {
-    countriesByName.set(getCountryName(country), country);
-});
+export const getCountryCode = (name: string): string | undefined => codes.get(name);
 
 export const COUNTRY_OPTIONS: SelectOption[] = countries.map(country => {
     const name = getCountryName(country);
@@ -20,20 +20,28 @@ export const COUNTRY_OPTIONS: SelectOption[] = countries.map(country => {
     return { value: name, label: name };
 });
 
-export const getCityOptions = async (countryName: string): Promise<SelectOption[]> => {
-    const country = countriesByName.get(countryName);
+export const withSavedValue = (
+    options: SelectOption[],
+    value: string,
+): SelectOption[] => {
+    if (!value || options.some(option => option.value === value)) return options;
 
-    if (!country) {
-        throw new Error(`Unknown country: ${countryName}`);
-    }
+    const index = options.findIndex(
+        option => option.label.localeCompare(value, 'en') > 0,
+    );
+    const result = [...options];
 
-    // Данные городов загружаются отдельным chunk при выборе страны,
-    // а не сразу вместе с формой.
-    const { City } = await import('country-state-city');
-    const cities = City.getCitiesOfCountry(country.isoCode) ?? [];
-    const cityNames = [...new Set(cities.map(city => city.name))];
+    result.splice(index < 0 ? options.length : index, 0, { value, label: value });
 
-    return cityNames
-        .sort((first, second) => first.localeCompare(second))
-        .map(name => ({ value: name, label: name }));
+    return result;
+};
+
+export const getCityOptions = async (iso: string): Promise<SelectOption[]> => {
+    const response = await fetch(`/api/cities/${iso}`);
+
+    if (!response.ok) throw new Error('Failed to load cities');
+
+    const names: string[] = await response.json();
+
+    return names.map(name => ({ value: name, label: name }));
 };
