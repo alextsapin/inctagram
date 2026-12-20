@@ -20,7 +20,7 @@ import { useSuccessAlert } from '@/shared/ui/success-alert';
 import { Textarea } from '@/shared/ui/textarea';
 
 import { isValidDraft } from '../model/isValidDraft';
-import { CITY_OPTIONS, COUNTRY_OPTIONS } from '../model/options';
+import { COUNTRY_OPTIONS, getCityOptions } from '../model/options';
 import {
     toFormField,
     toFormValues,
@@ -101,6 +101,7 @@ export const EditProfileForm = ({
 
             return;
         }
+
         try {
             const draft = sessionStorage.getItem(PROFILE_DRAFT_KEY);
 
@@ -139,6 +140,7 @@ export const EditProfileForm = ({
 
         trigger();
     }, [shouldValidate, trigger]);
+
     const saveDraft = (): void => {
         try {
             const values = getValues();
@@ -164,10 +166,55 @@ export const EditProfileForm = ({
             console.error('Ошибка удаления черновика:', error);
         }
     };
+
     // Список городов зависит от выбранной страны.
     // useWatch, а не watch: watch не дружит с React Compiler, который включён в проекте
     const country = useWatch({ control, name: 'country' });
-    const cityOptions = CITY_OPTIONS[country] ?? [];
+
+    const [cityOptions, setCityOptions] = useState<
+        Awaited<ReturnType<typeof getCityOptions>>
+    >([]);
+    const [isCityOptionsLoading, setIsCityOptionsLoading] = useState(false);
+    const [cityOptionsError, setCityOptionsError] = useState(false);
+
+    useEffect(() => {
+        let isCurrentRequest = true;
+
+        setCityOptions([]);
+        setCityOptionsError(false);
+
+        if (!country) {
+            setIsCityOptionsLoading(false);
+
+            return () => {
+                isCurrentRequest = false;
+            };
+        }
+
+        setIsCityOptionsLoading(true);
+
+        getCityOptions(country)
+            .then(options => {
+                if (isCurrentRequest) {
+                    setCityOptions(options);
+                }
+            })
+            .catch(error => {
+                if (isCurrentRequest) {
+                    console.error('Failed to load city options:', error);
+                    setCityOptionsError(true);
+                }
+            })
+            .finally(() => {
+                if (isCurrentRequest) {
+                    setIsCityOptionsLoading(false);
+                }
+            });
+
+        return () => {
+            isCurrentRequest = false;
+        };
+    }, [country]);
 
     const onSubmit = (values: EditProfileValues): void => {
         setServerError(null);
@@ -341,13 +388,22 @@ export const EditProfileForm = ({
                                         id="city"
                                         options={cityOptions}
                                         value={field.value}
-                                        placeholder="City"
+                                        placeholder={
+                                            isCityOptionsLoading
+                                                ? 'Loading cities...'
+                                                : 'City'
+                                        }
                                         onChange={field.onChange}
-                                        // Пока страна не выбрана, городов нет
-                                        disabled={!country}
+                                        // Пока страна не выбрана или список загружается, город недоступен
+                                        disabled={!country || isCityOptionsLoading}
                                     />
                                 )}
                             />
+                            {cityOptionsError && (
+                                <span className={css.error} role="alert">
+                                    Could not load cities. Please try again.
+                                </span>
+                            )}
                         </div>
                     </div>
 
