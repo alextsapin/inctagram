@@ -59,6 +59,7 @@ export const Post = ({ postId, isModal }: Props): React.JSX.Element => {
     if (isError || !post) {
         return (
             <Alert
+                global
                 open
                 onClose={handleClose}
                 type="error"
