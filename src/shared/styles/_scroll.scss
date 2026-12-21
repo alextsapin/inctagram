@@ -1,33 +1,51 @@
 @use '@/shared/styles/vars' as *;
 
-// Единая полоса прокрутки. Подключается только там, где нужен скролл внутри блока
-// (например, список комментариев в посте, список лайков).
-// Размеры из блока Scroll в Pixso, цвета из общей палитры.
-@mixin custom-scrollbar {
+// Единый миксин кастомизации полос прокрутки.
+// Поддерживает варианты default и compact.
+@mixin custom-scrollbar($variant: 'default') {
+    $scrollbar-size: 10px;
+    $scrollbar-radius: 4px;
+    $scrollbar-track-color: $color-dark-700;
+    $firefox-width: auto;
+
+    @if $variant == 'compact' {
+        $scrollbar-size: 6px;
+        $scrollbar-radius: 3px;
+        $scrollbar-track-color: $color-dark-300;
+        $firefox-width: thin;
+    } @else if $variant != 'default' {
+        @error 'Unknown scrollbar variant: #{$variant}';
+    }
+
+    // Firefox и браузеры без поддержки WebKit-псевдоэлементов
     @supports not selector(::-webkit-scrollbar) {
-        scrollbar-width: thin;
-        scrollbar-color: $color-dark-300 $color-dark-100;
+        scrollbar-width: $firefox-width;
+        scrollbar-color: $color-accent-500 $scrollbar-track-color;
     }
 
+    // Размер полосы прокрутки
     &::-webkit-scrollbar {
-        width: 4px;
-        height: 4px;
+        width: $scrollbar-size;
+        height: $scrollbar-size;
     }
 
+    // Дорожка
     &::-webkit-scrollbar-track {
-        background: $color-dark-100;
-        border-radius: 3px;
+        background: $scrollbar-track-color;
+        border-radius: $scrollbar-radius;
     }
 
+    // Ползунок
     &::-webkit-scrollbar-thumb {
-        background: $color-dark-300;
-        border-radius: 3px;
+        background: $color-accent-500;
+        border-radius: $scrollbar-radius;
 
         &:hover {
-            background: $color-light-900;
+            background: $color-accent-300;
         }
     }
 
+    // Скрываем кнопки со стрелками
     &::-webkit-scrollbar-button {
         display: none;
     }

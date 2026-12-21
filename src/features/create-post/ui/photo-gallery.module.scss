@@ -21,7 +21,7 @@
     min-width: 0;
     overflow-x: auto;
 
-    @include custom-scrollbar;
+    @include custom-scrollbar('default');
 }
 
 /* Обёртка миниатюры: от неё отсчитывается крестик в углу */

@@ -8,7 +8,7 @@
     max-width: 100%;
     overflow-x: auto;
 
-    @include custom-scrollbar;
+    @include custom-scrollbar('compact');
 }
 
 /* Невыбранный таб: серый текст и серая полоса снизу */
