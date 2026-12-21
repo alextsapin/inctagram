@@ -18,6 +18,7 @@
         "test:payment": "node --test tests/payment.test.mjs tests/payment-abort-browser.test.mjs tests/payment-browser.test.mjs",
         "test:billing": "node --test tests/billing.test.mjs",
         "test:navigation": "node --test tests/navigation-browser.test.mjs",
+        "test:alert": "node --test tests/alert-browser.test.mjs",
         "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,md}\""
     },
     "dependencies": {

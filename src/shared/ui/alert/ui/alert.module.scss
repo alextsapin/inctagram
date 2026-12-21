@@ -93,4 +93,5 @@
 .global .message {
     align-self: stretch;
     overflow-y: auto;
+    white-space: pre-line;
 }
