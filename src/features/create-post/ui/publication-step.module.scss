@@ -1,3 +1,4 @@
+@use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
 /* Правая часть: отступы 24px, снизу линия, как в макете.
@@ -11,6 +12,8 @@
     padding: 24px 24px 18px;
     overflow-y: auto;
     border-bottom: 1px solid $color-dark-100;
+
+    @include custom-scrollbar('compact');
 
     /* Поле высотой 120px, как в макете, и размер не меняется.
        Правило внутри .details сильнее resize: vertical у общего Textarea,

@@ -67,6 +67,8 @@ export const measureProfileHeader = () => {
 
     return {
         main: main.clientWidth,
+        gutter:
+            window.innerWidth - document.documentElement.getBoundingClientRect().width,
         profileWidth: section.getBoundingClientRect().width,
         avatar: [avatarBox.width, avatarBox.height],
         avatarSide:
