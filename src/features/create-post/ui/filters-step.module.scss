@@ -17,7 +17,7 @@
     list-style: none;
 
     /* Полоса прокрутки как во всём проекте: общий миксин из shared/styles */
-    @include custom-scrollbar;
+    @include custom-scrollbar('compact');
 }
 
 /* Плитка: картинка и подпись под ней через 6px */

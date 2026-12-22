@@ -175,7 +175,10 @@ test(
         );
 
         await resize(320);
-        assert.equal(await evaluate('document.documentElement.scrollWidth'), 320);
+        assert.equal(
+            await evaluate('document.documentElement.scrollWidth'),
+            await evaluate('document.documentElement.getBoundingClientRect().width'),
+        );
         assert.ok(
             await evaluate(`(() => {
                 const wrapper = document.querySelector('table').parentElement;

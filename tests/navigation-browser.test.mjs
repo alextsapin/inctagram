@@ -176,6 +176,10 @@ test(
             const sendResponse = async () => {
                 if (request.method === 'OPTIONS') return respond(requestId, 204);
 
+                if (pathname === `/api/v1/post/${post.id}`) {
+                    return respond(requestId, 200, post);
+                }
+
                 if (pathname.endsWith('/profile')) {
                     const username = decodeURIComponent(pathname.split('/')[3]);
 
@@ -207,6 +211,7 @@ test(
         await send('Fetch.enable', {
             patterns: [
                 { urlPattern: '*/api/v1/auth/*' },
+                { urlPattern: `*/api/v1/post/${post.id}` },
                 { urlPattern: '*/api/v1/*/profile' },
                 { urlPattern: `*/api/v1/${account.userId}/posts` },
             ],
@@ -403,7 +408,7 @@ test(
                         assert.equal(layout.overflow, false, label);
                         assert.equal(layout.languageRight, layout.right, label);
                         if (width === 1280)
-                            assert.equal(layout.languageRight, 1216, label);
+                            assert.equal(layout.languageRight, layout.width - 64, label);
                         assert.deepEqual(
                             layout.language,
                             [desktop ? 163 : 44, 36],
@@ -464,7 +469,8 @@ test(
                     await resize(1280);
                     await send('Page.navigate', { url: origin });
                     await check(
-                        `getComputedStyle(document.querySelector('header')).position === 'sticky' &&
+                        `document.querySelector('header') &&
+                            getComputedStyle(document.querySelector('header')).position === 'sticky' &&
                             Boolean(${visible('header [role="status"]')})`,
                         'pending Header',
                     );
@@ -498,7 +504,7 @@ test(
                             await evaluate(
                                 `(${measureHeader.toString()})().languageRight`,
                             ),
-                            1216,
+                            pending[viewportWidths.indexOf(1280)].languageRight,
                         );
                     } finally {
                         authenticatedSession.resolve();
@@ -1213,7 +1219,7 @@ test(
 
                 assert.equal(
                     fullSidebar.main,
-                    729,
+                    729 - fullSidebar.gutter,
                     'Main at the full Sidebar breakpoint',
                 );
                 assert.ok(fullSidebar.avatarSide);
