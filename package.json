@@ -14,7 +14,7 @@
         "test:layout": "node --test tests/layout-foundation.test.mjs tests/app-layout.test.mjs tests/scrollbars.test.mjs",
         "test:pagination": "node --test tests/pagination.test.mjs",
         "test:table": "node --test tests/table.test.mjs",
-        "test:payment": "node --test tests/payment.test.mjs tests/payment-abort-browser.test.mjs tests/payment-browser.test.mjs",
+        "test:payment": "node --test --test-concurrency=1 tests/payment.test.mjs tests/payment-abort-browser.test.mjs tests/payment-browser.test.mjs",
         "test:billing": "node --test tests/billing.test.mjs",
         "test:navigation": "node --test tests/navigation-browser.test.mjs",
         "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,md}\""

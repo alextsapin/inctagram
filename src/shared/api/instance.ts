@@ -8,11 +8,7 @@ const UNAUTHORIZED = 401;
 
 // Вход и выход обрабатывают 401 самостоятельно.
 // Повтор POST checkout требует согласованной семантики идемпотентности.
-const NO_REFRESH_URLS = [
-    '/api/v1/auth/login',
-    '/api/v1/auth/logout',
-    '/api/v1/billing/checkout',
-];
+const NO_REFRESH_URLS = ['/api/v1/auth/login', '/api/v1/auth/logout'];
 
 export const instance = axios.create({
     // Пусто — запросы идут через прокси Next.js на том же origin.
@@ -54,7 +50,11 @@ instance.interceptors.response.use(
         }
 
         // Эти запросы возвращают исходную ошибку без автоматического повтора.
-        if (NO_REFRESH_URLS.includes(error.config.url ?? '')) {
+        if (
+            NO_REFRESH_URLS.includes(error.config.url ?? '') ||
+            (error.config.method === 'post' &&
+                error.config.url === '/api/v1/billing/subscriptions')
+        ) {
             throw error;
         }
 

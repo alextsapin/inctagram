@@ -1,5 +1,14 @@
+import { HttpStatusCode } from 'axios';
+
 import { requestServerApi } from '@/shared/api/server';
 
+const REDIRECT_STATUS = new Set<number>([
+    HttpStatusCode.MovedPermanently,
+    HttpStatusCode.Found,
+    HttpStatusCode.SeeOther,
+    HttpStatusCode.TemporaryRedirect,
+    HttpStatusCode.PermanentRedirect,
+]);
 const UPSTREAM_TIMEOUT_MS = 30_000;
 const METHODS_WITHOUT_BODY = new Set(['GET', 'HEAD']);
 const FORWARDED_REQUEST_HEADERS = [
@@ -79,6 +88,30 @@ const proxyApiRequest = async (
         const body = METHODS_WITHOUT_BODY.has(request.method)
             ? undefined
             : Buffer.from(await request.arrayBuffer());
+
+        if (
+            request.method === 'GET' &&
+            /^\/api\/v1\/billing\/subscriptions\/[^/]+\/events$/.test(
+                upstreamUrl.pathname,
+            )
+        ) {
+            const stream = await fetch(upstreamUrl, {
+                headers: createUpstreamHeaders(request),
+                signal: request.signal,
+                redirect: 'error',
+                cache: 'no-store',
+            });
+
+            return new Response(stream.body, {
+                status: stream.status,
+                headers: {
+                    'Content-Type':
+                        stream.headers.get('content-type') ?? 'application/octet-stream',
+                    'Cache-Control': 'private, no-store, no-transform',
+                    'X-Accel-Buffering': 'no',
+                },
+            });
+        }
         const signal = AbortSignal.any([
             request.signal,
             AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -89,6 +122,25 @@ const proxyApiRequest = async (
             method: request.method,
             signal,
         });
+
+        // Expose the receipt redirect only to the same-origin authenticated client.
+        if (
+            request.method === 'GET' &&
+            /^\/api\/v1\/billing\/receipts\/[^/]+$/.test(upstreamUrl.pathname) &&
+            request.headers.has('x-receipt-link')
+        ) {
+            const location = upstream.headers.get('location');
+
+            if (location && REDIRECT_STATUS.has(upstream.status)) {
+                return new Response(null, {
+                    status: 204,
+                    headers: {
+                        'X-Receipt-Link': location,
+                        'Cache-Control': 'private, no-store',
+                    },
+                });
+            }
+        }
 
         const responseBody =
             upstream.body.byteLength > 0 ? Uint8Array.from(upstream.body).buffer : null;

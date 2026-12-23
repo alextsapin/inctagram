@@ -17,28 +17,25 @@ type Options = {
     onSuccess?: (session: AbortSignal) => Promise<void>;
 };
 
-// Отмена подписки (POST /api/v1/billing/subscription/cancel).
 export const useCancelSubscription = ({
     mutationKey,
     onSuccess,
 }: Options = {}): UseMutationResult<void, Error, void, AbortSignal> => {
     const queryClient = useQueryClient();
+    const signal = getCheckoutSessionSignal();
 
     return useMutation({
         mutationKey,
         retry: false,
-        // Не оставляем POST в очереди до восстановления сети в другой сессии.
         networkMode: 'always',
-        onMutate: () => getCheckoutSessionSignal(),
-        mutationFn: () => subscriptionApi.cancelSubscription(),
+        onMutate: () => signal,
+        mutationFn: () => subscriptionApi.cancelSubscription(signal),
         onSuccess: async (_, __, session) => {
             if (session.aborted) return;
 
-            // POST уже выполнен. Ошибка перечитывания данных не должна отменять его успех.
             await Promise.allSettled([
                 queryClient.invalidateQueries({
                     queryKey: subscriptionQueryKeys.current(),
-                    // При возврате на вкладку не показываем устаревший canCancel.
                     refetchType: 'all',
                 }),
                 onSuccess?.(session),

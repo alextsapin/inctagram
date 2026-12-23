@@ -2,27 +2,23 @@ import { instance } from '@/shared/api';
 
 import type { PaymentMethod } from '../model/types';
 
-import { getMockPaymentMethods } from './mocks';
-
-// TODO: поставить false и удалить mocks.ts, когда бэкенд добавит
-// /api/v1/billing
-const USE_MOCKS = true;
+type MethodDto = { id: number; provider: string; available?: boolean };
 
 export const paymentMethodsApi = {
-    // GET /api/v1/billing/payment-methods — способы оплаты.
-    // ЧЕРНОВИК: документ допускает зависимость методов от тарифа
-    // («с параметром тарифа при необходимости»), поэтому planId необязателен.
-    // Access token добавляет interceptor instance.
-    async getPaymentMethods(planId?: string): Promise<{ items: PaymentMethod[] }> {
-        if (USE_MOCKS) {
-            return getMockPaymentMethods(planId);
-        }
-
-        const { data } = await instance.get<{ items: PaymentMethod[] }>(
+    async getPaymentMethods({ signal }: { signal?: AbortSignal } = {}): Promise<{
+        items: PaymentMethod[];
+    }> {
+        const { data } = await instance.get<MethodDto[]>(
             '/api/v1/billing/payment-methods',
-            { params: planId === undefined ? undefined : { planId } },
+            { signal },
         );
+        const items: PaymentMethod[] = [];
 
-        return data;
+        data.forEach(({ id, provider, available }) => {
+            if (provider === 'stripe' && Number.isSafeInteger(id) && available !== false)
+                items.push({ id, provider, name: 'Stripe' });
+        });
+
+        return { items };
     },
 };

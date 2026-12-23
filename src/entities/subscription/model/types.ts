@@ -1,63 +1,28 @@
-// Каталог тарифов платного аккаунта (GET /api/v1/billing/plans).
 export type Plan = {
-    id: string;
-    subscriptionType: 'DAILY' | 'WEEKLY' | 'MONTHLY';
-    // Длительность тарифа в днях — свойство тарифа, приезжает вместе с ним
+    id: number;
+    name: string;
     durationDays: number;
-    // Плоские price/currency, как в примере документа (не { amount, currency })
     price: number;
     currency: string;
 };
 
-// Способ оплаты из каталога (GET /api/v1/billing/payment-methods).
-export type PaymentMethod = {
-    // Опаковый id каталога, например "stripe"
-    id: string;
-    provider: 'STRIPE' | 'YOOKASSA';
-    // Отображаемое имя: "Stripe", "ЮКасса"
-    name: string;
-};
-
-// Текущая подписка пользователя (GET /api/v1/billing/subscription).
+export type PaymentMethod = { id: number; provider: 'stripe'; name: string };
 export type CurrentSubscription = {
-    id: string;
-    // Название тарифа UI берёт из каталога (usePlans) по id
-    planId: string;
-    status: 'ACTIVE' | 'CANCELLED';
-    startsAt: string;
-    endsAt: string;
-    // null при status: CANCELLED
+    planId: number;
+    endsAt: string | null;
     nextPaymentAt: string | null;
-    // Приходит с бэкенда, фронт не вычисляет
-    canCancel: boolean;
+    autoRenew: boolean | null;
 };
-
-// Ответ GET /api/v1/billing/subscription.
 export type CurrentSubscriptionResponse = {
+    userId: string;
     subscription: CurrentSubscription | null;
-    // Независимый флаг backend — не выводится из status на фронте
-    canPurchase: boolean;
+    canPurchase: boolean | null;
 };
-
-// Тело POST /api/v1/billing/checkout.
-export type CreateCheckoutDto = {
-    planId: string;
-    paymentMethodId: string;
-};
-
-// Ответ POST /api/v1/billing/checkout.
-export type CheckoutResponse = {
-    // ЧЕРНОВИК: не показан на диаграмме согласования, нужен для сверки с SSE —
-    // рабочее предположение
-    checkoutId: string;
-    // ПОДТВЕРЖДЕНО: именно checkoutUrl, не url
-    checkoutUrl: string;
-};
-
-// Статус оплаты, который фронт сверяет после возврата со страницы оплаты.
 export type CheckoutStatus = 'PENDING' | 'PAID' | 'FAILED';
-
-// Ответ GET /api/v1/billing/checkout/{checkoutId}.
-export type CheckoutStatusResponse = {
-    status: CheckoutStatus;
+export type CreateCheckoutDto = {
+    planId: number;
+    provider: PaymentMethod['provider'];
+    requestId: string;
+    autoRenew: false;
 };
+export type CheckoutResponse = { orderId: string; checkoutUrl?: string };

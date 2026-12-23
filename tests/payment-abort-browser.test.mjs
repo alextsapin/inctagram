@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
+import { billingFixture, key as contextKey } from './fixtures/billing.mjs';
 import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.mjs';
 
 const exec = promisify(execFile);
@@ -14,8 +15,6 @@ const browser = process.env.LAYOUT_CHROMIUM_PATH;
 const next = resolve('node_modules/next/dist/bin/next');
 const settings = '/profile/settings';
 const accountSettings = `${settings}?part=account`;
-const contextKey = 'inctagram:payment:checkout';
-const stateKey = 'inctagram:billing:state';
 const account = {
     userId: 'payment-test',
     username: 'billing',
@@ -119,6 +118,7 @@ test(
         const origin = await startApp(t, ['.next/standalone/server.js'], '/sign-in');
         const { send, evaluate, on } = await runNavigationInChromium(t, browser);
         const errors = [];
+        const { handle, state, reset } = billingFixture(send, origin);
         let user = null;
         let meReads = 0;
         let logoutCount = 0;
@@ -133,7 +133,8 @@ test(
         on('Fetch.requestPaused', ({ requestId, request }) => {
             const isMe = request.url.endsWith('/auth/me');
 
-            if (isMe) meReads += 1;
+            if (isMe && request.method !== 'OPTIONS') meReads += 1;
+            if (handle({ requestId, request }, user)) return;
             if (request.method === 'POST' && request.url.endsWith('/auth/logout')) {
                 logoutCount += 1;
                 user = null;
@@ -213,36 +214,13 @@ test(
             await click(selector('dialog[open] input[type="checkbox"]'));
             await button('OK');
         };
-        const read = key => `JSON.parse(sessionStorage.getItem(${JSON.stringify(key)}))`;
-        const seed = async (host, path, content, entries) => {
-            const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', {
-                source: `for (const [key, value] of Object.entries(${JSON.stringify(
-                    entries,
-                )})) sessionStorage.setItem(key, JSON.stringify(value));`,
-            });
-
-            try {
-                await go(host, path, content);
-            } finally {
-                await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-            }
-        };
-        const empty = {
-            subscription: { subscription: null },
-            checkouts: {},
-            payments: [],
-        };
-        const fresh = { [contextKey]: null, [stateKey]: empty };
+        const read = key => `JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`;
         const openAccountPayment = async () => {
             user = account;
-            await seed(
-                origin,
-                accountSettings,
-                textIn('main h1', 'Profile Settings'),
-                fresh,
-            );
+            reset();
+            await go(origin, accountSettings, textIn('main h1', 'Profile Settings'));
             await click(selector('input[name="accountType"][value="BUSINESS"]'));
-            await click(selector('input[name="subscriptionPlan"][value="weekly"]'));
+            await click(selector('input[name="subscriptionPlan"][value="2"]'));
         };
 
         await t.test(
@@ -290,11 +268,11 @@ test(
                             deviceScaleFactor: 1,
                             mobile: false,
                         });
-                        await seed(
+                        state.methods = [];
+                        await go(
                             fixtureOrigin,
                             settings,
                             textIn('main h1', 'Payment test fixture'),
-                            { ...fresh, 'inctagram:billing:payment-methods': [] },
                         );
                         await check(
                             textIn('main p', 'No payment methods available'),
@@ -329,35 +307,20 @@ test(
                 );
                 const context = await evaluate(read(contextKey));
 
-                assert.equal(context.planId, 'weekly');
-                assert.equal(context.paymentMethodId, 'stripe');
-                assert.ok(context.checkoutId);
+                assert.equal(context.planId, 2);
+                assert.equal(context.paymentMethodId, 1);
+                assert.ok(context.orderId);
 
-                const setDeadline = expression =>
-                    evaluate(`(() => {
-                    const state = ${read(stateKey)};
-                    state.checkouts[${JSON.stringify(
-                        context.checkoutId,
-                    )}].settlesAt = ${expression};
-                    sessionStorage.setItem(${JSON.stringify(
-                        stateKey,
-                    )}, JSON.stringify(state));
-                })()`);
-
-                await setDeadline('Date.now() + 60_000');
                 await go(
                     origin,
                     accountSettings,
                     textIn('dialog[open] h2', 'Processing'),
                 );
                 assert.deepEqual(await evaluate(read(contextKey)), context);
-                await setDeadline('Date.now() - 1');
+                state.attempts = [{ orderId: context.orderId, status: 'succeeded' }];
                 await button('Check status');
                 await check(textIn('dialog[open] h2', 'Success'), 'reconciled PAID');
-                const state = await evaluate(read(stateKey));
-
-                assert.equal(state.checkouts[context.checkoutId].status, 'PAID');
-                assert.equal(state.payments.length, 1);
+                assert.equal(state.posts.length, 1);
                 await button('OK');
                 await check(
                     `!${read(contextKey)}`,
@@ -371,26 +334,10 @@ test(
             'logout from Account Management aborts an in-flight checkout and clears the session',
             async () => {
                 await openAccountPayment();
-                await evaluate(`(() => {
-            const schedule = window.setTimeout.bind(window);
-            const cancel = window.clearTimeout.bind(window);
-            window.setTimeout = (run, delay, ...args) => {
-                const attempt = ${read(contextKey)};
-                if (delay === 400 && attempt && !attempt.checkoutId && !window.checkoutTimer) {
-                    window.checkoutTimer = schedule(run, 30_000, ...args);
-                    return window.checkoutTimer;
-                }
-                return schedule(run, delay, ...args);
-            };
-            window.clearTimeout = timer => {
-                if (timer === window.checkoutTimer) window.checkoutTimerCancelled = true;
-                cancel(timer);
-            };
-            sessionStorage.setItem('unrelated', 'keep');
-        })()`);
+                state.hold = true;
+                await evaluate("sessionStorage.setItem('unrelated','keep')");
                 await purchase();
-                await check('Boolean(window.checkoutTimer)', 'pending checkout write');
-                assert.deepEqual((await evaluate(read(stateKey))).checkouts, {});
+                await waitFor(() => state.posts.length === 1, 'held POST');
                 await click(
                     selector(
                         'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
@@ -399,9 +346,7 @@ test(
                 await button('Yes');
                 await check('location.pathname === "/sign-in"', 'logout redirect');
                 assert.equal(logoutCount, 1);
-                assert.equal(await evaluate('window.checkoutTimerCancelled'), true);
                 assert.equal(await evaluate(read(contextKey)), null);
-                assert.equal(await evaluate(read(stateKey)), null);
                 assert.equal(
                     await evaluate('sessionStorage.getItem("unrelated")'),
                     'keep',

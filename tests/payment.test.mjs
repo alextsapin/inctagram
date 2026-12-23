@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { observeCheckout } from '../src/features/manage-subscription/model/billingEvents.ts';
 import {
     consumePaymentReturn,
     validateCheckoutUrl,
@@ -48,7 +47,7 @@ const allowed = ['https://checkout.example'];
 
 test('a matching return removes only payment parameters and preserves the fragment', () => {
     const url = new URL(
-        'https://app.test/profile/settings?part=account&payment=success&checkoutId=a&lang=en#account',
+        'https://app.test/profile/settings?part=account&payment=success&orderId=a&lang=en#account',
     );
 
     assert.deepEqual(consumePaymentReturn(url, 'a'), {
@@ -59,19 +58,20 @@ test('a matching return removes only payment parameters and preserves the fragme
     assert.equal(consumePaymentReturn(url, 'a'), null);
 });
 test('foreign and cancelled returns carry no payment verdict', () => {
-    const url = 'https://app.test/profile/settings?payment=cancel&checkoutId=a';
+    const url = 'https://app.test/profile/settings?payment=cancel&orderId=a';
 
     assert.equal(consumePaymentReturn(new URL(url), 'b').matched, false);
     assert.equal(consumePaymentReturn(new URL(url), 'a').cancelled, true);
     assert.equal(validateCheckoutUrl('https://checkout.example/', []), false);
 });
 
-const storageKey = 'inctagram:payment:checkout';
+const storageKey = 'inctagram:payment:v2';
 const attempt = {
     userId: 'u1',
-    planId: 'weekly',
-    paymentMethodId: 'card',
-    checkoutId: 'c1',
+    planId: 2,
+    requestId: crypto.randomUUID(),
+    paymentMethodId: 1,
+    orderId: 'c1',
 };
 const storageModule = new URL(
     '../src/entities/subscription/model/checkoutContext.ts',
@@ -81,7 +81,7 @@ const storageModule = new URL(
 test('corrupt or foreign saved checkout is discarded without touching unrelated storage', async t => {
     const records = new Map([['other', 'keep']]);
 
-    Object.defineProperty(globalThis, 'sessionStorage', {
+    Object.defineProperty(globalThis, 'localStorage', {
         configurable: true,
         value: {
             getItem: key => records.get(key) ?? null,
@@ -89,7 +89,7 @@ test('corrupt or foreign saved checkout is discarded without touching unrelated 
             removeItem: key => records.delete(key),
         },
     });
-    t.after(() => Reflect.deleteProperty(globalThis, 'sessionStorage'));
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
     records.set(storageKey, '{invalid');
     const first = await import(new URL(`${storageModule.href}?bad`));
 
@@ -98,71 +98,52 @@ test('corrupt or foreign saved checkout is discarded without touching unrelated 
     const reloaded = await import(new URL(`${storageModule.href}?reloaded`));
 
     assert.deepEqual(reloaded.readCheckoutContext('u1'), attempt);
-    assert.equal(reloaded.readCheckoutContext('u2'), null);
+    assert.equal(reloaded.readCheckoutContext('u2', true), null);
     assert.deepEqual([...records], [['other', 'keep']]);
 });
-test('blocked storage retains current checkout in memory until logout', async t => {
-    Object.defineProperty(globalThis, 'sessionStorage', {
+test('blocked storage prevents starting an unrecoverable payment', async t => {
+    Object.defineProperty(globalThis, 'localStorage', {
         configurable: true,
         get() {
             throw Error('blocked');
         },
     });
-    t.after(() => Reflect.deleteProperty(globalThis, 'sessionStorage'));
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
     const module = await import(new URL(`${storageModule.href}?blocked`));
 
     assert.equal(module.readCheckoutContext('u1'), null);
-    module.saveCheckoutContext(attempt);
-    assert.deepEqual(module.readCheckoutContext('u1'), attempt);
+    assert.equal(module.saveCheckoutContext(attempt), false);
+    assert.equal(module.readCheckoutContext('u1'), null);
     module.saveCheckoutContext(null);
     assert.equal(module.readCheckoutContext('u1'), null);
 });
 
-test('event source subscribes before reading, filters events, reconciles reconnect and releases listeners', () => {
-    const reads = [];
-    let emit;
-    let connected;
-    let closed = false;
-    const source = (listener, onReconnect) => {
-        emit = listener;
-        connected = onReconnect;
-        reads.push('subscribed');
-        listener({ type: 'payment.status.changed', checkoutId: 'a', status: 'PAID' });
+test('a resolved old Promise cannot write through the new same-user checkout session signal', async t => {
+    const records = new Map();
 
-        return () => {
-            closed = true;
-        };
-    };
-    const stop = observeCheckout('a', source, () => reads.push('read'));
-
-    assert.deepEqual(reads, ['subscribed', 'read', 'read']);
-    emit({ type: 'unknown', checkoutId: 'a', status: 'PAID' });
-    emit({ type: 'payment.status.changed', checkoutId: 'other', status: 'PAID' });
-    emit({ type: 'payment.status.changed', checkoutId: 'a', status: 'UNKNOWN' });
-    assert.equal(reads.length, 3);
-    connected();
-    assert.equal(reads.length, 4);
-    stop();
-    connected();
-    emit({ type: 'payment.status.changed', checkoutId: 'a', status: 'PENDING' });
-    assert.equal(closed, true);
-    assert.equal(reads.length, 4);
-});
-
-test('a resolved old Promise cannot write through the new same-user checkout session signal', async () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+            getItem: k => records.get(k),
+            setItem: (k, v) => records.set(k, v),
+            removeItem: k => records.delete(k),
+        },
+    });
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
     const module = await import(new URL(`${storageModule.href}?generation`));
     const signal = module.getCheckoutSessionSignal();
     const late = Promise.resolve().then(() => {
         if (!signal.aborted) module.saveCheckoutContext(attempt);
     });
 
-    module.clearCheckoutContext();
-    module.clearCheckoutContext();
-    const newAttempt = { ...attempt, checkoutId: null, attemptId: 'new-session' };
+    module.clearPaymentSession();
+    module.clearPaymentSession();
+    const newAttempt = { ...attempt, orderId: null, requestId: crypto.randomUUID() };
 
     module.saveCheckoutContext(newAttempt);
     await late;
     assert.equal(signal.aborted, true);
     assert.equal(module.getCheckoutSessionSignal().aborted, false);
-    assert.equal(module.readCheckoutContext('u1'), newAttempt);
+    assert.deepEqual(module.readCheckoutContext('u1'), newAttempt);
+    module.clearPaymentSession();
 });

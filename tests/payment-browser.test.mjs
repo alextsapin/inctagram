@@ -6,13 +6,17 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import {
+    billingFixture,
+    key as contextKey,
+    pending,
+    active,
+    plan,
+} from './fixtures/billing.mjs';
 import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.mjs';
 
 const browser = process.env.LAYOUT_CHROMIUM_PATH;
 const images = process.env.PAYMENT_SCREENSHOT_DIR;
-const stateKey = 'inctagram:billing:state';
-const contextKey = 'inctagram:payment:checkout';
-const baseState = { subscription: { subscription: null }, payments: [], checkouts: {} };
 const account = {
     userId: 'payment-test',
     username: 'billing',
@@ -34,8 +38,38 @@ test(
         });
         execFileSync(process.execPath, ['scripts/prepare-standalone.mjs']);
         const origin = `http://127.0.0.1:${port}`;
+        const upstreamRequests = [];
+        const upstream = createServer((req, res) => {
+            upstreamRequests.push({ path: req.url, auth: req.headers.authorization });
+            if (req.url.endsWith('/events')) {
+                res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+                res.write('data: hello\n\n');
+
+                return;
+            }
+            if (req.url.endsWith('/receipts/order')) {
+                res.writeHead(302, { Location: 'https://receipt.example/view' });
+                res.end();
+
+                return;
+            }
+            res.writeHead(404);
+            res.end();
+        });
+
+        upstream.listen(0, '127.0.0.1');
+        await once(upstream, 'listening');
+        t.after(() => {
+            upstream.closeAllConnections();
+            upstream.close();
+        });
         const app = spawn(process.execPath, ['.next/standalone/server.js'], {
-            env: { ...process.env, HOSTNAME: '127.0.0.1', PORT: String(port) },
+            env: {
+                ...process.env,
+                SERVER_API_URL: `http://127.0.0.1:${upstream.address().port}`,
+                HOSTNAME: '127.0.0.1',
+                PORT: String(port),
+            },
             stdio: 'ignore',
             windowsHide: true,
         });
@@ -48,25 +82,67 @@ test(
                     .catch(() => false),
             'production app',
         );
+        await t.test(
+            'local proxy streams the first frame before EOF and isolates the receipt redirect',
+            async () => {
+                const base = `${origin}/api/v1/billing/`;
+                const headers = { Authorization: 'Bearer fixture' };
+                const response = await fetch(`${base}subscriptions/order/events`, {
+                    headers,
+                    signal: AbortSignal.timeout(8000),
+                });
+
+                assert.equal(response.headers.get('x-accel-buffering'), 'no');
+                const reader = response.body.getReader();
+                const chunk = await reader.read();
+
+                assert.equal(new TextDecoder().decode(chunk.value), 'data: hello\n\n');
+                await reader.cancel();
+                const receipt = await fetch(`${base}receipts/order`, {
+                    headers: { ...headers, 'X-Receipt-Link': '1' },
+                    redirect: 'error',
+                });
+
+                assert.equal(receipt.status, 204);
+                assert.equal(
+                    receipt.headers.get('x-receipt-link'),
+                    'https://receipt.example/view',
+                );
+                assert.deepEqual(
+                    upstreamRequests
+                        .filter(row => row.path.includes('/billing/'))
+                        .map(row => row.auth),
+                    [headers.Authorization, headers.Authorization],
+                );
+            },
+        );
         const { send, evaluate, on } = await runNavigationInChromium(t, browser);
         let me = account;
         let meStatus = 200;
         let meReads = 0;
 
-        on('Fetch.requestPaused', ({ requestId, request }) => {
-            const isMe = request.url.endsWith('/auth/me');
+        const { state, handle, reset } = billingFixture(send, origin);
+        let refreshes = 0;
 
-            if (isMe) meReads += 1;
-            send('Fetch.fulfillRequest', {
-                requestId,
-                responseCode: isMe ? meStatus : 200,
-                responseHeaders: [
-                    { name: 'Content-Type', value: 'application/json' },
-                    { name: 'Access-Control-Allow-Origin', value: origin },
-                    { name: 'Access-Control-Allow-Credentials', value: 'true' },
-                ],
-                body: Buffer.from(JSON.stringify(isMe ? me : {})).toString('base64'),
-            });
+        on('Fetch.requestPaused', event => {
+            if (event.request.url.endsWith('/auth/me') && event.request.method === 'GET')
+                meReads += 1;
+            if (
+                event.request.url.endsWith('/auth/refresh') &&
+                event.request.method === 'POST'
+            )
+                refreshes += 1;
+            if (!handle(event, me, meStatus))
+                send('Fetch.fulfillRequest', {
+                    requestId: event.requestId,
+                    responseCode: 200,
+                    responseHeaders: [
+                        { name: 'Access-Control-Allow-Origin', value: origin },
+                        { name: 'Access-Control-Allow-Credentials', value: 'true' },
+                        { name: 'Content-Type', value: 'application/json' },
+                    ],
+                    body: Buffer.from('{}').toString('base64'),
+                });
         });
         await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
         await send('Page.enable');
@@ -110,534 +186,50 @@ test(
                 )}`,
                 label,
             );
-        const go = async (seed = {}, query = '') => {
-            const data = { [stateKey]: baseState, ...seed };
+        let generation = 0;
+        const go = async (seed = {}, query = '', context = null) => {
+            reset();
+            Object.assign(state, seed);
+            generation += 1;
             const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', {
-                source: `sessionStorage.clear(); for(const [k,v] of Object.entries(${JSON.stringify(
-                    data,
-                )})) sessionStorage.setItem(k,JSON.stringify(v));`,
+                source: `
+ window.generation=${generation};
+ localStorage.removeItem('${contextKey}');
+ if(${Boolean(context)})localStorage.setItem('${contextKey}',${JSON.stringify(
+                    JSON.stringify(context),
+                )});
+ sessionStorage.setItem('inctagram:billing:state','{}');
+ sessionStorage.setItem('inctagram:payment:checkout','{}');
+ `,
             });
 
             await send('Page.navigate', {
                 url: `${origin}/profile/settings?part=account${query}`,
             });
             await check(
-                'document.readyState==="complete" && document.querySelector("main h1")?.textContent==="Profile Settings"',
-                'settings loaded',
+                `window.generation===${generation} && document.querySelector('main h1')?.textContent==='Profile Settings'`,
+                'settings',
             );
             await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
         };
+        const saved = () => evaluate(`JSON.parse(localStorage.getItem('${contextKey}'))`);
         const business = () => click('input[value="BUSINESS"]');
         const stripe = () => click('button[aria-label="Pay with Stripe"]');
-        const controls = () =>
-            check(
-                'document.querySelector(\'input[value="PERSONAL"]\')?.checked',
-                'Personal selected',
+        const contains = value =>
+            check(`document.body?.textContent.includes(${JSON.stringify(value)})`, value);
+        const agree = async () => {
+            await stripe();
+            await modal('Create payment');
+            await click('dialog[open] input');
+        };
+        const paid = () => {
+            state.subscription = active;
+            state.attempts = [{ orderId: 'resume', status: 'succeeded' }];
+        };
+        const pageshow = () =>
+            evaluate(
+                "window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))",
             );
-        const saved = () =>
-            evaluate(`JSON.parse(sessionStorage.getItem('${contextKey}'))`);
-        const settled = () =>
-            evaluate(`JSON.parse(sessionStorage.getItem('${stateKey}'))`);
-
-        await t.test(
-            'catalog selection, consent reset, double submit and server-confirmed success',
-            async () => {
-                await resize(1280);
-                await go();
-                await controls();
-                await business();
-                await check(
-                    `['$10 per 1 Day', '$50 per 7 Days', '$100 per month'].every(label => document.querySelector('main').textContent.includes(label))`,
-                    'BLD-171 plan labels',
-                );
-                await click('input[value="weekly"]');
-                await click('input[value="PERSONAL"]');
-                await business();
-                await check(
-                    'document.querySelector(\'input[value="weekly"]\')?.checked',
-                    'plan retained after switching account type',
-                );
-                await check(
-                    '!!document.querySelector(\'button[aria-label="Pay with YooKassa"]\')',
-                    'YooKassa available',
-                );
-                await screenshot('methods-desktop');
-                await stripe();
-                await modal('Create payment');
-                assert.equal(
-                    await evaluate(
-                        '[...document.querySelectorAll("dialog[open] button")].find(el => el.textContent === "OK").disabled',
-                    ),
-                    true,
-                );
-                await screenshot('confirmation-desktop');
-                await click('dialog[open] input');
-                await click('dialog[open] button[aria-label="Close"]');
-                assert.equal(await saved(), null);
-                await stripe();
-                await modal('Create payment');
-                assert.equal(
-                    await evaluate(
-                        'document.querySelector("dialog[open] input").checked',
-                    ),
-                    false,
-                );
-                await click('dialog[open] input');
-                await evaluate(
-                    `const ok=[...document.querySelectorAll('dialog[open] button')].find(el=>el.textContent==='OK');ok.click();ok.click();`,
-                );
-                await modal('Processing');
-                await screenshot('processing-desktop');
-                const context = await saved();
-
-                assert.equal(context.planId, 'weekly');
-                assert.equal(context.paymentMethodId, 'stripe');
-                await button('Close');
-                await button('View payment status');
-                await modal('Processing');
-                const before = meReads;
-
-                await modal('Success');
-                await check(
-                    'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
-                    'current subscription updated',
-                );
-                assert.ok(meReads > before);
-                assert.equal((await settled()).payments.length, 1);
-                await screenshot('success-desktop');
-                await button('OK');
-                await check(
-                    `sessionStorage.getItem('${contextKey}')===null`,
-                    'acknowledged',
-                );
-            },
-        );
-        const fixture = (result, delay = 60_000) => ({
-            [contextKey]: {
-                userId: account.userId,
-                checkoutId: 'resume',
-                planId: 'weekly',
-                paymentMethodId: 'stripe',
-            },
-            [stateKey]: {
-                ...baseState,
-                checkouts: {
-                    resume: {
-                        status: 'PENDING',
-                        result,
-                        settlesAt: Date.now() + delay,
-                        purchase: {
-                            planId: 'weekly',
-                            subscriptionType: 'WEEKLY',
-                            durationDays: 7,
-                            price: 50,
-                            currency: 'USD',
-                            paymentMethodId: 'stripe',
-                            provider: 'STRIPE',
-                        },
-                    },
-                },
-            },
-        });
-
-        await t.test(
-            'reload, cancelled return and pageshow reconcile a long pending checkout',
-            async () => {
-                await resize(390);
-                await go(
-                    fixture('FAILED'),
-                    '&payment=cancel&checkoutId=resume&lang=en#account',
-                );
-                await modal('Processing');
-                assert.equal(
-                    await evaluate('location.search+location.hash'),
-                    '?part=account&lang=en#account',
-                );
-                assert.ok(
-                    await evaluate(
-                        'document.body.textContent.includes("You left the payment page")',
-                    ),
-                );
-                await screenshot('processing-mobile');
-                await send('Page.reload');
-                await modal('Processing');
-                await evaluate(
-                    `const state=JSON.parse(sessionStorage.getItem('${stateKey}'));state.checkouts.resume.settlesAt=Date.now()-1;sessionStorage.setItem('${stateKey}',JSON.stringify(state));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));`,
-                );
-                await modal('Error');
-                await screenshot('failed-mobile');
-                await button('Back to payment');
-                await check(
-                    'document.querySelector(\'input[value="weekly"]\')?.checked',
-                    'restored plan',
-                );
-                await check(
-                    `document.querySelector('button[aria-label="Pay with Stripe"]')?.dataset.preferred === 'true'`,
-                    'restored method',
-                );
-                assert.equal(await saved(), null);
-                await screenshot('restored-selection-mobile');
-            },
-        );
-        await t.test(
-            'foreign and fabricated returns cannot activate Business',
-            async () => {
-                const data = fixture('PAID');
-
-                data[contextKey].userId = 'someone-else';
-                await go(data, '&payment=success&checkoutId=resume');
-                await controls();
-                assert.equal(await saved(), null);
-                assert.equal(
-                    await evaluate('document.querySelector("dialog[open]")!==null'),
-                    false,
-                );
-            },
-        );
-        await t.test('empty catalogs and unavailable methods', async () => {
-            await go({ 'inctagram:billing:plans': [] });
-            await controls();
-            await business();
-            await check(
-                'document.body.textContent.includes("No subscription plans available")',
-                'empty catalog',
-            );
-            await go({ 'inctagram:billing:payment-methods': [] });
-            await controls();
-            await business();
-            await check(
-                'document.body.textContent.includes("No payment methods available")',
-                'no methods',
-            );
-        });
-        await t.test('active subscription disables personal and checkout', async () => {
-            await go({ [stateKey]: { payments: [], checkouts: {} } });
-            await check(
-                'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
-                'active subscription',
-            );
-            assert.equal(
-                await evaluate(
-                    'document.querySelector(\'button[aria-label="Pay with Stripe"]\')',
-                ),
-                null,
-            );
-        });
-        await t.test(
-            'pageshow dismisses stale consent and preserves responsive layout',
-            async () => {
-                await resize(768);
-                await go();
-                await controls();
-                await business();
-                await stripe();
-                await modal('Create payment');
-                await evaluate(
-                    "window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))",
-                );
-                await check(
-                    '!document.querySelector("dialog[open]")',
-                    'confirmation closed',
-                );
-                await screenshot('business-tablet');
-                await resize(390);
-                await screenshot('business-mobile');
-            },
-        );
-        await t.test(
-            'consent cannot authorize a changed quote or removed method',
-            async () => {
-                await go();
-                await controls();
-                await business();
-                await stripe();
-                await modal('Create payment');
-                await click('dialog[open] input');
-                await evaluate(
-                    `const plans=JSON.parse(sessionStorage.getItem('inctagram:billing:plans'));plans[0].price=74;sessionStorage.setItem('inctagram:billing:plans',JSON.stringify(plans));`,
-                );
-                await button('OK');
-                await check(
-                    '!document.querySelector("dialog[open]")',
-                    'stale quote closed',
-                );
-                assert.equal(await saved(), null);
-                await stripe();
-                await modal('Create payment');
-                await click('dialog[open] input');
-                await evaluate(
-                    "sessionStorage.setItem('inctagram:billing:payment-methods','[]')",
-                );
-                await button('OK');
-                await check(
-                    'document.body.textContent.includes("No payment methods available")',
-                    'removed method',
-                );
-                assert.equal(Object.keys((await settled()).checkouts).length, 0);
-            },
-        );
-        await t.test(
-            'an unknown POST result stays blocked until explicit review',
-            async () => {
-                const data = fixture('PAID');
-
-                delete data[contextKey];
-                await go(data);
-                await controls();
-                await business();
-                await stripe();
-                await modal('Create payment');
-                await click('dialog[open] input');
-                await button('OK');
-                await check(
-                    'document.body.textContent.includes("Could not confirm checkout creation")',
-                    'checkout creation error',
-                );
-                assert.equal((await saved()).checkoutId, null);
-                assert.equal(Object.keys((await settled()).checkouts).length, 1);
-                const blockedStripe =
-                    'document.querySelector(\'button[aria-label="Pay with Stripe"]\')?.disabled';
-                const attempt = await saved();
-
-                await check(blockedStripe, 'uncertain payment blocked');
-                await button('Dismiss');
-                assert.deepEqual(await saved(), attempt);
-                await check(blockedStripe, 'dismissal preserves block');
-                await button('View checkout status');
-                await button('Review payment options');
-                await check(
-                    'document.body.textContent.includes("A previous checkout could not be verified")',
-                    'unavailable recovery',
-                );
-                assert.deepEqual(await saved(), attempt);
-                assert.ok(await evaluate(blockedStripe));
-                await button('My payments');
-                await button('Account Management');
-                await business();
-                await check(blockedStripe, 'navigation preserves block');
-                await send('Page.reload');
-                await check(
-                    'document.readyState === "complete" && document.body.textContent.includes("Could not confirm checkout creation")',
-                    'unknown attempt restored',
-                );
-                assert.equal(Object.keys((await settled()).checkouts).length, 1);
-            },
-        );
-        await t.test(
-            'a failed status query can recover, sync failure preserves PAID',
-            async () => {
-                const data = fixture('PAID');
-                const original = data[stateKey];
-
-                data[stateKey] = baseState;
-                await go(data);
-                await modal('Processing');
-                await check(
-                    'document.body.textContent.includes("Could not check payment status")',
-                    'status error',
-                );
-                original.checkouts.resume.settlesAt = Date.now() - 1;
-                await evaluate(
-                    `sessionStorage.setItem('${stateKey}',${JSON.stringify(
-                        JSON.stringify(original),
-                    )})`,
-                );
-                meStatus = 503;
-                try {
-                    await button('Check status');
-                    await modal('Success');
-                    await check(
-                        'document.body.textContent.includes("Could not update account data")',
-                        'sync failure',
-                    );
-                    meStatus = 200;
-                    await button('Retry');
-                    await check(
-                        '!document.body.textContent.includes("Could not update account data")',
-                        'sync retried',
-                    );
-                    await check(
-                        'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
-                        'paid account',
-                    );
-                    assert.equal((await settled()).payments.length, 1);
-                } finally {
-                    meStatus = 200;
-                }
-            },
-        );
-        await t.test(
-            'payment continues on another settings tab and can be acknowledged on return',
-            async () => {
-                await go(fixture('PAID', 2500));
-                await modal('Processing');
-                await button('Close');
-                await button('My payments');
-                const before = meReads;
-
-                await waitFor(
-                    () => meReads > before,
-                    'background payment reconciliation',
-                );
-                await button('Account Management');
-                await modal('Success');
-                await button('OK');
-                await check(
-                    `sessionStorage.getItem('${contextKey}')===null`,
-                    'success acknowledged',
-                );
-                await evaluate(
-                    "window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))",
-                );
-                assert.equal(
-                    await evaluate('!!document.querySelector("dialog[open]")'),
-                    false,
-                );
-            },
-        );
-        await t.test(
-            'logout clears processing and a new user cannot inherit the checkout',
-            async () => {
-                await resize(1280);
-                await go(fixture('PAID'));
-                await modal('Processing');
-                await button('Close');
-                await click(
-                    'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
-                );
-                await button('Yes');
-                await check('location.pathname==="/sign-in"', 'signed out');
-                assert.equal(await saved(), null);
-                assert.equal(await settled(), null);
-                me = { ...account, userId: 'next-user' };
-                try {
-                    const data = fixture('PAID');
-
-                    data['inctagram:billing:owner'] = account.userId;
-                    await go(data);
-                    await check(
-                        'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
-                        'new account initial state',
-                    );
-                    assert.equal(await saved(), null);
-                    assert.equal((await settled()).checkouts.resume, undefined);
-                } finally {
-                    me = account;
-                }
-            },
-        );
-        await t.test(
-            'catalog error exposes Retry and loading recovers with updated plans',
-            async () => {
-                // Invalid catalog data exercises the existing query error and retry flow.
-                await go({ 'inctagram:billing:plans': {} });
-                await check(
-                    '!!document.querySelector(\'div[aria-label="Loading subscription options"]\')',
-                    'loading skeleton',
-                );
-                await check(
-                    'document.body.textContent.includes("Could not load subscription options")',
-                    'catalog error',
-                );
-                const replacement = {
-                    id: 'new-id',
-                    price: 15,
-                    currency: 'EUR',
-                    subscriptionType: 'WEEKLY',
-                    durationDays: 7,
-                };
-
-                await evaluate(
-                    `sessionStorage.setItem('inctagram:billing:plans',${JSON.stringify(
-                        JSON.stringify([replacement]),
-                    )})`,
-                );
-                await button('Retry');
-                await controls();
-                await business();
-                await check(
-                    'document.querySelector(\'input[value="new-id"]\')?.checked',
-                    'first available plan',
-                );
-                await stripe();
-                await modal('Create payment');
-                await click('dialog[open] input');
-                replacement.id = 'replacement';
-                await evaluate(
-                    `sessionStorage.setItem('inctagram:billing:plans',${JSON.stringify(
-                        JSON.stringify([replacement]),
-                    )})`,
-                );
-                await button('OK');
-                await check(
-                    'document.querySelector(\'input[value="replacement"]\')?.checked',
-                    'fallback after plan removal',
-                );
-                assert.equal(await saved(), null);
-            },
-        );
-        await t.test(
-            'a confirmed create rejection allows a second purchase through fresh validation',
-            async () => {
-                await go();
-                await controls();
-                await business();
-                await stripe();
-                await modal('Create payment');
-                await click('dialog[open] input');
-                // Hide the plan during creation, after the confirmation reads the catalog.
-                await evaluate(`(() => {
-                const get = Storage.prototype.getItem;
-                let reads = 0;
-                Storage.prototype.getItem = function (key) {
-                    if (key === 'inctagram:billing:plans' && ++reads === 2) {
-                        Storage.prototype.getItem = get;
-                        return '[]';
-                    }
-                    return get.call(this, key);
-                };
-            })()`);
-                await button('OK');
-                await check(
-                    'document.body.textContent.includes("Checkout was not created")',
-                    'confirmed rejection',
-                );
-                assert.equal(await saved(), null);
-                assert.deepEqual((await settled()).checkouts, {});
-                await stripe();
-                await modal('Create payment');
-                await click('dialog[open] input');
-                await button('OK');
-                await modal('Processing');
-                assert.ok((await saved()).checkoutId);
-            },
-        );
-        await t.test(
-            'mock recovery restores the correlated checkout and clears a proven absent attempt',
-            async () => {
-                const found = fixture('PAID');
-
-                found[contextKey].checkoutId = null;
-                found[contextKey].attemptId = 'lost-mock-response';
-                found[stateKey].checkouts.resume.attemptId = 'lost-mock-response';
-                await go(found);
-                await button('Review payment options');
-                await modal('Processing');
-                assert.equal((await saved()).checkoutId, 'resume');
-                assert.deepEqual(Object.keys((await settled()).checkouts), ['resume']);
-
-                await go({ [contextKey]: found[contextKey] });
-                await button('Review payment options');
-                await check(
-                    'document.body.textContent.includes("No checkout was created")',
-                    'definitive absence',
-                );
-                assert.equal(await saved(), null);
-                await business();
-                await stripe();
-                await modal('Create payment');
-            },
-        );
         const nextSessionRead = async () => {
             const before = meReads;
 
@@ -649,29 +241,408 @@ test(
             await waitFor(() => meReads > before, 'session refresh');
         };
 
+        await t.test(
+            'catalog selection, fresh consent, double click, unsafe link and success',
+            async () => {
+                await resize(1280);
+                await go();
+                await business();
+                await contains('Weekly');
+                await click('input[value="2"]');
+                await click('input[value="PERSONAL"]');
+                await business();
+                assert.ok(
+                    await evaluate(
+                        'document.querySelector(\'input[value="2"]\').checked',
+                    ),
+                );
+                await screenshot('methods-desktop');
+                await agree();
+                await screenshot('confirmation-desktop');
+                await click('dialog[open] button[aria-label="Close"]');
+                assert.equal(state.posts.length, 0);
+                await stripe();
+                await modal('Create payment');
+                assert.ok(
+                    await evaluate(
+                        '[...document.querySelectorAll("dialog[open] button")].find(el=>el.textContent==="OK").disabled',
+                    ),
+                );
+                await click('dialog[open] input');
+                await evaluate(
+                    "const ok=[...document.querySelectorAll('dialog[open] button')].find(el=>el.textContent==='OK');ok.click();ok.click()",
+                );
+                await modal('Processing');
+                await contains('could not be opened');
+                await screenshot('processing-desktop');
+                const attempt = await saved();
+
+                assert.match(attempt.requestId, /^[0-9a-f-]{36}$/);
+                assert.deepEqual(state.posts, [
+                    {
+                        planId: 2,
+                        provider: 'stripe',
+                        autoRenew: false,
+                        requestId: attempt.requestId,
+                    },
+                ]);
+                assert.equal(attempt.orderId, 'resume');
+                assert.equal(attempt.paymentMethodId, 1);
+                await button('Close');
+                await button('View payment status');
+                await modal('Processing');
+                const before = meReads;
+
+                paid();
+                await button('Check status');
+                await modal('Success');
+                await check(
+                    'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
+                    'subscription updated',
+                );
+                assert.ok(meReads > before);
+                await button('OK');
+                await waitFor(async () => !(await saved()), 'acknowledged');
+            },
+        );
+        await t.test(
+            'pending reload, cancellation, foreign payment and repeated events cannot fabricate success',
+            async () => {
+                await go(
+                    {
+                        attempts: [
+                            { orderId: 'other', status: 'succeeded' },
+                            { orderId: 'resume', status: 'unknown' },
+                        ],
+                        events: 'data: {"orderId":"other"}\n\ndata: update\n\ndata: update\n\n',
+                    },
+                    '&payment=cancel&orderId=resume&lang=en#account',
+                    pending,
+                );
+                await modal('Processing');
+                await contains('You left the payment page');
+                assert.equal(
+                    await evaluate('location.search+location.hash'),
+                    '?part=account&lang=en#account',
+                );
+                await send('Page.reload');
+                await check('!window.generation', 'reloaded');
+                await modal('Processing');
+                assert.deepEqual(await saved(), pending);
+                paid();
+                await pageshow();
+                await modal('Success');
+                state.attempts = [];
+                await pageshow();
+                await modal('Success');
+                await button('OK');
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'fabricated return and legacy data cannot activate Business',
+            async () => {
+                await go({}, '&payment=success&orderId=other');
+                await contains('does not match');
+                assert.equal(await saved(), null);
+                assert.equal(
+                    await evaluate(
+                        "sessionStorage.getItem('inctagram:billing:state')||sessionStorage.getItem('inctagram:payment:checkout')",
+                    ),
+                    null,
+                );
+                assert.ok(
+                    await evaluate(
+                        'document.querySelector(\'input[value="PERSONAL"]\')?.checked',
+                    ),
+                );
+                assert.equal(state.reads.includes('payments'), false);
+            },
+        );
+        await t.test(
+            'empty plans, empty methods and retry after provider error',
+            async () => {
+                await go({ plans: [] });
+                await business();
+                await contains('No subscription plans available');
+                await go({ methods: null });
+                await business();
+                await contains('Could not load payment methods');
+                state.methods = [];
+                await button('Retry');
+                await contains('No payment methods available');
+            },
+        );
+        await t.test('active or unknown subscription prevents purchase', async () => {
+            await go({ subscription: active });
+            await check(
+                'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
+                'active subscription',
+            );
+            await go({ canPurchase: undefined });
+            await business();
+            await contains('Weekly');
+            await contains('Purchase unavailable');
+            await check(
+                'document.querySelector(\'button[aria-label="Pay with Stripe"]\')?.disabled',
+                'disabled',
+            );
+        });
+        await t.test('pageshow dismisses stale consent on mobile', async () => {
+            await resize(320);
+            await go();
+            await business();
+            await agree();
+            await screenshot('confirmation-mobile');
+            await pageshow();
+            await check('!document.querySelector("dialog[open]")', 'closed');
+            await resize(1280);
+        });
+        await t.test(
+            'consent cannot authorize a changed price, method or purchase permission',
+            async () => {
+                await go();
+                await business();
+                await agree();
+                state.plans = [{ ...plan, id: 1, amount: 200 }];
+                await button('OK');
+                await contains('200');
+                await agree();
+                state.methods = [];
+                await button('OK');
+                await contains('No payment methods available');
+                assert.equal(state.posts.length, 0);
+                await go();
+                await business();
+                await agree();
+                state.canPurchase = false;
+                await button('OK');
+                await contains('Purchase unavailable');
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'lost response stays blocked across dismiss, navigation and reload despite a similar purchase',
+            async () => {
+                await go({ status: 0 });
+                await business();
+                await agree();
+                await button('OK');
+                await contains('Could not confirm checkout creation');
+                const attempt = await saved();
+
+                assert.equal(attempt.orderId, null);
+                await button('Dismiss');
+                await button('View checkout status');
+                await button('My payments');
+                await button('Account Management');
+                state.attempts = [{ orderId: attempt.requestId, status: 'succeeded' }];
+                await button('Review payment options');
+                await contains('A previous checkout could not be verified');
+                await send('Page.reload');
+                await check('!window.generation', 'new document');
+                await contains('Could not confirm checkout creation');
+                assert.deepEqual(await saved(), attempt);
+                assert.equal(state.posts.length, 1);
+            },
+        );
+        await t.test(
+            'failed status read recovers, sync failure preserves success',
+            async () => {
+                await go({ attempts: null }, '', pending);
+                await modal('Processing');
+                await contains('Could not check payment status');
+                meStatus = 503;
+                try {
+                    paid();
+                    await button('Check status');
+                    await modal('Success');
+                    await contains('Could not update account data');
+                    meStatus = 200;
+                    await click('dialog[open] [role=alert] button');
+                    await button('OK');
+                    assert.equal(state.posts.length, 0);
+                } finally {
+                    meStatus = 200;
+                }
+            },
+        );
+        await t.test(
+            'reconnection on another tab reconciles and invalidates history and receipts',
+            async () => {
+                await go({}, '', pending);
+                await modal('Processing');
+                await button('Close');
+                await button('My payments');
+                await contains('No payment history');
+                const before = meReads;
+
+                paid();
+                await waitFor(
+                    () =>
+                        meReads > before &&
+                        ['purchases', 'receipts'].every(
+                            path =>
+                                state.reads.filter(value => value === path).length >= 2,
+                        ),
+                    'background sync',
+                    Date.now() + 15000,
+                );
+                assert.ok(
+                    state.reads.filter(path => path.endsWith('/events')).length >= 2,
+                );
+                await button('Account Management');
+                await modal('Success');
+                await button('OK');
+                await pageshow();
+                await check('!document.querySelector("dialog[open]")', 'closed');
+            },
+        );
+        await t.test('logout and foreign storage isolate sessions', async () => {
+            await go({}, '', pending);
+            await modal('Processing');
+            await button('Close');
+            await click(
+                'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
+            );
+            await button('Yes');
+            await check('location.pathname==="/sign-in"', 'signed out');
+            assert.equal(await saved(), null);
+            me = { ...account, userId: 'second' };
+            try {
+                await go({}, '', pending);
+                await business();
+                assert.equal(await saved(), null);
+            } finally {
+                me = account;
+            }
+        });
+        await t.test(
+            'catalog error exposes retry, replacement updates radio values',
+            async () => {
+                await go({ plans: null, delay: 250 });
+                await check(
+                    '!!document.querySelector(\'[aria-label="Loading subscription options"]\')',
+                    'loading',
+                );
+                await contains('Could not load subscription options');
+                state.plans = [plan];
+                await button('Retry');
+                await business();
+                await click('input[value="2"]');
+                await agree();
+                state.plans = [{ ...plan, id: 9 }];
+                await button('OK');
+                await check(
+                    'document.querySelector(\'input[value="9"]\')?.checked',
+                    'replacement',
+                );
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            '401 never refreshes or repeats POST, Back to payment requires new consent',
+            async () => {
+                await go({ status: 401 });
+                await business();
+                await click('input[value="2"]');
+                await agree();
+                const before = refreshes;
+
+                await button('OK');
+                await modal('Error');
+                assert.equal(refreshes, before);
+                assert.equal(state.posts.length, 1);
+                await button('Back to payment');
+                await check(
+                    'document.querySelector(\'button[aria-label="Pay with Stripe"]\')?.dataset.preferred==="true"',
+                    'restored method',
+                );
+                await stripe();
+                await modal('Create payment');
+                assert.equal(
+                    await evaluate('document.querySelector("dialog input").checked'),
+                    false,
+                );
+                state.status = 200;
+                await click('dialog[open] input');
+                await button('OK');
+                await modal('Processing');
+                assert.equal(state.posts.length, 2);
+                assert.notEqual(state.posts[0].requestId, state.posts[1].requestId);
+            },
+        );
+
+        await t.test(
+            'a competing tab reserves the attempt while consent is being verified',
+            async () => {
+                await go();
+                await business();
+                await agree();
+                await evaluate(
+                    `void navigator.locks.request('${contextKey}',()=>new Promise(resolve=>{window.releaseLock=resolve}))`,
+                );
+                await check('!!window.releaseLock', 'competing tab has lock');
+                await button('OK');
+                await waitFor(async () => {
+                    const { result } = await send('Runtime.evaluate', {
+                        expression: `navigator.locks.query().then(info=>info.pending.some(item=>item.name==='${contextKey}'))`,
+                        awaitPromise: true,
+                        returnByValue: true,
+                    });
+
+                    return result.value;
+                }, 'waiting on lock');
+                await evaluate(
+                    `localStorage.setItem('${contextKey}',JSON.stringify(${JSON.stringify(
+                        pending,
+                    )}));window.dispatchEvent(new StorageEvent('storage',{key:'${contextKey}'}));window.releaseLock()`,
+                );
+                await modal('Processing');
+                assert.equal(state.posts.length, 0);
+                assert.deepEqual(await saved(), pending);
+            },
+        );
         const currencies = ['USD', 'RUB', 'EUR', '', 'INVALID'];
         const history = Array.from({ length: 41 }, (_, index) => ({
-            id: String(index),
+            orderId: String(index),
             paidAt: '2026-01-01T00:00:00Z',
-            subscriptionEndsAt: '2026-01-02T00:00:00Z',
-            price: index,
+            amount: index,
             currency: currencies[index] ?? 'USD',
-            subscriptionType: 'DAILY',
-            paymentType: 'STRIPE',
+            planName: 'Daily',
+            provider: 'stripe',
         }));
-        const replaceHistory = payments =>
-            evaluate(
-                `sessionStorage.setItem('${stateKey}', ${JSON.stringify(
-                    JSON.stringify({ ...baseState, payments }),
-                )})`,
-            );
+        const replaceHistory = payments => {
+            state.purchases = payments;
+        };
+
+        await t.test(
+            'receipt actions match only their order and failed receipt loading leaves purchases visible',
+            async () => {
+                await go({ purchases: history, receipts: [{ orderId: '2' }] });
+                await button('My payments');
+                await contains('Receipt');
+                await check(
+                    'document.querySelectorAll("tbody tr")[2]?.textContent.includes("View")',
+                    'receipt action',
+                );
+                assert.equal(
+                    await evaluate('document.querySelectorAll("tbody button").length'),
+                    1,
+                );
+                await go({ purchases: history, receipts: null });
+                await button('My payments');
+                await contains('Daily');
+                assert.equal(state.reads.includes('payments'), false);
+            },
+        );
         const currentPage =
             'document.querySelector("button[aria-current=page]")?.textContent';
         const pageSize = 'document.querySelector(\'[aria-label="Items per page"]\')';
         const rows = 'document.querySelectorAll("tbody tr")';
         const alert = 'document.querySelector("main [role=alert]")';
         const loadError =
-            'document.body.textContent.includes("Failed to load payment history")';
+            'document.body?.textContent.includes("Failed to load payment history")';
         const ready = 'document.querySelector("table[aria-busy=false]")';
         // Allow for the automatic retries and backoff before the query reports an error.
         const waitForHistoryError = expression =>
@@ -684,8 +655,7 @@ test(
         await t.test(
             'payment history retries a failed initial load and shows empty data',
             async () => {
-                // A malformed history makes the existing billing mock reject the query.
-                await go({ [stateKey]: { ...baseState, payments: null } });
+                await go({ purchases: null, delay: 250 });
                 await button('My payments');
                 await check(
                     `${rows}.length === 5 && ${rows}[0].ariaHidden === "true"`,
@@ -712,7 +682,7 @@ test(
         await t.test(
             'payment history survives refetch failures and dismisses each alert once',
             async () => {
-                await go({ [stateKey]: { ...baseState, payments: history } });
+                await go({ purchases: history, delay: 150 });
                 await button('My payments');
                 await button('5');
                 await check(
@@ -751,7 +721,7 @@ test(
         await t.test('payment history scrolls inside the table on mobile', async () => {
             await resize(320);
             try {
-                await go({ [stateKey]: { ...baseState, payments: history } });
+                await go({ purchases: history, delay: 150 });
                 await button('My payments');
                 await check(`${ready} && ${rows}.length === 10`, 'mobile history');
                 await screenshot('payment-history-mobile');
@@ -769,7 +739,7 @@ test(
         await t.test(
             'page size resets the page and a new user starts with default pagination',
             async () => {
-                await go({ [stateKey]: { ...baseState, payments: history } });
+                await go({ purchases: history, delay: 150 });
                 await button('My payments');
                 await check(`${rows}.length === 10`, 'first page');
                 assert.equal(
@@ -795,6 +765,7 @@ test(
                     'new page size',
                 );
                 await button('3');
+                assert.equal(state.reads.filter(path => path === 'purchases').length, 1);
                 await check(
                     `${currentPage} === "3" && ${rows}.length === 1`,
                     'new last page',
@@ -814,7 +785,7 @@ test(
         await t.test(
             'unauthorized during PENDING clears payment and the same account starts clean',
             async () => {
-                await go(fixture('PAID', 180_000));
+                await go({}, '', pending);
                 await modal('Processing');
                 meStatus = 401;
                 try {
@@ -824,30 +795,24 @@ test(
                         'unauthorized redirect',
                     );
                     assert.equal(await saved(), null);
-                    assert.equal(await settled(), null);
                 } finally {
                     meStatus = 200;
                 }
                 await send('Page.navigate', {
                     url: `${origin}/profile/settings?part=account`,
                 });
-                await check(
-                    'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
-                    'clean demo subscription on re-entry',
-                );
+                await business();
                 assert.equal(await saved(), null);
-                assert.deepEqual((await settled()).checkouts, {});
             },
         );
         await t.test('guest during PENDING clears checkout and mock state', async () => {
-            await go(fixture('PAID', 180_000));
+            await go({}, '', pending);
             await modal('Processing');
             me = null;
             try {
                 await nextSessionRead();
                 await check('location.pathname==="/sign-in"', 'guest redirect');
                 assert.equal(await saved(), null);
-                assert.equal(await settled(), null);
             } finally {
                 me = account;
             }
@@ -855,7 +820,7 @@ test(
         await t.test(
             'temporary session API error preserves PENDING and the purchase block',
             async () => {
-                await go(fixture('PAID', 180_000));
+                await go({}, '', pending);
                 await modal('Processing');
                 meStatus = 503;
                 try {
@@ -863,8 +828,7 @@ test(
                     await button('Close');
                     await button('View payment status');
                     await modal('Processing');
-                    assert.equal((await saved()).checkoutId, 'resume');
-                    assert.equal((await settled()).checkouts.resume.status, 'PENDING');
+                    assert.equal((await saved()).orderId, 'resume');
                 } finally {
                     meStatus = 200;
                 }

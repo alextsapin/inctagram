@@ -25,7 +25,7 @@ const resultText = {
 export const PaymentResult = ({
     onBack,
 }: {
-    onBack: (planId: string, methodId: string) => void;
+    onBack: (planId: number, methodId: number) => void;
 }): React.JSX.Element | null => {
     const payment = useSubscriptionPayment();
     const { checkout, status } = payment;
@@ -48,7 +48,8 @@ export const PaymentResult = ({
                 <div>
                     <p role="status">
                         Could not confirm checkout creation. New payments are blocked
-                        until the previous attempt is verified.
+                        until the previous attempt is verified. Request ID: <wbr />
+                        {checkout.requestId}
                     </p>
                     {payment.notice && <p role="status">{payment.notice}</p>}
                     <Button
@@ -68,7 +69,7 @@ export const PaymentResult = ({
 
         return payment.notice ? <p role="status">{payment.notice}</p> : null;
     }
-    const key = checkout.checkoutId + status;
+    const key = checkout.requestId + status;
     const pending = status === 'PENDING';
     const paid = status === 'PAID';
     const { title, message, action } = resultText[status];

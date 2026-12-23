@@ -3,7 +3,6 @@
 import { useState } from 'react';
 
 import {
-    formatSubscriptionType,
     type CurrentSubscription as CurrentSubscriptionData,
     type Plan,
 } from '@/entities/subscription';
@@ -30,18 +29,16 @@ export const CurrentSubscription = ({ subscription, plan }: Props): React.JSX.El
 
     // Тариф мог исчезнуть из каталога, пока подписка ещё действует:
     // показываем сырое значение, а не роняем блок
-    const planName = plan
-        ? formatSubscriptionType(plan.subscriptionType)
-        : subscription.planId;
-    const statusText =
-        subscription.status === 'CANCELLED' ? 'Cancellation scheduled' : 'Active';
+    const planName = plan?.name ?? subscription.planId;
+    const renewalLabel = subscription.autoRenew ? 'Auto-renewal on' : 'Auto-renewal off';
+    const statusText = subscription.autoRenew === null ? '—' : renewalLabel;
     const nextPayment = subscription.nextPaymentAt
         ? formatNumericDate(subscription.nextPaymentAt)
         : '—';
 
     const handleConfirm = (): void => {
         setIsConfirmOpen(false);
-        if (subscription.canCancel) cancelSubscription.mutate();
+        if (subscription.autoRenew === true) cancelSubscription.mutate();
     };
 
     return (
@@ -55,7 +52,9 @@ export const CurrentSubscription = ({ subscription, plan }: Props): React.JSX.El
                     <div className={css.row}>
                         <dt className={css.term}>Expire at</dt>
                         <dd className={css.value}>
-                            {formatNumericDate(subscription.endsAt)}
+                            {subscription.endsAt
+                                ? formatNumericDate(subscription.endsAt)
+                                : '—'}
                         </dd>
                     </div>
                     <div className={css.row}>
@@ -65,14 +64,14 @@ export const CurrentSubscription = ({ subscription, plan }: Props): React.JSX.El
                 </dl>
             </div>
 
-            {subscription.canCancel && (
+            {subscription.autoRenew === true && (
                 <Button
                     variant="outlined"
                     className={css.cancel}
                     disabled={cancelSubscription.isPending}
                     onClick={() => setIsConfirmOpen(true)}
                 >
-                    Cancel subscription
+                    Turn off auto-renewal
                 </Button>
             )}
 
@@ -86,12 +85,12 @@ export const CurrentSubscription = ({ subscription, plan }: Props): React.JSX.El
             )}
 
             <Confirmation
-                open={isConfirmOpen && subscription.canCancel}
+                open={isConfirmOpen && subscription.autoRenew === true}
                 disabled={cancelSubscription.isPending}
-                title="Cancel subscription?"
-                text="Confirm cancellation of your current subscription."
-                confirmText="Cancel"
-                cancelText="Keep plan"
+                title="Turn off auto-renewal?"
+                text="Disable automatic payments for your subscription?"
+                confirmText="Turn off"
+                cancelText="Keep auto-renewal"
                 onConfirm={handleConfirm}
                 onCancel={() => setIsConfirmOpen(false)}
                 onClose={() => setIsConfirmOpen(false)}

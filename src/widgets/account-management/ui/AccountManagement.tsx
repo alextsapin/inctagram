@@ -2,12 +2,14 @@
 
 import { useId, useState } from 'react';
 
+import { useSession } from '@/entities/session';
 import { usePlans, useCurrentSubscription, type Plan } from '@/entities/subscription';
 import {
     CurrentSubscription,
     PaymentButtons,
     PaymentResult,
 } from '@/features/manage-subscription';
+import { formatCurrency } from '@/shared/lib';
 import { Button } from '@/shared/ui/button';
 import { RadioGroup } from '@/shared/ui/radio';
 import { Skeleton } from '@/shared/ui/skeleton';
@@ -20,31 +22,14 @@ const TITLE_SKELETON_WIDTH = 110;
 const TITLE_SKELETON_HEIGHT = 24;
 const BOX_SKELETON_HEIGHT = 96;
 
-// Срок тарифа, как в макете: «per 1 Day», «per 7 Days», «per month».
-// Число дней присылает backend, у месячного тарифа пишем «month»
-const getPeriodText = (plan: Plan): string => {
-    if (plan.subscriptionType === 'MONTHLY') {
-        return 'per month';
-    }
-
-    return plan.durationDays === 1 ? 'per 1 Day' : `per ${plan.durationDays} Days`;
-};
-
-// Подпись тарифа, как в макете: «$10 per 1 Day».
-// Цену и валюту присылает backend, Intl ставит знак валюты
-const getPlanLabel = (plan: Plan): string => {
-    const price = new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: plan.currency,
-        // Целая цена без копеек: $10, а не $10.00
-        minimumFractionDigits: 0,
-    }).format(plan.price);
-
-    return `${price} ${getPeriodText(plan)}`;
-};
+const getPlanLabel = (plan: Plan): string =>
+    `${plan.name} · ${formatCurrency(plan.price, plan.currency)} per ${
+        plan.durationDays
+    } ${plan.durationDays === 1 ? 'Day' : 'Days'}`;
 
 export const AccountManagement = (): React.JSX.Element => {
     // Данные с сервера: текущая подписка с флагом canPurchase и каталог тарифов
+    const { user } = useSession();
     const subscriptionQuery = useCurrentSubscription();
     const plansQuery = usePlans();
 
@@ -52,8 +37,8 @@ export const AccountManagement = (): React.JSX.Element => {
     // поэтому useState, а не Redux
     const [selectedType, setSelectedType] = useState('PERSONAL');
     // null: пользователь ещё не выбирал тариф
-    const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
-    const [preferredMethod, setPreferredMethod] = useState<string>();
+    const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null);
+    const [preferredMethod, setPreferredMethod] = useState<number>();
 
     // id заголовков: по ним скринридер называет группы радиокнопок
     const typeTitleId = useId();
@@ -65,7 +50,7 @@ export const AccountManagement = (): React.JSX.Element => {
         plansQuery.refetch();
     };
 
-    const handleBackToPayment = (planId: string, methodId: string): void => {
+    const handleBackToPayment = (planId: number, methodId: number): void => {
         setSelectedType('BUSINESS');
         setSelectedPlanId(planId);
         setPreferredMethod(methodId);
@@ -76,7 +61,7 @@ export const AccountManagement = (): React.JSX.Element => {
     // и было видно, даже пока данные грузятся или не загрузились
     const renderContent = (): React.JSX.Element => {
         // Загрузка: скелетон в форме блока Account type
-        if (subscriptionQuery.isPending || plansQuery.isPending) {
+        if (plansQuery.isPending) {
             return (
                 <div
                     className={css.section}
@@ -93,8 +78,7 @@ export const AccountManagement = (): React.JSX.Element => {
         }
 
         // Ошибка: сообщение и Retry, без выбора тарифа и кнопок оплаты.
-        // Без подписки нельзя честно показать тип аккаунта, без каталога нечего выбрать
-        if (subscriptionQuery.isError || plansQuery.isError) {
+        if (plansQuery.isError) {
             return (
                 <div className={css.error} role="alert">
                     <p className={css['error-text']}>
@@ -107,20 +91,18 @@ export const AccountManagement = (): React.JSX.Element => {
             );
         }
 
-        // Здесь оба запроса успешны, поэтому data точно есть
-        const { subscription, canPurchase } = subscriptionQuery.data;
+        const account = subscriptionQuery.data;
+        const { subscription, canPurchase } =
+            account && account.userId === user?.userId ? account : {};
         const plans = plansQuery.data.items;
 
         // Если подписка есть, аккаунт Business по данным сервера, а не по выбору.
         // Не храним это в useState: после оплаты, отмены или окончания подписки
         // данные придут заново, и экран переключится сам
-        const hasSubscription = subscription !== null;
+        const hasSubscription = Boolean(subscription);
         const accountType = hasSubscription ? 'BUSINESS' : selectedType;
 
-        // Тарифы видны, только если выбран Business и сервер разрешает покупку.
-        // Можно ли купить, решает backend: например, при действующей подписке он запрещает
-        // покупку, и вторую подписку купить нельзя
-        const showPlans = accountType === 'BUSINESS' && canPurchase;
+        const showPlans = accountType === 'BUSINESS' && !hasSubscription;
 
         // Выбранный тариф, если он ещё есть в каталоге, иначе первый тариф каталога.
         // Так исчезнувший тариф не останется выбранным, в том числе после возврата
@@ -130,7 +112,7 @@ export const AccountManagement = (): React.JSX.Element => {
             plans.find(plan => plan.id === selectedPlanId) ?? plans[0];
 
         const planOptions = plans.map(plan => ({
-            value: plan.id,
+            value: String(plan.id),
             label: getPlanLabel(plan),
         }));
 
@@ -175,8 +157,14 @@ export const AccountManagement = (): React.JSX.Element => {
                             {selectedPlan ? (
                                 <RadioGroup
                                     options={planOptions}
-                                    value={selectedPlan.id}
-                                    onChange={setSelectedPlanId}
+                                    value={String(selectedPlan.id)}
+                                    onChange={value => {
+                                        const current = plans.find(
+                                            plan => String(plan.id) === value,
+                                        );
+
+                                        if (current) setSelectedPlanId(current.id);
+                                    }}
                                     name="subscriptionPlan"
                                     labelledBy={plansTitleId}
                                 />
@@ -187,9 +175,22 @@ export const AccountManagement = (): React.JSX.Element => {
                             )}
                         </div>
 
+                        {!canPurchase && (
+                            <p role="status">
+                                Purchase unavailable. Check your subscription details.
+                            </p>
+                        )}
+                        {subscriptionQuery.isError && (
+                            <Button onClick={() => subscriptionQuery.refetch()}>
+                                Retry
+                            </Button>
+                        )}
                         {selectedPlan && (
                             <PaymentButtons
                                 key={JSON.stringify(selectedPlan)}
+                                canPurchase={
+                                    canPurchase === true && !subscriptionQuery.isError
+                                }
                                 plan={selectedPlan}
                                 preferredMethod={preferredMethod}
                             />

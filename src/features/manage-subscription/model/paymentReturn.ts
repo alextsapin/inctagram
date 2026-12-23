@@ -1,9 +1,7 @@
 import type { PaymentMethod } from '@/entities/subscription';
 
-// Empty until the backend confirms provider-specific checkout origins.
 const providerOrigins: Record<PaymentMethod['provider'], readonly string[]> = {
-    STRIPE: [],
-    YOOKASSA: [],
+    stripe: ['https://checkout.stripe.com'],
 };
 
 export function validateCheckoutUrl(raw: string, origins: readonly string[]): boolean {
@@ -33,20 +31,18 @@ export function redirectToCheckout(
 
 export function consumePaymentReturn(
     url: URL,
-    checkoutId?: string | null,
+    orderId?: string | null,
 ): { href: string; cancelled: boolean; matched: boolean } | null {
     if (
         url.pathname !== '/profile/settings' ||
-        (!url.searchParams.has('payment') && !url.searchParams.has('checkoutId'))
+        (!url.searchParams.has('payment') && !url.searchParams.has('orderId'))
     )
         return null;
-    const matched = Boolean(
-        checkoutId && url.searchParams.get('checkoutId') === checkoutId,
-    );
+    const matched = Boolean(orderId && url.searchParams.get('orderId') === orderId);
     const cancelled = matched && url.searchParams.get('payment') === 'cancel';
 
     url.searchParams.delete('payment');
-    url.searchParams.delete('checkoutId');
+    url.searchParams.delete('orderId');
 
     return { href: url.pathname + url.search + url.hash, cancelled, matched };
 }

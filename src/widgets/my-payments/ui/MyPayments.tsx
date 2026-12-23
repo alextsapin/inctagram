@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 
-import { useMyPayments } from '@/entities/payment';
+import { useMyPayments, useReceipts, type Payment } from '@/entities/payment';
 import { Alert } from '@/shared/ui/alert';
+import { Button } from '@/shared/ui/button';
 import { ErrorState } from '@/shared/ui/error-state';
 import { Pagination } from '@/shared/ui/pagination';
 import { Table } from '@/shared/ui/table';
@@ -18,6 +19,7 @@ const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 50, 100];
 
 export const MyPayments = (): React.JSX.Element => {
+    const receipts = useReceipts();
     const [page, setPage] = useState(DEFAULT_PAGE);
     const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
@@ -73,10 +75,35 @@ export const MyPayments = (): React.JSX.Element => {
                 type="error"
                 message="Could not refresh payment history. Showing previously loaded data."
             />
+            {receipts.failed && <p role="alert">Could not open receipt.</p>}
             <Table
-                columns={paymentColumns}
+                columns={
+                    receipts.ids.length
+                        ? [
+                              ...paymentColumns,
+                              {
+                                  key: 'receipt',
+                                  title: 'Receipt',
+                                  render: (payment: Payment) =>
+                                      receipts.ids.includes(payment.orderId) ? (
+                                          <Button
+                                              variant="text"
+                                              disabled={receipts.pending}
+                                              onClick={() =>
+                                                  receipts.open(payment.orderId)
+                                              }
+                                          >
+                                              View
+                                          </Button>
+                                      ) : (
+                                          '—'
+                                      ),
+                              },
+                          ]
+                        : paymentColumns
+                }
                 rows={payments}
-                getRowKey={payment => payment.id}
+                getRowKey={payment => payment.orderId}
                 isLoading={isLoading}
                 emptyText="No payment history"
             />

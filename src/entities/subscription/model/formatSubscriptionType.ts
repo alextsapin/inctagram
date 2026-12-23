@@ -1,6 +1,4 @@
-import type { Plan } from './types';
-
-export type SubscriptionType = Plan['subscriptionType'];
+export type SubscriptionType = 'DAILY' | 'WEEKLY' | 'MONTHLY';
 
 const SUBSCRIPTION_TYPE_LABELS: Record<SubscriptionType, string> = {
     DAILY: 'Daily',
