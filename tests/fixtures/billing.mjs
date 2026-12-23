@@ -1,56 +1,88 @@
-export const key = 'inctagram:payment:v2';
+export const key = 'inctagram:payment:v3';
+const createdAt = '2026-01-01T10:00:00Z';
+
 export const plan = {
     id: 2,
-    name: 'Weekly',
-    amount: 50,
-    durationDays: 7,
-    currency: 'USD',
+    name: 'Plus',
+    expTime: 'P1M',
+    price: 50,
+    type: 'business',
+    createdAt,
 };
-export const active = {
-    planId: 2,
-    endsAt: '2099-02-17T12:00:00Z',
-    nextPaymentAt: '2099-02-16T12:00:00Z',
-    autoRenew: true,
-};
-export const methods = [{ id: 1, provider: 'stripe' }];
+export const active = { businessUntil: '2099-02-17T12:00:00Z', autoRenew: true };
+export const methods = [
+    { id: 1, method: 'Stripe', createdAt },
+    { id: 2, method: 'YooKassa', createdAt },
+];
 export const pending = {
     planId: 2,
     paymentMethodId: 1,
-    orderId: 'resume',
+    orderId: crypto.randomUUID(),
     requestId: crypto.randomUUID(),
     userId: 'payment-test',
+    provider: 'stripe',
+    autoRenew: false,
+};
+export const snapshot = {
+    orderId: pending.orderId,
+    provider: 'stripe',
+    currency: 'USD',
+    amount: 1000,
+    autoRenew: false,
+    status: 'pending',
+    paymentId: null,
+    checkoutUrl: null,
+};
+export const historyItem = {
+    orderId: pending.orderId,
+    provider: 'stripe',
+    currency: 'USD',
+    amount: 1000,
+    paymentId: 'charge',
+    paymentMethodId: null,
+    planId: 2,
+    planName: 'Retired',
+    status: 'succeeded',
+    paidAt: createdAt,
+    createdAt,
+    test: true,
 };
 
 export function billingFixture(send, origin) {
     const state = {};
     const reset = () =>
         Object.assign(state, {
-            plans: [{ ...plan, id: 1, name: 'Day', durationDays: 1, amount: 10 }, plan],
+            plans: [{ ...plan, id: 1, name: 'Trial', expTime: 'PT5M', price: 10 }, plan],
             methods,
             attempts: [],
             purchases: [],
             receipts: [],
             posts: [],
-            deletes: [],
+            cancellations: [],
             reads: [],
-            subscription: null,
-            canPurchase: true,
+            subscription: { autoRenew: false, businessUntil: null },
             creation: {
-                orderId: 'resume',
+                ...snapshot,
                 checkoutUrl: 'https://checkout.stripe.com.invalid/unsafe',
             },
-            status: 200,
+            checkout: {
+                ...snapshot,
+                checkoutUrl: 'https://checkout.stripe.com.invalid/unsafe',
+            },
+            pages: [],
+            streams: [],
+            status: 202,
             hold: false,
             delay: 0,
             events: '',
-            rejectDelete: false,
+            rejectCancel: false,
         });
 
     reset();
     const handle = ({ requestId, request }, me, meStatus = 200) => {
-        const { pathname } = new URL(request.url);
+        const { pathname, searchParams } = new URL(request.url);
         const path = pathname.split('/api/v1/billing/')[1];
-        const stream = path?.endsWith('/events');
+        const stream = path === 'events';
         const reply = (data, code = 200, extra = []) =>
             send('Fetch.fulfillRequest', {
                 requestId,
@@ -92,13 +124,20 @@ export function billingFixture(send, origin) {
 
             return true;
         }
+        if (pathname.endsWith('/auth/refresh')) {
+            reply({ accessToken: 'fixture' });
+
+            return true;
+        }
         if (pathname.endsWith('/auth/me')) {
             reply(
                 me
                     ? {
                           ...me,
-                          subscription: state.subscription,
-                          canPurchase: state.canPurchase,
+                          accountType: state.subscription?.businessUntil
+                              ? 'business'
+                              : 'personal',
+                          businessUntil: state.subscription?.businessUntil ?? null,
                       }
                     : null,
                 meStatus,
@@ -108,23 +147,29 @@ export function billingFixture(send, origin) {
         }
         if (!path || path === 'profile') return false;
         if (request.method === 'GET') state.reads.push(path);
-        if (stream) reply(state.events);
-        else if (path === 'subscriptions') {
+        if (stream) {
+            state.streams.push({
+                id: searchParams.get('orderId'),
+                auth: request.headers.Authorization ?? request.headers.authorization,
+            });
+            reply(state.events);
+        } else if (path.startsWith('checkout/'))
+            reply(state.checkout, state.checkout === null ? 404 : 200);
+        else if (path === 'checkout') {
             state.posts.push(JSON.parse(request.postData));
             if (state.status === 0)
                 send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
             else if (!state.hold) reply(state.creation, state.status);
-        } else if (path === 'auto-renew') {
-            state.deletes.push({
+        } else if (path === 'subscription/cancel') {
+            state.cancellations.push({
                 method: request.method,
                 body: request.postData,
                 release: () => {
-                    if (state.rejectDelete) reply({}, 400);
+                    if (state.rejectCancel) reply({}, 400);
                     else {
                         state.subscription = {
                             ...state.subscription,
                             autoRenew: false,
-                            nextPaymentAt: null,
                         };
                         reply(undefined, 204);
                     }
@@ -135,13 +180,22 @@ export function billingFixture(send, origin) {
                 { name: 'X-Receipt-Link', value: 'https://receipt.example/view' },
             ]);
         else {
-            const data = {
+            let data = {
+                subscription: state.subscription,
                 plans: state.plans,
                 'payment-methods': state.methods,
                 payments: state.attempts,
                 purchases: state.purchases,
                 receipts: state.receipts,
             }[path];
+
+            if (['payments', 'purchases', 'receipts'].includes(path)) {
+                const limit = Number(searchParams.get('limit') ?? 20);
+                const offset = Number(searchParams.get('offset') ?? 0);
+
+                state.pages.push({ path, limit, offset });
+                if (data) data = data.slice(offset, offset + limit);
+            }
             const finish = () => reply(data, data === null ? 503 : 200);
 
             if (state.delay) setTimeout(finish, state.delay);

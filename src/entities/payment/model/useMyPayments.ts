@@ -4,47 +4,59 @@ import { useEffect, useRef } from 'react';
 
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
 
+import type { BillingPaginationParams } from '../api/dto';
 import { paymentApi } from '../api/paymentApi';
 import { paymentQueryKeys } from '../api/queryKeys';
 
-import type { MyPaymentsResponse, Payment, PaymentAttempt } from './types';
+import type { MyPaymentsResponse, PaymentAttempt } from './types';
 
 export const useMyPayments = (
     page: number,
     pageSize: number,
-): UseQueryResult<MyPaymentsResponse, Error> =>
-    useQuery({
-        queryKey: paymentQueryKeys.purchases(),
-        queryFn: paymentApi.getPurchases,
+): UseQueryResult<MyPaymentsResponse, Error> => {
+    const params = { limit: pageSize, offset: (page - 1) * pageSize };
+
+    return useQuery({
+        queryKey: paymentQueryKeys.purchases(params),
+        queryFn: async ({ signal }) => {
+            const items = await paymentApi.getPurchases({ signal, params });
+            const hasNext =
+                items.length === pageSize &&
+                (
+                    await paymentApi.getPurchases({
+                        signal,
+                        params: { limit: 1, offset: params.offset + pageSize },
+                    })
+                ).length > 0;
+
+            return { items, hasNext };
+        },
         retry: false,
-        select: (rows: Payment[]) => ({
-            items: rows.slice((page - 1) * pageSize, page * pageSize),
-            pagesCount: Math.ceil(rows.length / pageSize),
-        }),
     });
+};
 
 export const usePaymentAttempts = (
-    enabled: boolean,
+    params: BillingPaginationParams,
 ): UseQueryResult<PaymentAttempt[], Error> =>
     useQuery({
-        queryKey: paymentQueryKeys.attempts(),
-        queryFn: paymentApi.getAttempts,
-        enabled,
-        staleTime: 0,
+        queryKey: paymentQueryKeys.attempts(params),
+        queryFn: ({ signal }) => paymentApi.getAttempts({ signal, params }),
         retry: false,
-        refetchOnWindowFocus: true,
-        refetchOnReconnect: true,
     });
 
-export function useReceipts(): {
+export function useReceipts(
+    page: number,
+    pageSize: number,
+): {
     ids: string[];
     open: (id: string) => void;
     failed: boolean;
     pending: boolean;
 } {
+    const params = { limit: pageSize, offset: (page - 1) * pageSize };
     const list = useQuery({
-        queryKey: paymentQueryKeys.receipts(),
-        queryFn: paymentApi.getReceipts,
+        queryKey: paymentQueryKeys.receipts(params),
+        queryFn: ({ signal }) => paymentApi.getReceipts({ signal, params }),
         retry: false,
     });
     const request = useRef<AbortController | null>(null);

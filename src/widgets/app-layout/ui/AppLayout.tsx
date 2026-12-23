@@ -121,7 +121,7 @@ export const AppLayout = ({ children }: { children: ReactNode }): React.JSX.Elem
             )}
             {canLogout && user && (
                 <LogoutDialog
-                    userEmail={user.email}
+                    userEmail={user.email ?? user.username}
                     open={logoutOpen}
                     onClose={() => setLogoutOpen(false)}
                     onAfterClose={restoreLogoutFocus}

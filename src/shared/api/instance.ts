@@ -53,7 +53,7 @@ instance.interceptors.response.use(
         if (
             NO_REFRESH_URLS.includes(error.config.url ?? '') ||
             (error.config.method === 'post' &&
-                error.config.url === '/api/v1/billing/subscriptions')
+                error.config.url === '/api/v1/billing/checkout')
         ) {
             throw error;
         }

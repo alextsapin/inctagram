@@ -1,7 +1,8 @@
 import type { PaymentMethod } from '@/entities/subscription';
 
 const providerOrigins: Record<PaymentMethod['provider'], readonly string[]> = {
-    stripe: ['https://checkout.stripe.com'],
+    stripe: [process.env.NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN ?? ''],
+    yookassa: [process.env.NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN ?? ''],
 };
 
 export function validateCheckoutUrl(raw: string, origins: readonly string[]): boolean {
@@ -12,37 +13,21 @@ export function validateCheckoutUrl(raw: string, origins: readonly string[]): bo
             url.protocol === 'https:' &&
             !url.username &&
             !url.password &&
-            origins.includes(url.origin)
+            origins.some(origin => origin === url.origin)
         );
     } catch {
         return false;
     }
 }
 
-export function redirectToCheckout(
-    raw: string,
+export function checkoutLink(
+    raw: string | null,
     provider: PaymentMethod['provider'],
-): boolean {
-    if (!validateCheckoutUrl(raw, providerOrigins[provider])) return false;
-    window.location.assign(raw);
-
-    return true;
+): string | null {
+    return raw && validateCheckoutUrl(raw, providerOrigins[provider]) ? raw : null;
 }
 
-export function consumePaymentReturn(
-    url: URL,
-    orderId?: string | null,
-): { href: string; cancelled: boolean; matched: boolean } | null {
-    if (
-        url.pathname !== '/profile/settings' ||
-        (!url.searchParams.has('payment') && !url.searchParams.has('orderId'))
-    )
-        return null;
-    const matched = Boolean(orderId && url.searchParams.get('orderId') === orderId);
-    const cancelled = matched && url.searchParams.get('payment') === 'cancel';
-
-    url.searchParams.delete('payment');
-    url.searchParams.delete('orderId');
-
-    return { href: url.pathname + url.search + url.hash, cancelled, matched };
+// OpenAPI defines no callback parameters. Only the stored order can be reconciled.
+export function consumePaymentReturn(url: URL, orderId?: string | null): boolean {
+    return url.pathname === '/profile/settings' && !!orderId;
 }

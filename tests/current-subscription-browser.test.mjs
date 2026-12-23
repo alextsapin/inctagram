@@ -4,16 +4,17 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 
-import { billingFixture, active } from './fixtures/billing.mjs';
+import { billingFixture, active, historyItem } from './fixtures/billing.mjs';
 import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.mjs';
 
 const browser = process.env.LAYOUT_CHROMIUM_PATH;
 const account = { userId: 'owner', username: 'billing', email: 'billing@example.test' };
 const payments = [
     {
+        ...historyItem,
         orderId: 'paid',
         paidAt: '2099-02-10T12:00:00Z',
-        amount: 50,
+        amount: 5000,
         currency: 'USD',
         planName: 'Weekly',
         provider: 'stripe',
@@ -109,7 +110,7 @@ test(
                     followers: 2,
                     publications: 0,
                     description: `Public ${revision}`,
-                    accountType: revision === 'Before' ? 'PERSONAL' : 'BUSINESS',
+                    accountType: revision === 'Before' ? 'personal' : 'business',
                 };
             }
             send('Fetch.fulfillRequest', {
@@ -151,7 +152,7 @@ test(
             page += 1;
             reset();
             state.subscription = { ...active, ...changes };
-            state.canPurchase = false;
+
             state.purchases = payments;
             const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', {
                 source: `window.testPage=${page}`,
@@ -181,11 +182,11 @@ test(
                     'Turn off',
                 )}; action.click(); action.click(); })()`,
             );
-            await waitFor(() => state.deletes.length > 0, 'delete sent');
+            await waitFor(() => state.cancellations.length > 0, 'cancel sent');
             await check(`${cancel}?.disabled`, 'pending cancellation');
-            assert.equal(state.deletes.length, 1);
-            assert.equal(state.deletes[0].method, 'DELETE');
-            assert.equal(state.deletes[0].body, undefined);
+            assert.equal(state.cancellations.length, 1);
+            assert.equal(state.cancellations[0].method, 'POST');
+            assert.equal(state.cancellations[0].body, undefined);
         };
         const scheduled = async () => {
             await check(text('Auto-renewal off'), 'scheduled cancellation');
@@ -210,13 +211,13 @@ test(
         };
 
         await t.test(
-            'catalog label, server dates and Keep auto-renewal without a DELETE',
+            'catalog label, server dates and Keep auto-renewal without a POST',
             async () => {
                 await go();
-                assert.ok(await evaluate(text('Weekly')));
+                assert.equal(await evaluate(text('Plus')), false);
                 assert.deepEqual(await evaluate(details), {
                     'Expire at': '17.02.2099',
-                    'Next payment': '16.02.2099',
+                    'Next payment': '—',
                 });
                 await open();
 
@@ -225,20 +226,34 @@ test(
                     '!document.querySelector("dialog[open]")',
                     'closed confirmation',
                 );
-                assert.equal(state.deletes.length, 0);
+                assert.equal(state.cancellations.length, 0);
                 assert.deepEqual(state.subscription, active);
             },
         );
         await t.test(
-            'retired plan falls back to planId and autoRenew controls the action',
+            'missing plan uses no invented label and autoRenew controls the action',
             async () => {
-                await go({ planId: 2024, autoRenew: false });
-                assert.ok(await evaluate(text('2024')));
+                await go({ autoRenew: false });
+                assert.ok(await evaluate(text('Auto-renewal off')));
                 assert.equal(await evaluate(`!!${cancel}`), false);
             },
         );
         await t.test(
-            'one DELETE, pending on return, paid period and history survive reload',
+            'catalog failure never hides renewal state or cancellation',
+            async () => {
+                await go();
+                state.plans = null;
+                await send('Page.reload');
+                await check(
+                    `!window.testPage && ${text('Could not load subscription options')}`,
+                    'catalog error',
+                );
+                await open();
+                await click('Keep auto-renewal');
+            },
+        );
+        await t.test(
+            'one POST, pending on return, paid period and history survive reload',
             async () => {
                 const openHistory = async () => {
                     await click('My payments');
@@ -263,6 +278,7 @@ test(
                     ),
                     'Weekly',
                     'Stripe',
+                    'Check',
                 ]);
                 await click('Account Management');
                 await confirm();
@@ -270,8 +286,8 @@ test(
                 await check(`!${text('Your subscription:')}`, 'unmounted subscription');
                 await click('Account Management');
                 await check(`${cancel}?.disabled`, 'pending after remount');
-                assert.equal(state.deletes.length, 1);
-                await state.deletes.at(-1).release();
+                assert.equal(state.cancellations.length, 1);
+                await state.cancellations.at(-1).release();
                 await scheduled();
                 await send('Page.reload');
                 await check('!window.testPage', 'new document');
@@ -284,18 +300,18 @@ test(
             async () => {
                 await go();
                 await confirm();
-                state.rejectDelete = true;
-                await state.deletes.at(-1).release();
+                state.rejectCancel = true;
+                await state.cancellations.at(-1).release();
                 await check(
                     `document.body.innerText.includes(${JSON.stringify(error)})`,
                     'cancellation error',
                 );
                 assert.ok(await evaluate(text('Auto-renewal on')));
                 assert.equal(state.subscription.autoRenew, true);
-                state.rejectDelete = false;
-                state.deletes = [];
+                state.rejectCancel = false;
+                state.cancellations = [];
                 await confirm();
-                await state.deletes.at(-1).release();
+                await state.cancellations.at(-1).release();
                 await scheduled();
             },
         );
@@ -334,7 +350,7 @@ test(
                 await click('General information');
                 await form('Before');
                 assert.deepEqual([ownReads, publicReads], before);
-                await state.deletes.at(-1).release();
+                await state.cancellations.at(-1).release();
                 await form('After');
                 assert.ok(ownReads > before[0]);
                 await click('Account Management');
@@ -369,7 +385,7 @@ test(
                 await confirm();
                 await click('My payments');
                 await check(`!${text('Your subscription:')}`, 'unmounted subscription');
-                state.plans = [{ ...state.plans[1], name: 'Monthly' }];
+                state.subscription = { ...active, businessUntil: '2099-02-18T12:00:00Z' };
                 me = { ...account, userId: 'second', username: 'other' };
                 await evaluate(`(() => {
             const now = Date.now;
@@ -382,7 +398,7 @@ test(
                 );
                 await click('Account Management');
                 await check(
-                    `${text('Monthly')} && ${text(
+                    `${text('18.02.2099')} && ${text(
                         'Auto-renewal on',
                     )} && !${cancel}?.disabled`,
                     'new active subscription',

@@ -1,5 +1,6 @@
 const PAYMENT_TYPE_LABELS: Record<string, string> = {
     stripe: 'Stripe',
+    yookassa: 'YooKassa',
 };
 
 export const formatPaymentType = (type?: unknown): string => {

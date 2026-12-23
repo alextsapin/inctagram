@@ -3,19 +3,31 @@
 import { useState } from 'react';
 
 import type { CheckoutContext } from '@/entities/subscription';
+import { formatBillingAmount } from '@/shared/lib';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
 import { useSubscriptionPayment } from '../model/PaymentProvider';
 
 const resultText = {
-    PENDING: {
+    queued: { title: 'Processing', message: 'Preparing your payment…', action: 'Close' },
+    reconciliation_required: {
+        title: 'Processing',
+        message: 'Verifying your payment. Please do not start another payment.',
+        action: 'Close',
+    },
+    canceled: {
+        title: 'Payment canceled',
+        message: 'Your payment was canceled.',
+        action: 'Back to payment',
+    },
+    pending: {
         title: 'Processing',
         message: 'Payment is being processed',
         action: 'Close',
     },
-    PAID: { title: 'Success', message: 'Payment was successful!', action: 'OK' },
-    FAILED: {
+    succeeded: { title: 'Success', message: 'Payment was successful!', action: 'OK' },
+    failed: {
         title: 'Error',
         message: 'Transaction failed. Please try again.',
         action: 'Back to payment',
@@ -52,14 +64,21 @@ export const PaymentResult = ({
                         {checkout.requestId}
                     </p>
                     {payment.notice && <p role="status">{payment.notice}</p>}
-                    <Button
-                        disabled={payment.activity === 'recovering'}
-                        onClick={payment.recover}
-                    >
-                        {payment.activity === 'recovering'
-                            ? 'Checking checkout…'
-                            : 'Review payment options'}
-                    </Button>
+                    {checkout.conflict ? (
+                        <p role="alert">
+                            This request expired or was already used. Contact support with
+                            the request ID.
+                        </p>
+                    ) : (
+                        <Button
+                            disabled={payment.activity === 'recovering'}
+                            onClick={payment.recover}
+                        >
+                            {payment.activity === 'recovering'
+                                ? 'Checking checkout…'
+                                : 'Retry same payment'}
+                        </Button>
+                    )}
                     <Button variant="text" onClick={() => setDismissedAttempt(checkout)}>
                         Dismiss
                     </Button>
@@ -69,9 +88,9 @@ export const PaymentResult = ({
 
         return payment.notice ? <p role="status">{payment.notice}</p> : null;
     }
-    const key = checkout.requestId + status;
-    const pending = status === 'PENDING';
-    const paid = status === 'PAID';
+    const pending = ['queued', 'pending', 'reconciliation_required'].includes(status);
+    const key = checkout.requestId + (pending ? 'processing' : status);
+    const paid = status === 'succeeded';
     const { title, message, action } = resultText[status];
     const done = (): void => {
         if (pending || (paid && payment.sync !== 'done')) setHidden(key);
@@ -107,6 +126,30 @@ export const PaymentResult = ({
                 {payment.notice && <p>{payment.notice}</p>}
                 {pending && (
                     <>
+                        {payment.snapshot && (
+                            <p>
+                                {formatBillingAmount(
+                                    payment.snapshot.amount,
+                                    payment.snapshot.currency,
+                                )}
+                            </p>
+                        )}
+                        {payment.link && (
+                            <Button
+                                onClick={() => {
+                                    if (payment.link)
+                                        window.location.assign(payment.link);
+                                }}
+                            >
+                                Continue payment
+                            </Button>
+                        )}
+                        {payment.snapshot?.checkoutUrl && !payment.link && (
+                            <p role="alert">
+                                The payment page could not be opened safely. You can still
+                                check the status.
+                            </p>
+                        )}
                         {payment.offline && (
                             <p role="status">
                                 Offline. Payment status will update when you reconnect.

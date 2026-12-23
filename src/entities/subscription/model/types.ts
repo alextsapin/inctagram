@@ -1,28 +1,15 @@
-export type Plan = {
-    id: number;
-    name: string;
-    durationDays: number;
-    price: number;
-    currency: string;
-};
+import type {
+    PaymentProviderType,
+    PlanResponseDto,
+    StartSubscriptionDto,
+    SubscriptionCheckoutDto,
+} from '../api/dto';
 
-export type PaymentMethod = { id: number; provider: 'stripe'; name: string };
-export type CurrentSubscription = {
-    planId: number;
-    endsAt: string | null;
-    nextPaymentAt: string | null;
-    autoRenew: boolean | null;
-};
-export type CurrentSubscriptionResponse = {
-    userId: string;
-    subscription: CurrentSubscription | null;
-    canPurchase: boolean | null;
-};
-export type CheckoutStatus = 'PENDING' | 'PAID' | 'FAILED';
-export type CreateCheckoutDto = {
-    planId: number;
-    provider: PaymentMethod['provider'];
-    requestId: string;
+export type Plan = Pick<PlanResponseDto, 'id' | 'name' | 'price' | 'expTime'>;
+export type PaymentMethod = { id: number; provider: PaymentProviderType; name: string };
+export type CurrentSubscription = { autoRenew: boolean; businessUntil: string | null };
+export type CreateCheckoutDto = Pick<StartSubscriptionDto, 'requestId' | 'planId'> & {
+    provider: PaymentProviderType;
     autoRenew: false;
 };
-export type CheckoutResponse = { orderId: string; checkoutUrl?: string };
+export type CheckoutResponse = SubscriptionCheckoutDto;

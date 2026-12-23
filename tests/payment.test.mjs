@@ -5,7 +5,7 @@ import {
     consumePaymentReturn,
     validateCheckoutUrl,
 } from '../src/features/manage-subscription/model/paymentReturn.ts';
-import { formatCurrency } from '../src/shared/lib/formatCurrency.ts';
+import { formatBillingAmount, formatCurrency } from '../src/shared/lib/formatCurrency.ts';
 
 test('payment prices use the local currency format without converting the amount', () => {
     ['USD', 'RUB', 'EUR', 'JPY', 'KWD'].forEach(currency => {
@@ -45,33 +45,35 @@ const allowed = ['https://checkout.example'];
         assert.equal(validateCheckoutUrl(url, allowed), expected)),
 );
 
-test('a matching return removes only payment parameters and preserves the fragment', () => {
-    const url = new URL(
-        'https://app.test/profile/settings?part=account&payment=success&orderId=a&lang=en#account',
-    );
-
-    assert.deepEqual(consumePaymentReturn(url, 'a'), {
-        href: '/profile/settings?part=account&lang=en#account',
-        matched: true,
-        cancelled: false,
-    });
-    assert.equal(consumePaymentReturn(url, 'a'), null);
+test('minor units from checkout and history are converted exactly once', () => {
+    assert.equal(formatBillingAmount(1000, 'USD'), formatCurrency(10, 'USD'));
+    assert.equal(formatBillingAmount(100000, 'RUB'), formatCurrency(1000, 'RUB'));
 });
-test('foreign and cancelled returns carry no payment verdict', () => {
-    const url = 'https://app.test/profile/settings?payment=cancel&orderId=a';
+test('unconfirmed callback parameters cannot identify an order or modify the query', () => {
+    const url = new URL(
+        'https://app.test/profile/settings?part=account&payment=success&orderId=other&lang=en#account',
+    );
+    const before = url.href;
 
-    assert.equal(consumePaymentReturn(new URL(url), 'b').matched, false);
-    assert.equal(consumePaymentReturn(new URL(url), 'a').cancelled, true);
+    assert.equal(consumePaymentReturn(url, null), false);
+    assert.equal(consumePaymentReturn(url, 'stored'), true);
+    assert.equal(url.href, before);
+});
+test('a cancel query cannot confirm cancellation', () => {
+    const url = new URL('https://app.test/profile/settings?payment=cancel');
+
+    assert.equal(consumePaymentReturn(url, null), false);
     assert.equal(validateCheckoutUrl('https://checkout.example/', []), false);
 });
-
-const storageKey = 'inctagram:payment:v2';
+const storageKey = 'inctagram:payment:v3';
 const attempt = {
     userId: 'u1',
     planId: 2,
     requestId: crypto.randomUUID(),
     paymentMethodId: 1,
-    orderId: 'c1',
+    orderId: crypto.randomUUID(),
+    provider: 'stripe',
+    autoRenew: false,
 };
 const storageModule = new URL(
     '../src/entities/subscription/model/checkoutContext.ts',
@@ -94,6 +96,11 @@ test('corrupt or foreign saved checkout is discarded without touching unrelated 
     const first = await import(new URL(`${storageModule.href}?bad`));
 
     assert.equal(first.readCheckoutContext('u1'), null);
+    records.set(
+        'inctagram:payment:v2',
+        JSON.stringify({ ...attempt, provider: undefined, autoRenew: undefined }),
+    );
+    assert.deepEqual(first.readCheckoutContext('u1'), attempt);
     first.saveCheckoutContext(attempt);
     const reloaded = await import(new URL(`${storageModule.href}?reloaded`));
 

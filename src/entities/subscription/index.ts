@@ -1,3 +1,9 @@
+export type {
+    CheckoutStatus,
+    PaymentProviderType,
+    SubscriptionCheckoutDto,
+} from './api/dto';
+export { parseCheckout, isTerminal } from './model/checkoutSnapshot';
 export { subscriptionApi } from './api/subscriptionApi';
 export { plansApi } from './api/plansApi';
 export { paymentMethodsApi } from './api/paymentMethodsApi';
@@ -8,10 +14,8 @@ export {
 } from './api/queryKeys';
 export type {
     CheckoutResponse,
-    CheckoutStatus,
     CreateCheckoutDto,
     CurrentSubscription,
-    CurrentSubscriptionResponse,
     PaymentMethod,
     Plan,
 } from './model/types';
@@ -29,6 +33,8 @@ export {
     clearPaymentSession,
     enterBillingSession,
     checkoutKey,
+    isOrderId,
+    withCheckoutLock,
     readCheckoutContext,
     saveCheckoutContext,
     type CheckoutContext,

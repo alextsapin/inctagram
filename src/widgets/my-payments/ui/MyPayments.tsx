@@ -19,10 +19,10 @@ const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 50, 100];
 
 export const MyPayments = (): React.JSX.Element => {
-    const receipts = useReceipts();
     const [page, setPage] = useState(DEFAULT_PAGE);
     const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
+    const receipts = useReceipts(page, pageSize);
     const [dismissedErrorAt, setDismissedErrorAt] = useState<number | null>(null);
     const {
         data,
@@ -36,22 +36,15 @@ export const MyPayments = (): React.JSX.Element => {
     } = useMyPayments(page, pageSize);
 
     useEffect(() => {
-        if (!data || isLoading || isPlaceholderData) {
-            return;
-        }
-
-        if (data.pagesCount === 0) {
-            if (page !== DEFAULT_PAGE) {
-                setPage(DEFAULT_PAGE);
-            }
-
-            return;
-        }
-
-        if (page > data.pagesCount) {
-            setPage(data.pagesCount);
-        }
-    }, [data, isLoading, isPlaceholderData, page]);
+        if (
+            data &&
+            !data.items.length &&
+            page > DEFAULT_PAGE &&
+            !isFetching &&
+            !isPlaceholderData
+        )
+            setPage(page - 1);
+    }, [data, page, isFetching, isPlaceholderData]);
 
     // При повторной попытке без данных запрос снова переходит в состояние загрузки.
     if (isLoadingError || (isLoading && errorUpdatedAt > 0)) {
@@ -77,31 +70,24 @@ export const MyPayments = (): React.JSX.Element => {
             />
             {receipts.failed && <p role="alert">Could not open receipt.</p>}
             <Table
-                columns={
-                    receipts.ids.length
-                        ? [
-                              ...paymentColumns,
-                              {
-                                  key: 'receipt',
-                                  title: 'Receipt',
-                                  render: (payment: Payment) =>
-                                      receipts.ids.includes(payment.orderId) ? (
-                                          <Button
-                                              variant="text"
-                                              disabled={receipts.pending}
-                                              onClick={() =>
-                                                  receipts.open(payment.orderId)
-                                              }
-                                          >
-                                              View
-                                          </Button>
-                                      ) : (
-                                          '—'
-                                      ),
-                              },
-                          ]
-                        : paymentColumns
-                }
+                columns={[
+                    ...paymentColumns,
+                    {
+                        key: 'receipt',
+                        title: 'Receipt',
+                        render: (payment: Payment) => (
+                            <Button
+                                variant="text"
+                                disabled={receipts.pending}
+                                onClick={() => receipts.open(payment.orderId)}
+                            >
+                                {receipts.ids.includes(payment.orderId)
+                                    ? 'View'
+                                    : 'Check'}
+                            </Button>
+                        ),
+                    },
+                ]}
                 rows={payments}
                 getRowKey={payment => payment.orderId}
                 isLoading={isLoading}
@@ -111,7 +97,7 @@ export const MyPayments = (): React.JSX.Element => {
             {!isLoading && payments.length > 0 && (
                 <Pagination
                     page={page}
-                    pagesCount={data?.pagesCount ?? 0}
+                    pagesCount={data?.hasNext ? page + 1 : page}
                     onPageChange={setPage}
                     pageSize={pageSize}
                     pageSizeOptions={PAGE_SIZE_OPTIONS}

@@ -5,6 +5,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
 
+import { useSession } from '@/entities/session';
 import {
     plansApi,
     planQueryKeys,
@@ -23,15 +24,15 @@ import { Modal } from '@/shared/ui/modal';
 import { Spinner } from '@/shared/ui/spinner';
 
 import { useSubscriptionPayment } from '../model/PaymentProvider';
+import { purchaseAllowed } from '../model/purchaseEligibility';
 
 import css from './payment.module.scss';
 
-type Props = { plan: Plan; canPurchase: boolean; preferredMethod?: number };
+type Props = { plan: Plan; eligible: boolean; preferredMethod?: number };
 function samePlan(a: Plan, b: Plan): boolean {
     return (
         a.id === b.id &&
-        a.durationDays === b.durationDays &&
-        a.currency === b.currency &&
+        a.expTime === b.expTime &&
         a.price === b.price &&
         a.name === b.name
     );
@@ -40,8 +41,9 @@ function samePlan(a: Plan, b: Plan): boolean {
 export const PaymentButtons = ({
     plan,
     preferredMethod,
-    canPurchase,
+    eligible,
 }: Props): React.JSX.Element => {
+    const session = useSession();
     const consentId = useId();
     const methods = usePaymentMethods();
     const client = useQueryClient();
@@ -77,20 +79,19 @@ export const PaymentButtons = ({
     );
 
     useEffect(() => {
-        if (choice && (!canPurchase || !selected || methods.isError)) {
+        if (choice && (!eligible || !selected || methods.isError)) {
             setChoice(null);
             setAgreed(false);
         }
-    }, [choice, selected, methods.isError, canPurchase]);
+    }, [choice, selected, methods.isError, eligible]);
     const confirm = async (): Promise<void> => {
-        if (!canPurchase || busy.current || !agreed || !selected || payment.checkout)
-            return;
+        if (!eligible || busy.current || !agreed || !selected || payment.checkout) return;
         busy.current = true;
         setChecking(true);
         const version = revision.current;
 
         try {
-            const [catalog, providers, current] = await Promise.all([
+            const [catalog, providers, current, me] = await Promise.all([
                 client.fetchQuery({
                     queryKey: planQueryKeys.list(),
                     queryFn: plansApi.getPlans,
@@ -106,12 +107,13 @@ export const PaymentButtons = ({
                     queryFn: subscriptionApi.getCurrentSubscription,
                     staleTime: 0,
                 }),
+                session.refetch({ throwOnError: true }),
             ]);
 
             if (!alive.current || revision.current !== version) return;
             if (
-                current.userId !== payment.userId ||
-                !current.canPurchase ||
+                me.data?.userId !== payment.userId ||
+                !purchaseAllowed(me.data, current) ||
                 !catalog.items.some(item => samePlan(item, plan)) ||
                 !providers.items.some(
                     item =>
@@ -163,7 +165,7 @@ export const PaymentButtons = ({
                             className={css.provider}
                             aria-label={`Pay with ${method.name}`}
                             disabled={
-                                !canPurchase ||
+                                !eligible ||
                                 !payment.ready ||
                                 Boolean(payment.checkout) ||
                                 checking
@@ -213,8 +215,8 @@ export const PaymentButtons = ({
                     </>
                 }
             >
-                One-time payment of {formatCurrency(plan.price, plan.currency)} for{' '}
-                {plan.name} via {selected?.name}. Auto-renewal is off.
+                One-time payment for a plan priced at {formatCurrency(plan.price, 'USD')}{' '}
+                for {plan.name} via {selected?.name}. Auto-renewal is off.
             </Modal>
         </>
     );

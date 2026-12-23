@@ -5,12 +5,9 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { subscriptionQueryKeys } from '../api/queryKeys';
 import { subscriptionApi } from '../api/subscriptionApi';
 
-import type { CurrentSubscriptionResponse } from './types';
+import type { CurrentSubscription } from './types';
 
-export const useCurrentSubscription = (): UseQueryResult<
-    CurrentSubscriptionResponse,
-    Error
-> =>
+export const useCurrentSubscription = (): UseQueryResult<CurrentSubscription, Error> =>
     useQuery({
         queryKey: subscriptionQueryKeys.current(),
         queryFn: subscriptionApi.getCurrentSubscription,

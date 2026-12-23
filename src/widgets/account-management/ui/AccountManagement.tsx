@@ -6,6 +6,7 @@ import { useSession } from '@/entities/session';
 import { usePlans, useCurrentSubscription, type Plan } from '@/entities/subscription';
 import {
     CurrentSubscription,
+    purchaseAllowed,
     PaymentButtons,
     PaymentResult,
 } from '@/features/manage-subscription';
@@ -22,14 +23,17 @@ const TITLE_SKELETON_WIDTH = 110;
 const TITLE_SKELETON_HEIGHT = 24;
 const BOX_SKELETON_HEIGHT = 96;
 
+const periods: Record<Plan['expTime'], string> = {
+    PT5M: '5 minutes',
+    P1M: 'month',
+    P3M: '3 months',
+    P1Y: 'year',
+};
 const getPlanLabel = (plan: Plan): string =>
-    `${plan.name} · ${formatCurrency(plan.price, plan.currency)} per ${
-        plan.durationDays
-    } ${plan.durationDays === 1 ? 'Day' : 'Days'}`;
+    `${plan.name} · ${formatCurrency(plan.price, 'USD')} per ${periods[plan.expTime]}`;
 
 export const AccountManagement = (): React.JSX.Element => {
-    // Данные с сервера: текущая подписка с флагом canPurchase и каталог тарифов
-    const { user } = useSession();
+    const { user, status } = useSession();
     const subscriptionQuery = useCurrentSubscription();
     const plansQuery = usePlans();
 
@@ -44,12 +48,12 @@ export const AccountManagement = (): React.JSX.Element => {
     const typeTitleId = useId();
     const plansTitleId = useId();
 
-    // Повторить запросы после ошибки. Пока они идут, снова виден скелетон
-    const handleRetry = (): void => {
-        subscriptionQuery.refetch();
-        plansQuery.refetch();
-    };
-
+    const subscription = subscriptionQuery.data;
+    const eligible =
+        status === 'authenticated' &&
+        !subscriptionQuery.isError &&
+        purchaseAllowed(user, subscription);
+    const hasSubscription = user?.accountType === 'business';
     const handleBackToPayment = (planId: number, methodId: number): void => {
         setSelectedType('BUSINESS');
         setSelectedPlanId(planId);
@@ -84,22 +88,14 @@ export const AccountManagement = (): React.JSX.Element => {
                     <p className={css['error-text']}>
                         Could not load subscription options
                     </p>
-                    <Button variant="outlined" onClick={handleRetry}>
+                    <Button variant="outlined" onClick={() => plansQuery.refetch()}>
                         Retry
                     </Button>
                 </div>
             );
         }
 
-        const account = subscriptionQuery.data;
-        const { subscription, canPurchase } =
-            account && account.userId === user?.userId ? account : {};
         const plans = plansQuery.data.items;
-
-        // Если подписка есть, аккаунт Business по данным сервера, а не по выбору.
-        // Не храним это в useState: после оплаты, отмены или окончания подписки
-        // данные придут заново, и экран переключится сам
-        const hasSubscription = Boolean(subscription);
         const accountType = hasSubscription ? 'BUSINESS' : selectedType;
 
         const showPlans = accountType === 'BUSINESS' && !hasSubscription;
@@ -124,14 +120,6 @@ export const AccountManagement = (): React.JSX.Element => {
 
         return (
             <>
-                {/* Подписка уже загружена выше: компонент не запрашивает её повторно */}
-                {subscription && (
-                    <CurrentSubscription
-                        subscription={subscription}
-                        plan={plans.find(plan => plan.id === subscription.planId)}
-                    />
-                )}
-
                 <section className={css.section}>
                     <h2 id={typeTitleId} className={css.title}>
                         Account type:
@@ -175,22 +163,15 @@ export const AccountManagement = (): React.JSX.Element => {
                             )}
                         </div>
 
-                        {!canPurchase && (
+                        {!eligible && (
                             <p role="status">
                                 Purchase unavailable. Check your subscription details.
                             </p>
                         )}
-                        {subscriptionQuery.isError && (
-                            <Button onClick={() => subscriptionQuery.refetch()}>
-                                Retry
-                            </Button>
-                        )}
                         {selectedPlan && (
                             <PaymentButtons
                                 key={JSON.stringify(selectedPlan)}
-                                canPurchase={
-                                    canPurchase === true && !subscriptionQuery.isError
-                                }
+                                eligible={eligible}
                                 plan={selectedPlan}
                                 preferredMethod={preferredMethod}
                             />
@@ -203,6 +184,29 @@ export const AccountManagement = (): React.JSX.Element => {
 
     return (
         <div className={css.root}>
+            {subscriptionQuery.isPending && <Skeleton height={BOX_SKELETON_HEIGHT} />}
+            {subscriptionQuery.isError && (
+                <div role="alert">
+                    Could not load subscription.{' '}
+                    <Button onClick={() => subscriptionQuery.refetch()}>Retry</Button>
+                </div>
+            )}
+            {subscription &&
+                (hasSubscription ||
+                    subscription.autoRenew ||
+                    subscription.businessUntil) && (
+                    <CurrentSubscription
+                        subscription={subscription}
+                        allowDisable={
+                            !subscriptionQuery.isError &&
+                            status === 'authenticated' &&
+                            hasSubscription &&
+                            !!subscription.businessUntil &&
+                            user?.businessUntil === subscription.businessUntil &&
+                            Date.parse(subscription.businessUntil) > Date.now()
+                        }
+                    />
+                )}
             {renderContent()}
             <PaymentResult onBack={handleBackToPayment} />
         </div>

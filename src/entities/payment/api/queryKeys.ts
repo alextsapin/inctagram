@@ -1,6 +1,11 @@
+import type { BillingPaginationParams } from './dto';
+
 export const paymentQueryKeys = {
     all: ['payments'] as const,
-    attempts: () => [...paymentQueryKeys.all, 'attempts'] as const,
-    purchases: () => [...paymentQueryKeys.all, 'purchases'] as const,
-    receipts: () => [...paymentQueryKeys.all, 'receipts'] as const,
+    attempts: (params: BillingPaginationParams = {}) =>
+        [...paymentQueryKeys.all, 'attempts', params] as const,
+    purchases: (params: BillingPaginationParams = {}) =>
+        [...paymentQueryKeys.all, 'purchases', params] as const,
+    receipts: (params: BillingPaginationParams = {}) =>
+        [...paymentQueryKeys.all, 'receipts', params] as const,
 };

@@ -7,7 +7,12 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
-import { billingFixture, key as contextKey } from './fixtures/billing.mjs';
+import {
+    methods,
+    snapshot,
+    billingFixture,
+    key as contextKey,
+} from './fixtures/billing.mjs';
 import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.mjs';
 
 const exec = promisify(execFile);
@@ -103,7 +108,14 @@ async function buildFixture(t) {
             'export default { reactCompiler: true };\n',
         ),
     ]);
-    await exec(process.execPath, [next, 'build'], { cwd: fixture, windowsHide: true });
+    await exec(process.execPath, [next, 'build'], {
+        cwd: fixture,
+        windowsHide: true,
+        env: {
+            ...process.env,
+            NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN: 'https://checkout.example',
+        },
+    });
 
     return fixture;
 }
@@ -293,6 +305,52 @@ test(
                         await send('Emulation.clearDeviceMetricsOverride');
                     },
                 );
+                await fixtureTest.test(
+                    'approved URLs from creation, delayed GET and SSE always need an explicit click',
+                    async () => {
+                        const available = {
+                            ...snapshot,
+                            checkoutUrl: 'https://checkout.example/pay',
+                        };
+                        const queued = { ...snapshot, status: 'queued' };
+
+                        state.methods = methods;
+                        state.creation = available;
+                        state.checkout = available;
+                        const openPage = () =>
+                            go(
+                                fixtureOrigin,
+                                settings,
+                                textIn('main h1', 'Payment test fixture'),
+                            );
+                        const hasLink = () =>
+                            check(
+                                textIn('dialog[open]', 'Continue payment'),
+                                'checkout link',
+                            );
+
+                        await openPage();
+                        await purchase();
+                        await hasLink();
+                        await button('Close');
+                        state.checkout = queued;
+                        await openPage();
+                        await check(
+                            textIn('dialog[open]', 'Preparing your payment'),
+                            'await link',
+                        );
+                        state.checkout = available;
+                        await button('Check status');
+                        await hasLink();
+                        await button('Close');
+                        state.checkout = queued;
+                        state.events = `data: ${JSON.stringify(available)}\n\n`;
+                        await openPage();
+                        await hasLink();
+                        assert.equal(await evaluate('location.origin'), fixtureOrigin);
+                        assert.equal(state.posts.length, 1);
+                    },
+                );
             },
         );
 
@@ -317,7 +375,7 @@ test(
                     textIn('dialog[open] h2', 'Processing'),
                 );
                 assert.deepEqual(await evaluate(read(contextKey)), context);
-                state.attempts = [{ orderId: context.orderId, status: 'succeeded' }];
+                state.checkout = { ...state.checkout, status: 'succeeded' };
                 await button('Check status');
                 await check(textIn('dialog[open] h2', 'Success'), 'reconciled PAID');
                 assert.equal(state.posts.length, 1);

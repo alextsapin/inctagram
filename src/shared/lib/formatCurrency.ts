@@ -20,3 +20,8 @@ export const formatCurrency = (amount: number, currency: string): string => {
         return decimalFormat.format(amount);
     }
 };
+
+const MINOR_UNITS = 100;
+
+export const formatBillingAmount = (amount: number, currency: 'RUB' | 'USD'): string =>
+    Number.isFinite(amount) ? formatCurrency(amount / MINOR_UNITS, currency) : '—';

@@ -11,6 +11,8 @@ import {
     key as contextKey,
     pending,
     active,
+    snapshot,
+    historyItem,
     plan,
 } from './fixtures/billing.mjs';
 import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.mjs';
@@ -41,9 +43,17 @@ test(
         const upstreamRequests = [];
         const upstream = createServer((req, res) => {
             upstreamRequests.push({ path: req.url, auth: req.headers.authorization });
-            if (req.url.endsWith('/events')) {
+            if (req.url.endsWith('/events?orderId=order')) {
                 res.writeHead(200, { 'Content-Type': 'text/event-stream' });
                 res.write('data: hello\n\n');
+
+                return;
+            }
+            if (req.url.endsWith('/receipts/bad')) {
+                res.writeHead(302, {
+                    Location: 'https://receipt.example.invalid/attack',
+                });
+                res.end();
 
                 return;
             }
@@ -66,6 +76,7 @@ test(
         const app = spawn(process.execPath, ['.next/standalone/server.js'], {
             env: {
                 ...process.env,
+                BILLING_RECEIPT_ORIGINS: 'https://receipt.example',
                 SERVER_API_URL: `http://127.0.0.1:${upstream.address().port}`,
                 HOSTNAME: '127.0.0.1',
                 PORT: String(port),
@@ -87,7 +98,7 @@ test(
             async () => {
                 const base = `${origin}/api/v1/billing/`;
                 const headers = { Authorization: 'Bearer fixture' };
-                const response = await fetch(`${base}subscriptions/order/events`, {
+                const response = await fetch(`${base}events?orderId=order`, {
                     headers,
                     signal: AbortSignal.timeout(8000),
                 });
@@ -114,6 +125,14 @@ test(
                         .map(row => row.auth),
                     [headers.Authorization, headers.Authorization],
                 );
+                const denied = await fetch(`${base}receipts/bad`, {
+                    headers: { ...headers, 'X-Receipt-Link': '1' },
+                    redirect: 'error',
+                });
+
+                assert.equal(denied.status, 502);
+                assert.equal(denied.headers.get('x-receipt-link'), null);
+                assert.equal(denied.headers.get('location'), null);
             },
         );
         const { send, evaluate, on } = await runNavigationInChromium(t, browser);
@@ -224,7 +243,7 @@ test(
         };
         const paid = () => {
             state.subscription = active;
-            state.attempts = [{ orderId: 'resume', status: 'succeeded' }];
+            state.checkout = { ...snapshot, status: 'succeeded' };
         };
         const pageshow = () =>
             evaluate(
@@ -247,7 +266,7 @@ test(
                 await resize(1280);
                 await go();
                 await business();
-                await contains('Weekly');
+                await contains('Plus');
                 await click('input[value="2"]');
                 await click('input[value="PERSONAL"]');
                 await business();
@@ -286,7 +305,7 @@ test(
                         requestId: attempt.requestId,
                     },
                 ]);
-                assert.equal(attempt.orderId, 'resume');
+                assert.equal(attempt.orderId, pending.orderId);
                 assert.equal(attempt.paymentMethodId, 1);
                 await button('Close');
                 await button('View payment status');
@@ -320,10 +339,10 @@ test(
                     pending,
                 );
                 await modal('Processing');
-                await contains('You left the payment page');
+                await contains('could not be opened');
                 assert.equal(
                     await evaluate('location.search+location.hash'),
-                    '?part=account&lang=en#account',
+                    '?part=account&payment=cancel&orderId=resume&lang=en#account',
                 );
                 await send('Page.reload');
                 await check('!window.generation', 'reloaded');
@@ -343,7 +362,10 @@ test(
             'fabricated return and legacy data cannot activate Business',
             async () => {
                 await go({}, '&payment=success&orderId=other');
-                await contains('does not match');
+                await check(
+                    '!!document.querySelector(\'input[value="PERSONAL"]\')',
+                    'personal',
+                );
                 assert.equal(await saved(), null);
                 assert.equal(
                     await evaluate(
@@ -379,9 +401,9 @@ test(
                 'document.querySelector(\'input[value="PERSONAL"]\')?.disabled',
                 'active subscription',
             );
-            await go({ canPurchase: undefined });
+            await go({ subscription: null });
             await business();
-            await contains('Weekly');
+            await contains('Plus');
             await contains('Purchase unavailable');
             await check(
                 'document.querySelector(\'button[aria-label="Pay with Stripe"]\')?.disabled',
@@ -404,7 +426,7 @@ test(
                 await go();
                 await business();
                 await agree();
-                state.plans = [{ ...plan, id: 1, amount: 200 }];
+                state.plans = [{ ...plan, id: 1, price: 200 }];
                 await button('OK');
                 await contains('200');
                 await agree();
@@ -415,7 +437,7 @@ test(
                 await go();
                 await business();
                 await agree();
-                state.canPurchase = false;
+                state.subscription = null;
                 await button('OK');
                 await contains('Purchase unavailable');
                 assert.equal(state.posts.length, 0);
@@ -437,19 +459,21 @@ test(
                 await button('My payments');
                 await button('Account Management');
                 state.attempts = [{ orderId: attempt.requestId, status: 'succeeded' }];
-                await button('Review payment options');
-                await contains('A previous checkout could not be verified');
+                state.status = 409;
+                await button('Retry same payment');
+                await contains('expired or was already used');
+                assert.deepEqual(state.posts[0], state.posts[1]);
                 await send('Page.reload');
                 await check('!window.generation', 'new document');
                 await contains('Could not confirm checkout creation');
-                assert.deepEqual(await saved(), attempt);
-                assert.equal(state.posts.length, 1);
+                assert.deepEqual(await saved(), { ...attempt, conflict: true });
+                assert.equal(state.posts.length, 2);
             },
         );
         await t.test(
             'failed status read recovers, sync failure preserves success',
             async () => {
-                await go({ attempts: null }, '', pending);
+                await go({ checkout: null }, '', pending);
                 await modal('Processing');
                 await contains('Could not check payment status');
                 meStatus = 503;
@@ -488,9 +512,7 @@ test(
                     'background sync',
                     Date.now() + 15000,
                 );
-                assert.ok(
-                    state.reads.filter(path => path.endsWith('/events')).length >= 2,
-                );
+                assert.ok(state.reads.filter(path => path === 'events').length >= 2);
                 await button('Account Management');
                 await modal('Success');
                 await button('OK');
@@ -564,7 +586,7 @@ test(
                     await evaluate('document.querySelector("dialog input").checked'),
                     false,
                 );
-                state.status = 200;
+                state.status = 202;
                 await click('dialog[open] input');
                 await button('OK');
                 await modal('Processing');
@@ -603,11 +625,96 @@ test(
                 assert.deepEqual(await saved(), pending);
             },
         );
-        const currencies = ['USD', 'RUB', 'EUR', '', 'INVALID'];
+        await t.test(
+            'without Web Locks a queued order can fail and requires fresh consent',
+            async () => {
+                const queued = { ...snapshot, status: 'queued' };
+
+                await go({ creation: queued, checkout: queued });
+                await evaluate(
+                    "Object.defineProperty(navigator,'locks',{value:undefined,configurable:true})",
+                );
+                await business();
+                await agree();
+                await button('OK');
+                await modal('Processing');
+                await contains('Preparing your payment');
+                assert.equal(state.posts.length, 1);
+                state.checkout = { ...snapshot, status: 'failed' };
+                await button('Check status');
+                await modal('Error');
+                await button('Back to payment');
+                await stripe();
+                await modal('Create payment');
+                assert.equal(
+                    await evaluate(
+                        'document.querySelector("dialog[open] input").checked',
+                    ),
+                    false,
+                );
+            },
+        );
+        await t.test(
+            'a matching authenticated SSE cancellation stops monitoring without history reads',
+            async () => {
+                await go(
+                    {
+                        events: `data: ${JSON.stringify({
+                            ...snapshot,
+                            status: 'canceled',
+                        })}\n\n`,
+                    },
+                    '',
+                    pending,
+                );
+                await modal('Payment canceled');
+                assert.deepEqual(state.streams[0], {
+                    id: pending.orderId,
+                    auth: 'Bearer fixture',
+                });
+                assert.equal(state.reads.includes('payments'), false);
+                await button('Back to payment');
+                assert.equal(await saved(), null);
+            },
+        );
+        await t.test(
+            'a full 100-row final page probes exactly one further purchase',
+            async () => {
+                await go({
+                    purchases: Array.from({ length: 100 }, (_, i) => ({
+                        ...historyItem,
+                        orderId: String(i),
+                    })),
+                });
+                await button('My payments');
+                await click('[aria-label="Items per page"]');
+                await click('[role=option]:nth-child(5)');
+                await check(
+                    'document.querySelectorAll("tbody tr").length===100',
+                    'large page',
+                );
+                assert.ok(
+                    state.pages.some(
+                        row =>
+                            row.offset === 100 &&
+                            row.limit === 1 &&
+                            row.path === 'purchases',
+                    ),
+                );
+                assert.equal(
+                    await evaluate(
+                        'document.querySelector("[aria-label^=Next]")?.disabled',
+                    ),
+                    true,
+                );
+            },
+        );
+        const currencies = ['USD', 'RUB', 'USD', 'RUB', 'USD'];
         const history = Array.from({ length: 41 }, (_, index) => ({
+            ...historyItem,
             orderId: String(index),
             paidAt: '2026-01-01T00:00:00Z',
-            amount: index,
+            amount: index * 100,
             currency: currencies[index] ?? 'USD',
             planName: 'Daily',
             provider: 'stripe',
@@ -619,7 +726,18 @@ test(
         await t.test(
             'receipt actions match only their order and failed receipt loading leaves purchases visible',
             async () => {
-                await go({ purchases: history, receipts: [{ orderId: '2' }] });
+                await go({
+                    purchases: history,
+                    receipts: [
+                        {
+                            orderId: '2',
+                            paidAt: historyItem.paidAt,
+                            amount: 200,
+                            currency: 'USD',
+                            provider: 'stripe',
+                        },
+                    ],
+                });
                 await button('My payments');
                 await contains('Receipt');
                 await check(
@@ -627,7 +745,9 @@ test(
                     'receipt action',
                 );
                 assert.equal(
-                    await evaluate('document.querySelectorAll("tbody button").length'),
+                    await evaluate(
+                        '[...document.querySelectorAll("tbody button")].filter(el=>el.textContent==="View").length',
+                    ),
                     1,
                 );
                 await go({ purchases: history, receipts: null });
@@ -638,6 +758,12 @@ test(
         );
         const currentPage =
             'document.querySelector("button[aria-current=page]")?.textContent';
+        const advance = async count => {
+            if (count <= 1) return;
+            await advance(count - 1);
+            await button(String(count));
+            await check(`${currentPage}==="${count}"`, 'next page');
+        };
         const pageSize = 'document.querySelector(\'[aria-label="Items per page"]\')';
         const rows = 'document.querySelectorAll("tbody tr")';
         const alert = 'document.querySelector("main [role=alert]")';
@@ -684,7 +810,7 @@ test(
             async () => {
                 await go({ purchases: history, delay: 150 });
                 await button('My payments');
-                await button('5');
+                await advance(5);
                 await check(
                     `${rows}.length === 1 && ${currentPage} === "5"`,
                     'last page',
@@ -743,14 +869,14 @@ test(
                 await button('My payments');
                 await check(`${rows}.length === 10`, 'first page');
                 assert.equal(
-                    await evaluate(`['USD', 'RUB', 'EUR', null, null].every((currency, index) => {
+                    await evaluate(`['USD','RUB','USD','RUB','USD'].every((currency, index) => {
                         const options = currency ? { style: 'currency', currency } : {};
                         const expected = new Intl.NumberFormat(undefined, options).format(index);
                         return ${rows}[index].cells[2].textContent === expected;
                     })`),
                     true,
                 );
-                await button('5');
+                await advance(5);
                 await check(`${rows}.length === 1`, 'last payment');
                 await click('[aria-label="Items per page"]');
                 assert.deepEqual(
@@ -764,8 +890,15 @@ test(
                     `${currentPage} === "1" && ${rows}.length === 20`,
                     'new page size',
                 );
-                await button('3');
-                assert.equal(state.reads.filter(path => path === 'purchases').length, 1);
+                await advance(3);
+                assert.ok(
+                    state.pages.some(
+                        row =>
+                            row.path === 'purchases' &&
+                            row.offset === 40 &&
+                            row.limit === 20,
+                    ),
+                );
                 await check(
                     `${currentPage} === "3" && ${rows}.length === 1`,
                     'new last page',
@@ -828,7 +961,7 @@ test(
                     await button('Close');
                     await button('View payment status');
                     await modal('Processing');
-                    assert.equal((await saved()).orderId, 'resume');
+                    assert.equal((await saved()).orderId, pending.orderId);
                 } finally {
                     meStatus = 200;
                 }

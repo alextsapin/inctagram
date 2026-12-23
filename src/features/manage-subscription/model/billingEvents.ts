@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios';
 
-import { instance } from '@/shared/api';
+import { getAccessToken, refreshAccessToken, instance } from '@/shared/api';
 
 const INITIAL_DELAY = 2000;
 const MAX_DELAY = 60000;
@@ -8,11 +8,10 @@ const BACKOFF = 2;
 const UNAUTHORIZED = 401;
 const MAX_FRAME_SIZE = 65536;
 
-// SSE is only a wake-up signal. Never accept a verdict from the stream.
 export async function readEvents(
     stream: ReadableStream<Uint8Array>,
     id: string,
-    refresh: () => void,
+    onData: (value: unknown) => void,
 ): Promise<void> {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
@@ -26,14 +25,20 @@ export async function readEvents(
             lines = [];
             size = 0;
             if (!payload) return;
-            try {
-                const event = JSON.parse(payload);
+            let event: unknown;
 
-                if (event?.orderId !== undefined && event.orderId !== id) return;
+            try {
+                event = JSON.parse(payload);
             } catch {
-                // Order-scoped streams can also send a plain text notification.
+                return;
             }
-            refresh();
+            if (
+                typeof event === 'object' &&
+                event &&
+                'orderId' in event &&
+                event.orderId === id
+            )
+                onData(event);
         } else if (value.startsWith('data:') || value === 'data') {
             const data = value.slice('data:'.length).replace(/^ /, '');
 
@@ -68,27 +73,43 @@ export async function readEvents(
 
 export function observeCheckout(
     id: string,
-    refresh: () => void,
+    onData: (value: unknown) => void,
+    reconcile: () => void,
     session: AbortSignal,
 ): () => void {
-    const controller = new AbortController();
-    const { signal } = controller;
+    let stopped = false;
+    let controller: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout>;
     let delay = INITIAL_DELAY;
+    let connected = false;
     const stop = (): void => {
+        stopped = true;
         clearTimeout(timer);
-        controller.abort();
+        controller?.abort();
         session.removeEventListener('abort', stop);
     };
     const connect = async (): Promise<void> => {
+        if (stopped) return;
+        controller = new AbortController();
+        const { signal } = controller;
+        let rotate = false;
+        let rotation: ReturnType<typeof setTimeout> | undefined;
+
         try {
+            const token = getAccessToken() ?? (await refreshAccessToken());
+
+            if (stopped) return;
+            if (!token) throw new Error('Missing access token');
             const { data, headers } = await instance.get<ReadableStream<Uint8Array>>(
-                `/api/v1/billing/subscriptions/${encodeURIComponent(id)}/events`,
+                `/api/v1/billing/events?orderId=${encodeURIComponent(id)}`,
                 {
                     adapter: 'fetch',
                     responseType: 'stream',
                     signal,
-                    headers: { Accept: 'text/event-stream' },
+                    headers: {
+                        Accept: 'text/event-stream',
+                        Authorization: `Bearer ${token}`,
+                    },
                     fetchOptions: { redirect: 'error', cache: 'no-store' },
                 },
             );
@@ -97,21 +118,29 @@ export function observeCheckout(
                 await data.cancel();
                 throw new Error('Expected SSE');
             }
-            if (signal.aborted) return;
-            refresh();
-            await readEvents(data, id, () => {
-                if (!signal.aborted) refresh();
+            if (stopped) return;
+            if (connected) reconcile();
+            connected = true;
+            rotation = setTimeout(() => {
+                rotate = true;
+                controller?.abort();
+            }, MAX_DELAY);
+            await readEvents(data, id, value => {
+                if (!signal.aborted && !stopped) onData(value);
             });
         } catch (error) {
             if (
-                signal.aborted ||
+                stopped ||
                 (isAxiosError(error) && error.response?.status === UNAUTHORIZED)
             )
                 return;
+        } finally {
+            clearTimeout(rotation);
         }
-        if (signal.aborted) return;
-        timer = setTimeout(connect, delay);
-        delay = Math.min(delay * BACKOFF, MAX_DELAY);
+        if (stopped) return;
+        if (rotate) delay = INITIAL_DELAY;
+        timer = setTimeout(connect, rotate ? 0 : delay);
+        if (!rotate) delay = Math.min(delay * BACKOFF, MAX_DELAY);
     };
 
     if (!session.aborted) {
