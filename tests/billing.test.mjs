@@ -657,3 +657,152 @@ test('a replaced attempt and a stopped session both ignore late HTTP responses',
     await flush();
     assert.equal(update.mock.callCount(), 0);
 });
+
+const linkA = 'https://checkout.example/A';
+const linkB = 'https://checkout.example/B';
+const linkC = 'https://checkout.example/C';
+const linked = checkoutUrl => ({ ...snapshot, checkoutUrl });
+
+async function linkMonitor(t) {
+    const streams = streamFixture(t);
+    const session = new AbortController();
+    const updates = [];
+    const errors = [];
+    const pendingGets = [];
+    let active = 0;
+    let peak = 0;
+    const get = t.mock.method(subscriptionApi, 'getCheckout', async () => {
+        const work = Promise.withResolvers();
+
+        pendingGets.push(work);
+        active += 1;
+        peak = Math.max(peak, active);
+        try {
+            return await work.promise;
+        } finally {
+            active -= 1;
+        }
+    });
+    const watch = monitorCheckout(
+        pending,
+        session.signal,
+        linked(linkA),
+        value => updates.push(value),
+        err => errors.push(err),
+    );
+    const reply = async value => {
+        const next = pendingGets.shift();
+
+        assert.ok(next, 'expected a checkout GET');
+        if (value instanceof Error) next.reject(value);
+        else next.resolve(linked(value));
+        await flush();
+    };
+    const emit = async (...links) => {
+        links.forEach(url => streams.at(-1).emit(linked(url)));
+        await flush();
+    };
+    const verify = (url, count) => {
+        assert.equal(get.mock.callCount(), count);
+        assert.equal(peak, 1);
+        assert.equal(active, 0);
+        assert.equal((updates.at(-1) ?? linked(linkA)).checkoutUrl, url);
+    };
+
+    t.after(() => session.abort());
+    await reply(linkA);
+
+    return { watch, streams, updates, errors, reply, emit, verify, get };
+}
+
+[null, linkB].forEach(first => {
+    test(`verification confirming A must not suppress a later B after ${first}`, async t => {
+        const { emit, reply, verify } = await linkMonitor(t);
+
+        await emit(first, first, first);
+        await reply(linkA);
+        verify(linkA, 2);
+        await emit(linkB);
+        await reply(linkB);
+        verify(linkB, 3);
+    });
+});
+test('C supersedes B during verification and queues just one follow-up GET', async t => {
+    const { emit, reply, updates, verify } = await linkMonitor(t);
+
+    await emit(linkB);
+    await emit(linkC, linkC, linkC);
+    await reply(linkB);
+    assert.deepEqual(updates, []);
+    await reply(linkC);
+    verify(linkC, 3);
+});
+test('a verification already matching C consumes the queued conflict', async t => {
+    const { emit, reply, verify } = await linkMonitor(t);
+
+    await emit(linkB);
+    await emit(linkC, linkC);
+    await reply(linkC);
+    verify(linkC, 2);
+});
+test('confirmed withdrawal resists replay of A and accepts a verified new URL', async t => {
+    const { emit, reply, verify } = await linkMonitor(t);
+
+    await emit(null);
+    await reply(null);
+    verify(null, 2);
+    await emit(linkA);
+    await reply(null);
+    verify(null, 3);
+    await emit(linkC);
+    await reply(linkC);
+    verify(linkC, 4);
+});
+test('verification error allows later SSE conflicts and successful manual checks', async t => {
+    const { emit, reply, verify, watch, errors } = await linkMonitor(t);
+
+    await emit(linkB);
+    await reply(new Error('offline'));
+    verify(linkA, 2);
+    await emit(linkC);
+    await reply(linkC);
+    verify(linkC, 3);
+    await emit(null);
+    await reply(new Error('offline'));
+    const manual = watch.read();
+
+    await reply(linkC);
+    await manual;
+    verify(linkC, 5);
+    assert.equal(errors.at(-1), null);
+});
+test('terminal SSE cancels queued verification and rejects late responses', async t => {
+    const { emit, reply, updates, verify, streams } = await linkMonitor(t);
+
+    await emit(linkB);
+    await emit(linkC);
+    streams[0].emit({ ...snapshot, status: 'succeeded' });
+    streams[0].emit({ ...snapshot, status: 'succeeded' });
+    await flush();
+    await reply(linkB);
+    verify(null, 2);
+    assert.deepEqual(
+        updates.map(value => value.status),
+        ['succeeded'],
+    );
+    assert.equal(streams[0].signal.aborted, true);
+});
+test('a conflict during SSE reconnect is checked after the in-flight GET', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { emit, reply, verify, streams } = await linkMonitor(t);
+
+    t.mock.timers.tick(60000);
+    await flush();
+    t.mock.timers.tick(1);
+    await flush();
+    assert.equal(streams.length, 2);
+    await emit(linkC);
+    await reply(linkA);
+    await reply(linkC);
+    verify(linkC, 3);
+});

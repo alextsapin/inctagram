@@ -188,7 +188,7 @@ test(
                 assert.equal(res.headers.get('location'), null);
             },
         );
-        const { send, evaluate, on } = await runNavigationInChromium(t, browser);
+        const { send, evaluate, on, openTab } = await runNavigationInChromium(t, browser);
         let me = account;
         let meStatus = 200;
         let meReads = 0;
@@ -823,6 +823,290 @@ test(
             },
         );
 
+        const otherTab = async (testCase, fallback = false) => {
+            const peer = await openTab();
+
+            let closed = false;
+            const close = async () => {
+                if (!closed) {
+                    await peer.close();
+                    closed = true;
+                }
+            };
+
+            testCase.after(close);
+            const fixture = billingFixture(peer.send, origin, state);
+
+            peer.on('Fetch.requestPaused', event => {
+                if (!fixture.handle(event, me, meStatus))
+                    peer.send('Fetch.fulfillRequest', {
+                        requestId: event.requestId,
+                        responseCode: 200,
+                        body: Buffer.from('{}').toString('base64'),
+                    });
+            });
+            await peer.send('Page.enable');
+            await peer.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
+            if (fallback)
+                await peer.send('Page.addScriptToEvaluateOnNewDocument', {
+                    source: "Object.defineProperty(navigator,'locks',{value:undefined})",
+                });
+            await peer.send('Page.navigate', {
+                url: `${origin}/profile/settings?part=account`,
+            });
+            const until = (expression, label) =>
+                waitFor(() => peer.evaluate(expression), label);
+
+            await until(
+                'document.querySelector("main h1")?.textContent==="Profile Settings"',
+                'other tab',
+            );
+
+            assert.equal(await peer.evaluate('!navigator.locks'), fallback);
+
+            return { ...peer, until, close };
+        };
+        const retryButton =
+            '[...document.querySelectorAll("button")].find(el=>el.textContent.trim()==="Retry same payment")';
+        const startHeld = async fallback => {
+            await go({ hold: true });
+            if (fallback)
+                await evaluate(
+                    "Object.defineProperty(navigator,'locks',{value:undefined})",
+                );
+            await business();
+            await agree();
+            await button('OK');
+            await waitFor(() => state.held.length === 1, 'first POST');
+        };
+        const retryDuringCreate = async (testCase, fallback, peerFallback = fallback) => {
+            await startHeld(fallback);
+            const peer = await otherTab(testCase, peerFallback);
+
+            assert.equal(await evaluate('!navigator.locks'), fallback);
+
+            await peer.until(
+                `!!(${retryButton}) || document.body.textContent.includes("another tab")`,
+                'retry or waiting',
+            );
+            await peer.evaluate(`(${retryButton})?.click()`);
+            await waitFor(
+                async () =>
+                    state.posts.length > 1 ||
+                    peer.evaluate('document.body.textContent.includes("another tab")'),
+                'competitor handled',
+            );
+            if (state.posts.length > 1) {
+                await state.held.shift()(401);
+                await modal('Error');
+                await state.held.shift()(202);
+            }
+            assert.deepEqual(
+                {
+                    posts: state.posts.length,
+                    peak: state.peak,
+                    ids: new Set(state.posts.map(row => row.requestId)).size,
+                    stored: !!(await saved()),
+                },
+                { posts: 1, peak: 1, ids: 1, stored: true },
+            );
+            await state.held.shift()(202);
+            await peer.until(
+                'document.querySelector("dialog[open] h2")?.textContent==="Processing"',
+                'peer resumes order',
+            );
+            assert.equal((await saved()).orderId, snapshot.orderId);
+            assert.equal(state.posts.length, 1);
+        };
+
+        await t.test('Web Locks reject retry in a second tab during creation', testCase =>
+            retryDuringCreate(testCase, false),
+        );
+        await t.test(
+            'IndexedDB rejects retry in a second tab during creation',
+            testCase => retryDuringCreate(testCase, true),
+        );
+        await t.test('a fallback tab cannot retry a Web Lock owner', tc =>
+            retryDuringCreate(tc, false, true),
+        );
+        await t.test('a Web Locks tab cannot retry an IndexedDB owner', tc =>
+            retryDuringCreate(tc, true, false),
+        );
+        const withoutLocks = "Object.defineProperty(navigator,'locks',{value:undefined})";
+        const resumed =
+            'document.querySelector("dialog[open] h2")?.textContent==="Processing"';
+        const lost = { ...pending, orderId: null };
+        const peerConsent = async peer => {
+            const peerClick = async selector => {
+                const element = `document.querySelector(${JSON.stringify(selector)})`;
+
+                await peer.until(`${element} && !${element}.disabled`, selector);
+                await peer.evaluate(`${element}.click()`);
+            };
+
+            await peerClick('input[value="BUSINESS"]');
+            await peerClick('button[aria-label="Pay with Stripe"]');
+            await peerClick('dialog[open] input');
+            const action =
+                '[...document.querySelectorAll("dialog[open] button")].find(el=>el.textContent==="OK"&&!el.disabled)';
+
+            await peer.until(`!!(${action})`, 'peer confirmation');
+
+            return action;
+        };
+        const simultaneous = async (testCase, fallback, retry) => {
+            await go({ hold: true }, '', retry ? lost : null);
+            if (fallback) await evaluate(withoutLocks);
+            const peer = await otherTab(testCase, fallback);
+            let action = retryButton;
+
+            if (retry) {
+                await check(`!!(${action})`, 'retry available');
+                await peer.until(`!!(${action})`, 'peer retry available');
+            } else {
+                await business();
+                await agree();
+                action = await peerConsent(peer);
+            }
+            const press = `(${action})?.click()`;
+
+            await Promise.all([evaluate(press), peer.evaluate(press)]);
+            await waitFor(() => state.held.length > 0, 'one concurrent POST');
+            const waiting = 'document.body.textContent.includes("another tab")';
+
+            await waitFor(
+                async () =>
+                    state.posts.length > 1 ||
+                    (await evaluate(waiting)) ||
+                    peer.evaluate(waiting),
+                'other tab waiting',
+            );
+            assert.equal(state.peak, 1);
+            assert.equal(state.posts.length, 1);
+            if (retry) assert.equal(state.posts[0].requestId, lost.requestId);
+            await state.held.shift()();
+            await Promise.all([modal('Processing'), peer.until(resumed, 'peer resumed')]);
+            assert.equal(state.posts.length, 1);
+            assert.equal((await saved()).orderId, snapshot.orderId);
+        };
+
+        await t.test('simultaneous initial confirmations send one POST', tc =>
+            simultaneous(tc, false, false),
+        );
+        await t.test('simultaneous retries send one POST', tc =>
+            simultaneous(tc, false, true),
+        );
+        await t.test('IndexedDB serializes initial confirmations', tc =>
+            simultaneous(tc, true, false),
+        );
+        await t.test('IndexedDB serializes retries', tc => simultaneous(tc, true, true));
+        const ownerCloses = async (testCase, fallback) => {
+            await go({ hold: true });
+            if (fallback) await evaluate(withoutLocks);
+            const peer = await otherTab(testCase, fallback);
+
+            const action = await peerConsent(peer);
+
+            await peer.evaluate(`(${action}).click()`);
+            await waitFor(() => state.held.length === 1, 'held creation');
+            await contains('another tab');
+            await peer.close();
+            // The paused CDP request belongs to the closed target and cannot be fulfilled.
+            state.held.shift();
+            if (fallback)
+                await evaluate(
+                    'Date.now=(()=>{const now=Date.now;return ()=>now()+61000})()',
+                );
+            await contains('Retry same payment');
+            assert.equal(state.posts.length, 1);
+            await button('Retry same payment');
+            await waitFor(
+                () => state.held.length === 1,
+                'explicit retry after owner closed',
+            );
+            assert.deepEqual(state.posts[1], state.posts[0]);
+            assert.equal(state.peak, 1);
+            await state.held.shift()();
+            await modal('Processing');
+        };
+
+        await t.test('closing the Web Lock owner permits only a manual retry', tc =>
+            ownerCloses(tc, false),
+        );
+        await t.test('expired IndexedDB owner permits only the same manual retry', tc =>
+            ownerCloses(tc, true),
+        );
+        await t.test(
+            'an expired IndexedDB owner cannot remove the request on a late 401',
+            async () => {
+                await startHeld(true);
+                const attempt = await saved();
+
+                await evaluate(
+                    'Date.now=(()=>{const now=Date.now;return ()=>now()+61000})()',
+                );
+                await state.held.shift()(401);
+                await contains('Retry same payment');
+                assert.deepEqual(await saved(), attempt);
+                await button('Retry same payment');
+                await waitFor(() => state.held.length === 1, 'retry after expiration');
+                assert.deepEqual(state.posts[0], state.posts[1]);
+                assert.equal(state.peak, 1);
+                await state.held.shift()(400);
+                await contains('Retry same payment');
+                assert.deepEqual(await saved(), attempt);
+            },
+        );
+        const staleFailure = async (testCase, code) => {
+            await startHeld(false);
+            const peer = await otherTab(testCase);
+            const current = await saved();
+            const updated =
+                code === 401
+                    ? { ...current, orderId: snapshot.orderId }
+                    : { ...lost, requestId: crypto.randomUUID() };
+
+            await peer.evaluate(
+                `localStorage.setItem('${contextKey}',JSON.stringify(${JSON.stringify({
+                    ...updated,
+                    userId: undefined,
+                })}))`,
+            );
+            await waitFor(
+                async () => (await saved())?.requestId === updated.requestId,
+                'replacement visible',
+            );
+            await state.held.shift()(code);
+            if (code === 401) await modal('Processing');
+            else await contains('Retry same payment');
+            assert.deepEqual(await saved(), updated);
+            assert.equal(state.posts.length, 1);
+            assert.equal(state.peak, 1);
+        };
+
+        await t.test('late 401 preserves confirmed order', tc => staleFailure(tc, 401));
+        await t.test('late 400 preserves newer attempt', tc => staleFailure(tc, 400));
+        await t.test('inaccessible IndexedDB or localStorage prevents POST', async () => {
+            const blocked = async setup => {
+                await go();
+                await evaluate(`${setup};void 0`);
+                await business();
+                await agree();
+                await button('OK');
+                await check(
+                    'document.body.textContent.includes("browser storage")',
+                    'storage unavailable',
+                );
+                assert.equal(state.posts.length, 0);
+            };
+
+            await blocked(
+                `${withoutLocks}; Object.defineProperty(window,'indexedDB',{value:undefined})`,
+            );
+            await blocked(
+                "Object.defineProperty(window,'localStorage',{value:undefined})",
+            );
+        });
         await t.test(
             'a competing tab reserves the attempt while consent is being verified',
             async () => {
@@ -838,15 +1122,14 @@ test(
                 );
                 await check('!!window.releaseLock', 'competing tab has lock');
                 await button('OK');
-                await waitFor(async () => {
-                    const { result } = await send('Runtime.evaluate', {
-                        expression: `navigator.locks.query().then(info=>info.pending.some(item=>item.name==='${contextKey}'))`,
-                        awaitPromise: true,
-                        returnByValue: true,
-                    });
+                await contains('Cannot reserve this payment');
+                const { result } = await send('Runtime.evaluate', {
+                    expression: `navigator.locks.query().then(info=>info.pending.some(item=>item.name==='${contextKey}'))`,
+                    awaitPromise: true,
+                    returnByValue: true,
+                });
 
-                    return result.value;
-                }, 'waiting on lock');
+                assert.equal(result.value, false);
                 await evaluate(
                     `window.peer.localStorage.setItem('${contextKey}',JSON.stringify(${JSON.stringify(
                         { ...pending, userId: undefined },
@@ -907,6 +1190,7 @@ test(
                 });
                 assert.equal(state.reads.includes('payments'), false);
                 await button('Back to payment');
+                await waitFor(async () => !(await saved()), 'cancellation acknowledged');
                 assert.equal(await saved(), null);
             },
         );

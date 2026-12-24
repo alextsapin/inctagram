@@ -1,14 +1,42 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import type { CheckoutContext } from '@/entities/subscription';
+import { checkoutBusy, type CheckoutContext } from '@/entities/subscription';
 import { formatBillingAmount } from '@/shared/lib';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
 import { useSubscriptionPayment } from '../model/PaymentProvider';
 import { providerConfigured } from '../model/paymentReturn';
+
+const LOCK_CHECK_MS = 500;
+
+function useOtherTab(userId?: string): boolean {
+    const [held, setHeld] = useState(false);
+
+    useEffect(() => {
+        if (!userId) return undefined;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout>;
+        const check = async (): Promise<void> => {
+            const locked = await checkoutBusy(userId).catch(() => false);
+
+            if (stopped) return;
+            setHeld(locked);
+            timer = setTimeout(check, LOCK_CHECK_MS);
+        };
+
+        check();
+
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+        };
+    }, [userId]);
+
+    return !!userId && held;
+}
 
 const resultText = {
     queued: { title: 'Processing', message: 'Preparing your payment…', action: 'Close' },
@@ -45,7 +73,19 @@ export const PaymentResult = ({
     const [hidden, setHidden] = useState('');
     const [dismissedAttempt, setDismissedAttempt] = useState<CheckoutContext>();
 
+    const otherTab = useOtherTab(
+        !status && !payment.activity && !checkout?.conflict
+            ? checkout?.userId
+            : undefined,
+    );
+
     if (!checkout || !status) {
+        if (otherTab)
+            return (
+                <p role="status">
+                    Payment is being processed in another tab. Waiting for the order…
+                </p>
+            );
         if (payment.activity === 'creating')
             return <p role="status">Creating checkout…</p>;
         if (checkout) {

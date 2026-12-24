@@ -101,6 +101,7 @@ test('v2 and v3 migration sanitizes data, keeps other users isolated and survive
         JSON.stringify({ ...attempt, provider: undefined, autoRenew: undefined }),
     );
     assert.deepEqual(first.readCheckoutContext('u1'), attempt);
+    assert.deepEqual(first.readCheckoutContext('u1', true), attempt);
     first.saveCheckoutContext(attempt);
     const reloaded = await import(new URL(`${storageModule.href}?reloaded`));
 
@@ -124,6 +125,8 @@ test('v2 and v3 migration sanitizes data, keeps other users isolated and survive
     const other = { ...attempt, userId: 'u2', requestId: legacy.requestId };
 
     assert.deepEqual(reloaded.readCheckoutContext('u2'), other);
+    assert.ok(records.has('inctagram:payment:v3'));
+    assert.deepEqual(reloaded.readCheckoutContext('u2', true), other);
     assert.equal(records.has('inctagram:payment:v3'), false);
     assert.deepEqual(
         JSON.parse(records.get(reloaded.checkoutKey('u2'))),

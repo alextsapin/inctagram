@@ -48,8 +48,7 @@ export const historyItem = {
     test: true,
 };
 
-export function billingFixture(send, origin) {
-    const state = {};
+export function billingFixture(send, origin, state = {}) {
     const reset = () =>
         Object.assign(state, {
             plans: [{ ...plan, id: 1, name: 'Trial', expTime: 'PT5M', price: 10 }, plan],
@@ -58,6 +57,8 @@ export function billingFixture(send, origin) {
             purchases: [],
             receipts: [],
             posts: [],
+            held: [],
+            peak: 0,
             cancellations: [],
             reads: [],
             subscription: { autoRenew: false, businessUntil: null },
@@ -81,7 +82,7 @@ export function billingFixture(send, origin) {
             rejectCancel: false,
         });
 
-    reset();
+    if (!state.posts) reset();
     const handle = ({ requestId, request }, me, meStatus = 200) => {
         const { pathname, searchParams } = new URL(request.url);
         const path = pathname.split('/api/v1/billing/')[1];
@@ -164,6 +165,10 @@ export function billingFixture(send, origin) {
             if (state.status === 0)
                 send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
             else if (!state.hold) reply(state.creation, state.status);
+            else {
+                state.held.push((code = state.status) => reply(state.creation, code));
+                state.peak = Math.max(state.peak, state.held.length);
+            }
         } else if (path === 'subscription/cancel') {
             state.cancellations.push({
                 method: request.method,

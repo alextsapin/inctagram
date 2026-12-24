@@ -20,34 +20,6 @@ export function isOrderId(value: unknown): value is string {
         /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
     );
 }
-// A read/write transaction on the same store serializes synchronous claims across tabs.
-export function withCheckoutLock(userId: string, claim: () => boolean): Promise<boolean> {
-    if (navigator.locks) return navigator.locks.request(checkoutKey(userId), claim);
-
-    return new Promise((resolve, reject) => {
-        const db = indexedDB.open('inctagram:payment:v4', 1);
-
-        db.onupgradeneeded = () => db.result.createObjectStore('claims');
-        db.onerror = () => reject(db.error);
-        db.onsuccess = () => {
-            const connection = db.result;
-            const tx = connection.transaction('claims', 'readwrite');
-            let result = false;
-
-            tx.objectStore('claims').get('checkout').onsuccess = () => {
-                result = claim();
-            };
-            tx.oncomplete = () => {
-                connection.close();
-                resolve(result);
-            };
-            tx.onabort = () => {
-                connection.close();
-                reject(tx.error);
-            };
-        };
-    });
-}
 let session = new AbortController();
 
 export const getCheckoutSessionSignal = (): AbortSignal => session.signal;
@@ -148,19 +120,30 @@ function storedValue(key: string): unknown {
     try {
         return JSON.parse(raw);
     } catch {
-        localStorage.removeItem(key);
-
         return null;
     }
 }
 
-export function readCheckoutContext(userId: string): CheckoutContext | null {
+export function hasLegacyCheckout(): boolean {
+    try {
+        return legacyKeys.some(key => !!localStorage.getItem(key));
+    } catch {
+        return false;
+    }
+}
+
+// Reads from SSE and storage events must never delete or overwrite a newer
+// attempt. Only the lock holder may persist a legacy context.
+export function readCheckoutContext(
+    userId: string,
+    migrate = false,
+): CheckoutContext | null {
     try {
         const key = checkoutKey(userId);
         const value = storedValue(key);
         let attempt = parseAttempt(userId, value);
 
-        if (value && !attempt) removeCheckoutContext(userId);
+        if (attempt && !migrate) return attempt;
         legacyKeys.forEach(legacyKey => {
             const legacy = storedValue(legacyKey);
 
@@ -180,9 +163,9 @@ export function readCheckoutContext(userId: string): CheckoutContext | null {
 
             if (!attempt && candidate) {
                 attempt = candidate;
-                if (!saveCheckoutContext(candidate)) return;
+                if (migrate && !saveCheckoutContext(candidate)) return;
             }
-            localStorage.removeItem(legacyKey);
+            if (migrate) localStorage.removeItem(legacyKey);
         });
 
         return attempt;

@@ -2,6 +2,7 @@ import { HttpStatusCode, isAxiosError } from 'axios';
 
 import {
     checkoutDecision,
+    sameSnapshot,
     isTerminal,
     parseCheckout,
     readCheckoutContext,
@@ -35,9 +36,9 @@ export function monitorCheckout(
     };
     let disconnect: (() => void) | undefined;
     let request: AbortController | undefined;
-    let verify = false;
+    let queued: SubscriptionCheckoutDto | undefined;
+    let checking: SubscriptionCheckoutDto | undefined;
     let linkWithdrawn = false;
-    let verifiedRevision: number | undefined;
     let revision = 0;
     let inFlight: Promise<void> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -69,7 +70,7 @@ export function monitorCheckout(
     const pause = (error: Error): void => {
         if (!current() || paused) return;
         paused = true;
-        verify = false;
+        queued = undefined;
         disconnect?.();
         request?.abort();
         schedule();
@@ -82,18 +83,16 @@ export function monitorCheckout(
         if (!snapshot) return false;
         const decision = checkoutDecision(latest, snapshot, source, linkWithdrawn);
 
-        // Coalesce conflicting frames per revision. Only a fresh GET can start a new verification.
+        // Deduplicate only within this GET. A later event may repeat a previously
+        // rejected change. Keep at most one follow-up, for the newest conflict.
         if (decision === 'verify') {
-            if (source === 'read' || verifiedRevision !== revision) {
-                verifiedRevision = revision;
-                verify = true;
-                if (!inFlight) read();
-            }
+            if (queued || !sameSnapshot(checking, snapshot)) queued = snapshot;
+            if (!inFlight) read();
 
             return true;
         }
         if (decision === 'ignore') return true;
-        verify = false;
+        queued = undefined;
         hasError = false;
         // A replayed event cannot restore a link after the backend withdrew it.
         if (snapshot.checkoutUrl) linkWithdrawn = false;
@@ -121,9 +120,9 @@ export function monitorCheckout(
         if (!orderId || !current()) return Promise.resolve();
         if (inFlight) return inFlight;
         const before = revision;
-        const verification = verify;
 
-        verify = false;
+        checking = queued;
+        queued = undefined;
         const active = new AbortController();
 
         request = active;
@@ -131,10 +130,20 @@ export function monitorCheckout(
             .getCheckout(orderId, active.signal)
             .then(snapshot => {
                 if (!current() || active.signal.aborted) return;
-                const source = verification ? 'verification' : 'read';
 
-                if (verification && before !== revision && !isTerminal(snapshot?.status))
-                    return;
+                if (!isTerminal(snapshot?.status)) {
+                    if (checking && before !== revision) return;
+                    if (queued) {
+                        // An SSE conflict arrived while reading. Only consume it if
+                        // this response already confirms the newest candidate.
+                        if (!sameSnapshot(queued, parseCheckout(snapshot, attempt)))
+                            return;
+                        checking = queued;
+                        queued = undefined;
+                    }
+                }
+                const source = checking ? 'verification' : 'read';
+
                 if (!accept(snapshot, before === revision ? source : 'late'))
                     throw new Error('Invalid checkout snapshot');
                 if (hasError && current() && before === revision) {
@@ -157,7 +166,8 @@ export function monitorCheckout(
             })
             .finally(() => {
                 inFlight = undefined;
-                if (verify && current() && !paused) read();
+                checking = undefined;
+                if (queued && current() && !paused) read();
                 else schedule();
             });
 

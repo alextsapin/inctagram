@@ -44,6 +44,24 @@ export function parseCheckout(
     };
 }
 
+export function sameSnapshot(
+    a: SubscriptionCheckoutDto | undefined,
+    b: SubscriptionCheckoutDto | null,
+): boolean {
+    return (
+        !!a &&
+        !!b &&
+        a.orderId === b.orderId &&
+        a.provider === b.provider &&
+        a.status === b.status &&
+        a.checkoutUrl === b.checkoutUrl &&
+        a.paymentId === b.paymentId &&
+        a.amount === b.amount &&
+        a.currency === b.currency &&
+        a.autoRenew === b.autoRenew
+    );
+}
+
 // Only a dedicated GET can resolve ambiguous link changes. A queued frame cannot
 // revoke a pending payment, and reconciliation has no fixed rank among states.
 export type SnapshotSource = 'event' | 'read' | 'verification' | 'late';
@@ -61,25 +79,14 @@ export function checkoutDecision(
     )
         return 'ignore';
     if (isTerminal(next.status)) return 'accept';
-    const sameStatus = current.status === next.status;
-    const sameLink = current.checkoutUrl === next.checkoutUrl;
-
-    if (
-        sameStatus &&
-        sameLink &&
-        current.paymentId === next.paymentId &&
-        current.amount === next.amount &&
-        current.currency === next.currency &&
-        current.autoRenew === next.autoRenew
-    )
-        return 'ignore';
+    if (sameSnapshot(current, next)) return 'ignore';
     if (next.status === 'queued' && current.status !== 'queued') return 'ignore';
     if (source === 'late') return 'verify';
     if (next.status === 'reconciliation_required') return 'accept';
     if (linkWithdrawn && next.checkoutUrl && source !== 'verification') return 'verify';
     if (
         source !== 'verification' &&
-        ((current.checkoutUrl && !sameLink) ||
+        ((current.checkoutUrl && current.checkoutUrl !== next.checkoutUrl) ||
             (current.paymentId && !next.paymentId) ||
             (current.status === 'reconciliation_required' && source === 'event'))
     )

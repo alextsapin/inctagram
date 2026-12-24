@@ -6,6 +6,7 @@ export type {
 export {
     type SnapshotSource,
     checkoutDecision,
+    sameSnapshot,
     parseCheckout,
     isTerminal,
 } from './model/checkoutSnapshot';
@@ -35,13 +36,14 @@ export { usePaymentMethods } from './model/usePaymentMethods';
 export { usePlans } from './model/usePlans';
 export {
     getCheckoutSessionSignal,
+    hasLegacyCheckout,
     clearPaymentSession,
     enterBillingSession,
     checkoutKey,
     isOrderId,
-    withCheckoutLock,
     readCheckoutContext,
     saveCheckoutContext,
     removeCheckoutContext,
     type CheckoutContext,
 } from './model/checkoutContext';
+export { withCheckoutLock, checkoutBusy } from './model/checkoutLock';
