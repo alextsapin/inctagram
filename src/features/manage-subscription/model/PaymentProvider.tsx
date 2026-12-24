@@ -26,6 +26,7 @@ import {
     paymentMethodQueryKeys,
     readCheckoutContext,
     saveCheckoutContext,
+    removeCheckoutContext,
     subscriptionQueryKeys,
     useCreateCheckout,
     type CheckoutContext,
@@ -40,7 +41,7 @@ import {
 } from '@/entities/subscription';
 
 import { monitorCheckout } from './checkoutMonitor';
-import { consumePaymentReturn, checkoutLink } from './paymentReturn';
+import { consumePaymentReturn, checkoutLink, providerConfigured } from './paymentReturn';
 
 type PaymentSession = {
     userId?: string;
@@ -75,6 +76,7 @@ const paymentQueryRoots = [
     planQueryKeys.all,
     paymentMethodQueryKeys.all,
     paymentQueryKeys.all,
+    profileQueryKeys.own(),
 ];
 
 function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
@@ -111,7 +113,11 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         : snapshot?.status ?? (id ? 'queued' : null);
     const terminal = isTerminal(status);
     const link =
-        snapshot && !terminal
+        ready &&
+        snapshot &&
+        !terminal &&
+        !error &&
+        snapshot.status !== 'reconciliation_required'
             ? checkoutLink(snapshot.checkoutUrl, snapshot.provider)
             : null;
 
@@ -140,7 +146,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         setScope({ userId, signal: controller.signal });
         busy.current = false;
         synced.current = null;
-        setCheckout(userId ? readCheckoutContext(userId, true) : null);
+        setCheckout(userId ? readCheckoutContext(userId) : null);
         resetStatus();
         setNotice('');
         setActivity(null);
@@ -178,7 +184,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         };
     }, [ready, checkout, scope, terminal]);
     useEffect(() => {
-        if (!ready) return undefined;
+        if (!ready || !userId) return undefined;
         const online = (): void => {
             setOffline(false);
             reconcile();
@@ -203,7 +209,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             }
         };
         const storage = (event: StorageEvent): void => {
-            if (event.key === checkoutKey) reload();
+            if (event.key === checkoutKey(userId)) reload();
         };
         const pageshow = (): void => {
             reload();
@@ -285,11 +291,18 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             attempt.userId !== userId
         )
             return;
+        if (!providerConfigured(attempt.provider)) {
+            setNotice(
+                'Payment provider unavailable. Contact support with the request ID.',
+            );
+
+            return;
+        }
         busy.current = true;
         setActivity(retry ? 'recovering' : 'creating');
         setNotice('');
         try {
-            const claimed = await withCheckoutLock(() => {
+            const claimed = await withCheckoutLock(userId, () => {
                 if (
                     signal.aborted ||
                     client.getQueryData<Me>(currentUserQueryKey)?.userId !== userId
@@ -368,7 +381,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
                 saveCheckoutContext(blocked);
                 setCheckout(blocked);
             } else if (!retry && code && rejected.has(code)) {
-                saveCheckoutContext(null);
+                removeCheckoutContext(userId);
                 setDeclined(true);
                 setNotice(
                     'Checkout was not created. Review the payment options and try again.',
@@ -388,7 +401,13 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     };
 
     const begin = async (plan: Plan, method: PaymentMethod): Promise<void> => {
-        if (!userId || busy.current || readCheckoutContext(userId)) return;
+        if (
+            !userId ||
+            !providerConfigured(method.provider) ||
+            busy.current ||
+            readCheckoutContext(userId)
+        )
+            return;
         if (!crypto.randomUUID) {
             setNotice('A secure browser is required for payments.');
 
@@ -430,7 +449,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             (status === 'succeeded' && sync !== 'done')
         )
             return;
-        saveCheckoutContext(null);
+        removeCheckoutContext(userId);
         setCheckout(null);
         resetStatus();
         synced.current = null;
@@ -446,12 +465,12 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         begin,
         acknowledge,
         recover,
-        notice,
+        notice: ready ? notice : '',
         returnVersion,
-        status,
-        snapshot,
+        status: ready ? status : null,
+        snapshot: ready ? snapshot : null,
         link,
-        error,
+        error: ready ? error : null,
         offline,
         sync,
         synchronize,

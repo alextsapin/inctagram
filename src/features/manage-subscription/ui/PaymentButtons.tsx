@@ -24,6 +24,7 @@ import { Modal } from '@/shared/ui/modal';
 import { Spinner } from '@/shared/ui/spinner';
 
 import { useSubscriptionPayment } from '../model/PaymentProvider';
+import { providerConfigured } from '../model/paymentReturn';
 import { purchaseAllowed } from '../model/purchaseEligibility';
 
 import css from './payment.module.scss';
@@ -73,7 +74,8 @@ export const PaymentButtons = ({
         setChoice(null);
         setAgreed(false);
     };
-    const available = methods.data?.items ?? [];
+    const available =
+        methods.data?.items.filter(method => providerConfigured(method.provider)) ?? [];
     const selected = available.find(
         item => item.id === choice?.id && item.provider === choice.provider,
     );

@@ -11,9 +11,9 @@ export type CheckoutContext = {
     requestId: string;
 };
 
-const previousKey = 'inctagram:payment:v2';
+const legacyKeys = ['inctagram:payment:v3', 'inctagram:payment:v2'];
 
-export const checkoutKey = 'inctagram:payment:v3';
+export const checkoutKey = (userId: string): string => `inctagram:payment:v4:${userId}`;
 export function isOrderId(value: unknown): value is string {
     return (
         typeof value === 'string' &&
@@ -21,11 +21,11 @@ export function isOrderId(value: unknown): value is string {
     );
 }
 // A read/write transaction on the same store serializes synchronous claims across tabs.
-export function withCheckoutLock(claim: () => boolean): Promise<boolean> {
-    if (navigator.locks) return navigator.locks.request(checkoutKey, claim);
+export function withCheckoutLock(userId: string, claim: () => boolean): Promise<boolean> {
+    if (navigator.locks) return navigator.locks.request(checkoutKey(userId), claim);
 
     return new Promise((resolve, reject) => {
-        const db = indexedDB.open(checkoutKey, 1);
+        const db = indexedDB.open('inctagram:payment:v4', 1);
 
         db.onupgradeneeded = () => db.result.createObjectStore('claims');
         db.onerror = () => reject(db.error);
@@ -63,23 +63,10 @@ function removeLegacy(): void {
     }
 }
 
-export function saveCheckoutContext(value: CheckoutContext | null): boolean {
-    try {
-        if (value) localStorage.setItem(checkoutKey, JSON.stringify(value));
-        else localStorage.removeItem(checkoutKey);
-        localStorage.removeItem(previousKey);
-
-        return true;
-    } catch {
-        return false;
-    }
-}
-
 export function clearPaymentSession(): void {
     session.abort();
     session = new AbortController();
     removeLegacy();
-    saveCheckoutContext(null);
 }
 
 export function enterBillingSession(userId: string, previous?: string): boolean {
@@ -90,43 +77,116 @@ export function enterBillingSession(userId: string, previous?: string): boolean 
     return true;
 }
 
-export function readCheckoutContext(
-    userId: string,
-    discardForeign = false,
-): CheckoutContext | null {
+function positiveId(value: unknown): value is number {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+// Reconstruct the allowlisted fields only, including during legacy migration.
+function parseAttempt(userId: string, value: unknown): CheckoutContext | null {
+    if (!userId || !value || typeof value !== 'object') return null;
+    const row: Partial<CheckoutContext> = value;
+    const { planId, provider, requestId, orderId, autoRenew, paymentMethodId, conflict } =
+        row;
+
+    if (
+        (row.userId !== undefined && row.userId !== userId) ||
+        !positiveId(planId) ||
+        !positiveId(paymentMethodId) ||
+        (provider !== 'stripe' && provider !== 'yookassa') ||
+        autoRenew !== false ||
+        (conflict !== undefined && typeof conflict !== 'boolean') ||
+        (conflict && orderId !== null) ||
+        (orderId !== null && !isOrderId(orderId)) ||
+        typeof requestId !== 'string' ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(
+            requestId,
+        )
+    )
+        return null;
+
+    return {
+        userId,
+        planId,
+        provider,
+        requestId,
+        orderId,
+        autoRenew,
+        paymentMethodId,
+        ...(conflict ? { conflict: true } : {}),
+    };
+}
+
+export function saveCheckoutContext(value: CheckoutContext): boolean {
+    const attempt = parseAttempt(value.userId, value);
+
+    if (!attempt) return false;
+    const { userId, ...fields } = attempt;
+
     try {
-        const raw = localStorage.getItem(checkoutKey);
-        const legacy = raw === null;
-        const saved = JSON.parse(raw ?? localStorage.getItem(previousKey) ?? 'null');
+        localStorage.setItem(checkoutKey(userId), JSON.stringify(fields));
 
-        if (saved && legacy) {
-            // v2 only supported one-time Stripe payments.
-            saved.provider = 'stripe';
-            saved.autoRenew = false;
-        }
-
-        if (!saved) return null;
-        if (saved.userId !== userId && !discardForeign) return null;
-        if (
-            saved.userId === userId &&
-            (saved.provider === 'stripe' || saved.provider === 'yookassa') &&
-            saved.autoRenew === false &&
-            Number.isSafeInteger(saved.planId) &&
-            Number.isSafeInteger(saved.paymentMethodId) &&
-            typeof saved.requestId === 'string' &&
-            /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(
-                saved.requestId,
-            ) &&
-            (saved.orderId === null || isOrderId(saved.orderId))
-        ) {
-            if (legacy) saveCheckoutContext(saved);
-
-            return saved;
-        }
+        return true;
     } catch {
-        // Malformed data cannot establish an order.
+        return false;
     }
-    saveCheckoutContext(null);
+}
 
-    return null;
+export function removeCheckoutContext(userId: string): boolean {
+    try {
+        localStorage.removeItem(checkoutKey(userId));
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function storedValue(key: string): unknown {
+    const raw = localStorage.getItem(key);
+
+    if (!raw) return null;
+    try {
+        return JSON.parse(raw);
+    } catch {
+        localStorage.removeItem(key);
+
+        return null;
+    }
+}
+
+export function readCheckoutContext(userId: string): CheckoutContext | null {
+    try {
+        const key = checkoutKey(userId);
+        const value = storedValue(key);
+        let attempt = parseAttempt(userId, value);
+
+        if (value && !attempt) removeCheckoutContext(userId);
+        legacyKeys.forEach(legacyKey => {
+            const legacy = storedValue(legacyKey);
+
+            if (
+                !legacy ||
+                typeof legacy !== 'object' ||
+                !('userId' in legacy) ||
+                legacy.userId !== userId
+            )
+                return;
+            const candidate = parseAttempt(
+                userId,
+                legacyKey === 'inctagram:payment:v2'
+                    ? { ...legacy, provider: 'stripe', autoRenew: false }
+                    : legacy,
+            );
+
+            if (!attempt && candidate) {
+                attempt = candidate;
+                if (!saveCheckoutContext(candidate)) return;
+            }
+            localStorage.removeItem(legacyKey);
+        });
+
+        return attempt;
+    } catch {
+        return null;
+    }
 }

@@ -5,6 +5,12 @@ const providerOrigins: Record<PaymentMethod['provider'], readonly string[]> = {
     yookassa: [process.env.NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN ?? ''],
 };
 
+export function providerConfigured(provider: PaymentMethod['provider']): boolean {
+    const [origin] = providerOrigins[provider];
+
+    return !!origin && !/\*/.test(origin) && validateCheckoutUrl(origin, [origin]);
+}
+
 export function validateCheckoutUrl(raw: string, origins: readonly string[]): boolean {
     try {
         const url = new URL(raw);
@@ -24,7 +30,11 @@ export function checkoutLink(
     raw: string | null,
     provider: PaymentMethod['provider'],
 ): string | null {
-    return raw && validateCheckoutUrl(raw, providerOrigins[provider]) ? raw : null;
+    return raw &&
+        providerConfigured(provider) &&
+        validateCheckoutUrl(raw, providerOrigins[provider])
+        ? raw
+        : null;
 }
 
 // OpenAPI defines no callback parameters. Only the stored order can be reconciled.

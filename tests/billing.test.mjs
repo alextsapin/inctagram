@@ -69,6 +69,7 @@ const [
     {
         subscriptionApi,
         parseCheckout,
+        checkoutDecision,
         isTerminal,
         clearPaymentSession,
         enterBillingSession,
@@ -457,7 +458,10 @@ function streamFixture(t) {
     });
     Object.defineProperty(globalThis, 'localStorage', {
         configurable: true,
-        value: { getItem: () => JSON.stringify(pending) },
+        value: {
+            getItem: key =>
+                key.startsWith('inctagram:payment:v4:') ? JSON.stringify(pending) : null,
+        },
     });
     t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
 
@@ -531,8 +535,125 @@ test('reconciliation polls one order, survives errors and stops on terminal SSE,
     assert.equal(streams.length, 1);
     assert.deepEqual(
         updates.map(value => value.status),
-        ['reconciliation_required', 'pending', 'succeeded'],
+        ['reconciliation_required', 'succeeded'],
     );
-    assert.equal(updates[1].checkoutUrl, 'https://checkout.example/pay');
+    assert.equal(updates[1].checkoutUrl, null);
     assert.equal(streams[0].signal.aborted, true);
+});
+
+test('snapshot rules protect links, terminal results and separate reconciliation from checkout progress', () => {
+    const linked = { ...snapshot, checkoutUrl: 'https://checkout.example/pay' };
+    const queued = { ...snapshot, status: 'queued' };
+    const verifying = { ...snapshot, status: 'reconciliation_required' };
+
+    ['event', 'read', 'late'].forEach(source => {
+        assert.equal(checkoutDecision(linked, queued, source), 'ignore');
+        assert.equal(checkoutDecision(linked, snapshot, source), 'verify');
+        assert.equal(checkoutDecision(linked, { ...linked }, source), 'ignore');
+    });
+    assert.equal(checkoutDecision(linked, snapshot, 'verification'), 'accept');
+    assert.equal(checkoutDecision(linked, verifying, 'event'), 'accept');
+    assert.equal(checkoutDecision(verifying, linked, 'event'), 'verify');
+    assert.equal(checkoutDecision(verifying, linked, 'read'), 'accept');
+    assert.equal(checkoutDecision(queued, linked, 'event'), 'accept');
+    assert.equal(checkoutDecision(snapshot, linked, 'read'), 'accept');
+    assert.equal(
+        checkoutDecision(queued, { ...linked, orderId: crypto.randomUUID() }, 'event'),
+        'ignore',
+    );
+    ['succeeded', 'canceled', 'failed'].forEach(status => {
+        const terminal = { ...snapshot, status };
+
+        assert.equal(checkoutDecision(linked, terminal, 'late'), 'accept');
+        [
+            snapshot,
+            queued,
+            verifying,
+            terminal,
+            { ...snapshot, status: 'succeeded' },
+        ].forEach(next => {
+            assert.equal(checkoutDecision(terminal, next, 'event'), 'ignore');
+        });
+    });
+});
+
+test('overlapping GET and SSE keep the link, verify ambiguous loss once and deliver success once', async t => {
+    const streams = streamFixture(t);
+    const session = new AbortController();
+    const linked = { ...snapshot, checkoutUrl: 'https://checkout.example/pay' };
+    const queued = { ...snapshot, status: 'queued' };
+    const first = Promise.withResolvers();
+    const confirm = Promise.withResolvers();
+    const reads = [first.promise, confirm.promise, snapshot, snapshot, snapshot];
+    const get = t.mock.method(subscriptionApi, 'getCheckout', async () => reads.shift());
+    const updates = [];
+    const watch = monitorCheckout(
+        pending,
+        session.signal,
+        null,
+        value => updates.push(value),
+        assert.fail,
+    );
+    const [stream] = streams;
+
+    stream.emit(linked);
+    stream.emit({ ...linked });
+    await flush();
+    first.resolve(queued);
+    await flush();
+    stream.emit(queued);
+    stream.emit(snapshot);
+    stream.emit(snapshot);
+    await flush();
+    assert.deepEqual(updates, [linked]);
+    assert.equal(get.mock.callCount(), 2);
+    confirm.resolve(linked);
+    await flush();
+    assert.deepEqual(updates, [linked]);
+    await watch.read();
+    await flush();
+    assert.equal(updates.at(-1).checkoutUrl, null);
+    assert.equal(get.mock.callCount(), 4);
+    stream.emit(linked);
+    stream.emit(linked);
+    await flush();
+    assert.equal(get.mock.callCount(), 5);
+    assert.deepEqual(updates, [linked, snapshot]);
+    const done = { ...snapshot, status: 'succeeded' };
+
+    stream.emit(done);
+    stream.emit(done);
+    stream.emit(queued);
+    await flush();
+    assert.deepEqual(updates, [linked, snapshot, done]);
+    assert.equal(stream.signal.aborted, true);
+});
+
+test('a replaced attempt and a stopped session both ignore late HTTP responses', async t => {
+    const streams = streamFixture(t);
+    const response = Promise.withResolvers();
+    const session = new AbortController();
+    const get = t.mock.method(subscriptionApi, 'getCheckout', () => response.promise);
+    const update = t.mock.fn();
+
+    monitorCheckout(pending, session.signal, null, update, assert.fail);
+    const [stream] = streams;
+
+    const replacement = JSON.stringify({
+        ...pending,
+        requestId: crypto.randomUUID(),
+        orderId: crypto.randomUUID(),
+    });
+
+    localStorage.getItem = key =>
+        key.startsWith('inctagram:payment:v4:') ? replacement : null;
+    stream.emit({ ...snapshot, status: 'succeeded' });
+    await flush();
+    assert.equal(update.mock.callCount(), 0);
+    session.abort();
+    assert.equal(get.mock.calls[0].arguments[1].aborted, true);
+    assert.equal(stream.signal.aborted, true);
+    response.resolve({ ...snapshot, status: 'succeeded' });
+    await flush();
+    assert.equal(update.mock.callCount(), 0);
 });

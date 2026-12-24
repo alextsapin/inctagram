@@ -1,4 +1,4 @@
-export const key = 'inctagram:payment:v3';
+export const key = 'inctagram:payment:v4:payment-test';
 const createdAt = '2026-01-01T10:00:00Z';
 
 export const plan = {
@@ -75,6 +75,9 @@ export function billingFixture(send, origin) {
             hold: false,
             delay: 0,
             events: '',
+            streamStatuses: [],
+            token: 'fixture',
+            refreshedToken: null,
             rejectCancel: false,
         });
 
@@ -125,7 +128,8 @@ export function billingFixture(send, origin) {
             return true;
         }
         if (pathname.endsWith('/auth/refresh')) {
-            reply({ accessToken: 'fixture' });
+            reply({ accessToken: state.token });
+            if (state.refreshedToken) state.token = state.refreshedToken;
 
             return true;
         }
@@ -152,7 +156,7 @@ export function billingFixture(send, origin) {
                 id: searchParams.get('orderId'),
                 auth: request.headers.Authorization ?? request.headers.authorization,
             });
-            reply(state.events);
+            reply(state.events, state.streamStatuses.shift() ?? 200);
         } else if (path.startsWith('checkout/'))
             reply(state.checkout, state.checkout === null ? 404 : 200);
         else if (path === 'checkout') {

@@ -76,6 +76,7 @@ export function observeCheckout(
     onData: (value: unknown) => void,
     reconcile: () => void,
     session: AbortSignal,
+    unauthorized?: (error: Error) => void,
 ): () => void {
     let stopped = false;
     let controller: AbortController | undefined;
@@ -99,7 +100,12 @@ export function observeCheckout(
             const token = getAccessToken() ?? (await refreshAccessToken());
 
             if (stopped) return;
-            if (!token) throw new Error('Missing access token');
+            if (!token) {
+                stop();
+                unauthorized?.(new Error('Missing access token'));
+
+                return;
+            }
             const { data, headers } = await instance.get<ReadableStream<Uint8Array>>(
                 `/api/v1/billing/events?orderId=${encodeURIComponent(id)}`,
                 {
@@ -129,11 +135,13 @@ export function observeCheckout(
                 if (!signal.aborted && !stopped) onData(value);
             });
         } catch (error) {
-            if (
-                stopped ||
-                (isAxiosError(error) && error.response?.status === UNAUTHORIZED)
-            )
+            if (stopped) return;
+            if (isAxiosError(error) && error.response?.status === UNAUTHORIZED) {
+                stop();
+                unauthorized?.(error);
+
                 return;
+            }
         } finally {
             clearTimeout(rotation);
         }

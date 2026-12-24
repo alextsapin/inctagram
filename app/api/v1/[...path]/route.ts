@@ -13,7 +13,7 @@ function safeReceipt(raw: string | null): string | null {
         return url.protocol === 'https:' &&
             !url.username &&
             !url.password &&
-            origins.some(origin => origin === url.origin)
+            origins.some(origin => !/\*/.test(origin) && origin === url.origin)
             ? url.href
             : null;
     } catch {

@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 
 import {
     methods,
+    pending,
     snapshot,
     billingFixture,
     key as contextKey,
@@ -77,7 +78,7 @@ async function startApp(t, args, path, cwd = process.cwd()) {
     return origin;
 }
 
-async function buildFixture(t) {
+async function buildFixture(t, stripeOrigin = 'https://checkout.example') {
     // Stage a separate Next.js app under the ignored build directory. The real app
     // never compiles or serves the test page, even when running locally.
     const root = resolve('.next');
@@ -113,7 +114,8 @@ async function buildFixture(t) {
         windowsHide: true,
         env: {
             ...process.env,
-            NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN: 'https://checkout.example',
+            NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN: stripeOrigin,
+            NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN: '',
         },
     });
 
@@ -126,8 +128,13 @@ test(
         skip: !browser && 'set LAYOUT_CHROMIUM_PATH',
     },
     async t => {
-        await exec(process.execPath, ['scripts/prepare-standalone.mjs']);
-        const origin = await startApp(t, ['.next/standalone/server.js'], '/sign-in');
+        if (!process.env.PAYMENT_TEST_SERVER)
+            await exec(process.execPath, ['scripts/prepare-standalone.mjs']);
+        const origin = await startApp(
+            t,
+            [process.env.PAYMENT_TEST_SERVER ?? '.next/standalone/server.js'],
+            '/sign-in',
+        );
         const { send, evaluate, on } = await runNavigationInChromium(t, browser);
         const errors = [];
         const { handle, state, reset } = billingFixture(send, origin);
@@ -330,6 +337,13 @@ test(
                             );
 
                         await openPage();
+                        await check(`!!${selector(stripe)}`, 'configured Stripe');
+                        assert.equal(
+                            await evaluate(
+                                selector('button[aria-label="Pay with YooKassa"]'),
+                            ),
+                            null,
+                        );
                         await purchase();
                         await hasLink();
                         await button('Close');
@@ -351,6 +365,46 @@ test(
                         assert.equal(state.posts.length, 1);
                     },
                 );
+            },
+        );
+
+        await t.test(
+            'empty origins block new orders and preserve recovery and status checks',
+            async empty => {
+                const fixture = await buildFixture(t, '');
+                const host = await startApp(
+                    empty,
+                    [next, 'start', '--hostname', '127.0.0.1'],
+                    settings,
+                    fixture,
+                );
+
+                reset();
+                await go(host, settings, textIn('main', 'No payment methods available'));
+                assert.equal(await evaluate(selector(stripe)), null);
+                assert.equal(
+                    await evaluate(selector('button[aria-label="Pay with YooKassa"]')),
+                    null,
+                );
+                await evaluate(
+                    `localStorage.setItem('inctagram:payment:v3', JSON.stringify(${JSON.stringify(
+                        pending,
+                    )}))`,
+                );
+                await go(
+                    host,
+                    settings,
+                    textIn('dialog[open]', 'could not be opened safely'),
+                );
+                assert.equal((await evaluate(read(contextKey))).orderId, pending.orderId);
+                assert.equal(await evaluate(read('inctagram:payment:v3')), null);
+                state.checkout = { ...snapshot, status: 'failed' };
+                await button('Check status');
+                await check(
+                    textIn('dialog[open] h2', 'Error'),
+                    'status without checkout origins',
+                );
+                assert.equal(state.posts.length, 0);
             },
         );
 
@@ -404,7 +458,14 @@ test(
                 await button('Yes');
                 await check('location.pathname === "/sign-in"', 'logout redirect');
                 assert.equal(logoutCount, 1);
-                assert.equal(await evaluate(read(contextKey)), null);
+                const saved = await evaluate(read(contextKey));
+
+                assert.equal(saved.requestId, state.posts[0].requestId);
+                assert.equal(saved.orderId, null);
+                user = account;
+                await go(origin, accountSettings, textIn('main', 'Retry same payment'));
+                assert.equal(state.posts.length, 1);
+                assert.deepEqual(await evaluate(read(contextKey)), saved);
                 assert.equal(
                     await evaluate('sessionStorage.getItem("unrelated")'),
                     'keep',

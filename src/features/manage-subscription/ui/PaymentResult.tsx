@@ -8,6 +8,7 @@ import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
 import { useSubscriptionPayment } from '../model/PaymentProvider';
+import { providerConfigured } from '../model/paymentReturn';
 
 const resultText = {
     queued: { title: 'Processing', message: 'Preparing your payment…', action: 'Close' },
@@ -64,10 +65,12 @@ export const PaymentResult = ({
                         {checkout.requestId}
                     </p>
                     {payment.notice && <p role="status">{payment.notice}</p>}
-                    {checkout.conflict ? (
+                    {checkout.conflict || !providerConfigured(checkout.provider) ? (
                         <p role="alert">
-                            This request expired or was already used. Contact support with
-                            the request ID.
+                            {checkout.conflict
+                                ? 'This request expired or was already used.'
+                                : 'Payment provider unavailable.'}{' '}
+                            Contact support with the request ID.
                         </p>
                     ) : (
                         <Button
@@ -144,12 +147,15 @@ export const PaymentResult = ({
                                 Continue payment
                             </Button>
                         )}
-                        {payment.snapshot?.checkoutUrl && !payment.link && (
-                            <p role="alert">
-                                The payment page could not be opened safely. You can still
-                                check the status.
-                            </p>
-                        )}
+                        {!payment.error &&
+                            status !== 'reconciliation_required' &&
+                            payment.snapshot?.checkoutUrl &&
+                            !payment.link && (
+                                <p role="alert">
+                                    The payment page could not be opened safely. You can
+                                    still check the status.
+                                </p>
+                            )}
                         {payment.offline && (
                             <p role="status">
                                 Offline. Payment status will update when you reconnect.

@@ -38,7 +38,8 @@ test(
         await new Promise(resolve => {
             portProbe.close(resolve);
         });
-        execFileSync(process.execPath, ['scripts/prepare-standalone.mjs']);
+        if (!process.env.PAYMENT_TEST_SERVER)
+            execFileSync(process.execPath, ['scripts/prepare-standalone.mjs']);
         const origin = `http://127.0.0.1:${port}`;
         const upstreamRequests = [];
         const upstream = createServer((req, res) => {
@@ -73,17 +74,21 @@ test(
             upstream.closeAllConnections();
             upstream.close();
         });
-        const app = spawn(process.execPath, ['.next/standalone/server.js'], {
-            env: {
-                ...process.env,
-                BILLING_RECEIPT_ORIGINS: 'https://receipt.example',
-                SERVER_API_URL: `http://127.0.0.1:${upstream.address().port}`,
-                HOSTNAME: '127.0.0.1',
-                PORT: String(port),
+        const app = spawn(
+            process.execPath,
+            [process.env.PAYMENT_TEST_SERVER ?? '.next/standalone/server.js'],
+            {
+                env: {
+                    ...process.env,
+                    BILLING_RECEIPT_ORIGINS: 'https://receipt.example',
+                    SERVER_API_URL: `http://127.0.0.1:${upstream.address().port}`,
+                    HOSTNAME: '127.0.0.1',
+                    PORT: String(port),
+                },
+                stdio: 'ignore',
+                windowsHide: true,
             },
-            stdio: 'ignore',
-            windowsHide: true,
-        });
+        );
 
         t.after(() => app.kill());
         await waitFor(
@@ -133,6 +138,54 @@ test(
                 assert.equal(denied.status, 502);
                 assert.equal(denied.headers.get('x-receipt-link'), null);
                 assert.equal(denied.headers.get('location'), null);
+            },
+        );
+        await t.test(
+            'missing receipt origins block a valid external redirect',
+            async noOrigins => {
+                const probe = createServer();
+
+                probe.listen(0, '127.0.0.1');
+                await once(probe, 'listening');
+                const freePort = probe.address().port;
+
+                await new Promise(resolve => {
+                    probe.close(resolve);
+                });
+                const server = spawn(
+                    process.execPath,
+                    [process.env.PAYMENT_TEST_SERVER ?? '.next/standalone/server.js'],
+                    {
+                        env: {
+                            ...process.env,
+                            BILLING_RECEIPT_ORIGINS: '',
+                            SERVER_API_URL: `http://127.0.0.1:${upstream.address().port}`,
+                            HOSTNAME: '127.0.0.1',
+                            PORT: String(freePort),
+                        },
+                        stdio: 'ignore',
+                        windowsHide: true,
+                    },
+                );
+
+                noOrigins.after(() => server.kill());
+                const host = `http://127.0.0.1:${freePort}`;
+
+                await waitFor(
+                    () =>
+                        fetch(`${host}/messenger`)
+                            .then(res => res.ok)
+                            .catch(() => false),
+                    'unconfigured server',
+                );
+                const res = await fetch(`${host}/api/v1/billing/receipts/order`, {
+                    headers: { Authorization: 'Bearer fixture', 'X-Receipt-Link': '1' },
+                    redirect: 'error',
+                });
+
+                assert.equal(res.status, 502);
+                assert.equal(res.headers.get('x-receipt-link'), null);
+                assert.equal(res.headers.get('location'), null);
             },
         );
         const { send, evaluate, on } = await runNavigationInChromium(t, browser);
@@ -215,7 +268,7 @@ test(
  window.generation=${generation};
  localStorage.removeItem('${contextKey}');
  if(${Boolean(context)})localStorage.setItem('${contextKey}',${JSON.stringify(
-                    JSON.stringify(context),
+                    JSON.stringify(context && { ...context, userId: undefined }),
                 )});
  sessionStorage.setItem('inctagram:billing:state','{}');
  sessionStorage.setItem('inctagram:payment:checkout','{}');
@@ -231,7 +284,13 @@ test(
             );
             await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
         };
-        const saved = () => evaluate(`JSON.parse(localStorage.getItem('${contextKey}'))`);
+        const saved = async () => {
+            const value = await evaluate(
+                `JSON.parse(localStorage.getItem('${contextKey}'))`,
+            );
+
+            return value && { ...value, userId: account.userId };
+        };
         const business = () => click('input[value="BUSINESS"]');
         const stripe = () => click('button[aria-label="Pay with Stripe"]');
         const contains = value =>
@@ -520,6 +579,146 @@ test(
                 await check('!document.querySelector("dialog[open]")', 'closed');
             },
         );
+        await t.test(
+            'YooKassa checkout uses its own configured origin and rejects the Stripe origin',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    provider: 'yookassa',
+                    checkoutUrl: 'https://yoo.example/approved',
+                };
+
+                await go({ creation: order, checkout: order });
+                await business();
+                await click('button[aria-label="Pay with YooKassa"]');
+                await modal('Create payment');
+                await click('dialog[open] input');
+                await button('OK');
+                await contains('Continue payment');
+                assert.equal(state.posts[0].provider, 'yookassa');
+                state.checkout = {
+                    ...order,
+                    checkoutUrl: 'https://checkout.example/wrong-provider',
+                };
+                await button('Check status');
+                await contains('could not be opened safely');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+            },
+        );
+        await t.test(
+            'a single SSE 401 recovers and duplicate success invalidates the session once',
+            async () => {
+                const event = `data: ${JSON.stringify({
+                    ...snapshot,
+                    status: 'succeeded',
+                })}\n\n`;
+                const before = meReads;
+
+                await go(
+                    {
+                        streamStatuses: [401, 200],
+                        refreshedToken: 'fresh',
+                        events: event + event,
+                    },
+                    '',
+                    pending,
+                );
+                await modal('Success');
+                await button('OK');
+                assert.deepEqual(
+                    state.streams.map(row => row.auth),
+                    ['Bearer fixture', 'Bearer fresh'],
+                );
+                assert.equal(meReads - before, 2);
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'SSE refreshes once with the new Bearer and pauses after a second 401',
+            async () => {
+                const before = refreshes;
+
+                await go(
+                    { streamStatuses: [401, 401], refreshedToken: 'renewed' },
+                    '',
+                    pending,
+                );
+                await contains('Could not check payment status');
+                assert.deepEqual(
+                    state.streams.map(row => row.auth),
+                    ['Bearer fixture', 'Bearer renewed'],
+                );
+                assert.equal(refreshes - before, 2); // Initial token and one 401 refresh.
+                assert.deepEqual(await saved(), pending);
+                await new Promise(resolve => {
+                    setTimeout(resolve, 2200);
+                });
+                assert.equal(state.streams.length, 2);
+                state.events = `data: ${JSON.stringify({
+                    ...snapshot,
+                    status: 'canceled',
+                })}\n\n`;
+                await button('Check status');
+                await modal('Payment canceled');
+                assert.equal(state.streams.length, 3);
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        const logoutDuring = async status => {
+            await go(
+                {
+                    checkout: {
+                        ...snapshot,
+                        status,
+                        checkoutUrl: 'https://checkout.example/pay',
+                    },
+                },
+                '',
+                pending,
+            );
+            await modal('Processing');
+            await contains(
+                status === 'queued' ? 'Preparing your payment' : 'Verifying your payment',
+            );
+            if (status === 'reconciliation_required')
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+            await button('Close');
+            await click(
+                'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
+            );
+            await button('Yes');
+            await check('location.pathname==="/sign-in"', 'signed out');
+            assert.deepEqual(await saved(), pending);
+            const before = state.reads.length;
+
+            await send('Page.navigate', {
+                url: `${origin}/profile/settings?part=account`,
+            });
+            await modal('Processing');
+            await waitFor(
+                () =>
+                    state.reads.slice(before).includes(`checkout/${pending.orderId}`) &&
+                    state.streams.length >= 2,
+                'restored order',
+            );
+            assert.deepEqual(await saved(), pending);
+            assert.equal(state.posts.length, 0);
+        };
+
+        await t.test('logout while queued', () => logoutDuring('queued'));
+        await t.test('logout during reconciliation', () =>
+            logoutDuring('reconciliation_required'),
+        );
         await t.test('logout and foreign storage isolate sessions', async () => {
             await go({}, '', pending);
             await modal('Processing');
@@ -529,15 +728,44 @@ test(
             );
             await button('Yes');
             await check('location.pathname==="/sign-in"', 'signed out');
-            assert.equal(await saved(), null);
+            assert.deepEqual(await saved(), pending);
             me = { ...account, userId: 'second' };
+            const login = async () => {
+                await send('Page.navigate', {
+                    url: `${origin}/profile/settings?part=account`,
+                });
+                await check(
+                    'document.querySelector("main h1")?.textContent==="Profile Settings"',
+                    'login',
+                );
+            };
+
             try {
-                await go({}, '', pending);
+                await login();
                 await business();
-                assert.equal(await saved(), null);
+                await agree();
+                await button('OK');
+                await modal('Processing');
+                const second = await evaluate(
+                    "JSON.parse(localStorage.getItem('inctagram:payment:v4:second'))",
+                );
+
+                assert.notEqual(second.requestId, pending.requestId);
+                assert.deepEqual(await saved(), pending);
+                await button('Close');
+                await click(
+                    'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
+                );
+                await button('Yes');
+                await check('location.pathname==="/sign-in"', 'second logout');
             } finally {
                 me = account;
             }
+            await login();
+            await modal('Processing');
+            await contains('could not be opened');
+            assert.deepEqual(await saved(), pending);
+            assert.equal(state.posts.length, 1);
         });
         await t.test(
             'catalog error exposes retry, replacement updates radio values',
@@ -601,8 +829,12 @@ test(
                 await go();
                 await business();
                 await agree();
+                await send('Runtime.evaluate', {
+                    expression: "window.peer=window.open('about:blank','billing-peer')",
+                    userGesture: true,
+                });
                 await evaluate(
-                    `void navigator.locks.request('${contextKey}',()=>new Promise(resolve=>{window.releaseLock=resolve}))`,
+                    `void window.peer.navigator.locks.request('${contextKey}',()=>new Promise(resolve=>{window.releaseLock=resolve}))`,
                 );
                 await check('!!window.releaseLock', 'competing tab has lock');
                 await button('OK');
@@ -616,13 +848,14 @@ test(
                     return result.value;
                 }, 'waiting on lock');
                 await evaluate(
-                    `localStorage.setItem('${contextKey}',JSON.stringify(${JSON.stringify(
-                        pending,
-                    )}));window.dispatchEvent(new StorageEvent('storage',{key:'${contextKey}'}));window.releaseLock()`,
+                    `window.peer.localStorage.setItem('${contextKey}',JSON.stringify(${JSON.stringify(
+                        { ...pending, userId: undefined },
+                    )}));window.releaseLock()`,
                 );
                 await modal('Processing');
                 assert.equal(state.posts.length, 0);
                 assert.deepEqual(await saved(), pending);
+                await evaluate('window.peer.close()');
             },
         );
         await t.test(
@@ -916,7 +1149,7 @@ test(
             },
         );
         await t.test(
-            'unauthorized during PENDING clears payment and the same account starts clean',
+            '401 stops the session and the same account recovers without POST',
             async () => {
                 await go({}, '', pending);
                 await modal('Processing');
@@ -927,29 +1160,34 @@ test(
                         'location.pathname==="/sign-in"',
                         'unauthorized redirect',
                     );
-                    assert.equal(await saved(), null);
+                    assert.deepEqual(await saved(), pending);
                 } finally {
                     meStatus = 200;
                 }
                 await send('Page.navigate', {
                     url: `${origin}/profile/settings?part=account`,
                 });
-                await business();
-                assert.equal(await saved(), null);
+                await modal('Processing');
+                await contains('could not be opened');
+                assert.equal(state.posts.length, 0);
+                assert.deepEqual(await saved(), pending);
             },
         );
-        await t.test('guest during PENDING clears checkout and mock state', async () => {
-            await go({}, '', pending);
-            await modal('Processing');
-            me = null;
-            try {
-                await nextSessionRead();
-                await check('location.pathname==="/sign-in"', 'guest redirect');
-                assert.equal(await saved(), null);
-            } finally {
-                me = account;
-            }
-        });
+        await t.test(
+            'guest during pending hides the order and preserves recovery',
+            async () => {
+                await go({}, '', pending);
+                await modal('Processing');
+                me = null;
+                try {
+                    await nextSessionRead();
+                    await check('location.pathname==="/sign-in"', 'guest redirect');
+                    assert.deepEqual(await saved(), pending);
+                } finally {
+                    me = account;
+                }
+            },
+        );
         await t.test(
             'temporary session API error preserves PENDING and the purchase block',
             async () => {

@@ -43,3 +43,47 @@ export function parseCheckout(
         checkoutUrl: row.checkoutUrl,
     };
 }
+
+// Only a dedicated GET can resolve ambiguous link changes. A queued frame cannot
+// revoke a pending payment, and reconciliation has no fixed rank among states.
+export type SnapshotSource = 'event' | 'read' | 'verification' | 'late';
+export function checkoutDecision(
+    current: SubscriptionCheckoutDto | null,
+    next: SubscriptionCheckoutDto,
+    source: SnapshotSource,
+    linkWithdrawn = false,
+): 'accept' | 'ignore' | 'verify' {
+    if (!current) return 'accept';
+    if (
+        isTerminal(current.status) ||
+        current.orderId !== next.orderId ||
+        current.provider !== next.provider
+    )
+        return 'ignore';
+    if (isTerminal(next.status)) return 'accept';
+    const sameStatus = current.status === next.status;
+    const sameLink = current.checkoutUrl === next.checkoutUrl;
+
+    if (
+        sameStatus &&
+        sameLink &&
+        current.paymentId === next.paymentId &&
+        current.amount === next.amount &&
+        current.currency === next.currency &&
+        current.autoRenew === next.autoRenew
+    )
+        return 'ignore';
+    if (next.status === 'queued' && current.status !== 'queued') return 'ignore';
+    if (source === 'late') return 'verify';
+    if (next.status === 'reconciliation_required') return 'accept';
+    if (linkWithdrawn && next.checkoutUrl && source !== 'verification') return 'verify';
+    if (
+        source !== 'verification' &&
+        ((current.checkoutUrl && !sameLink) ||
+            (current.paymentId && !next.paymentId) ||
+            (current.status === 'reconciliation_required' && source === 'event'))
+    )
+        return 'verify';
+
+    return 'accept';
+}

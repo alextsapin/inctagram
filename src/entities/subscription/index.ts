@@ -3,7 +3,12 @@ export type {
     PaymentProviderType,
     SubscriptionCheckoutDto,
 } from './api/dto';
-export { parseCheckout, isTerminal } from './model/checkoutSnapshot';
+export {
+    type SnapshotSource,
+    checkoutDecision,
+    parseCheckout,
+    isTerminal,
+} from './model/checkoutSnapshot';
 export { subscriptionApi } from './api/subscriptionApi';
 export { plansApi } from './api/plansApi';
 export { paymentMethodsApi } from './api/paymentMethodsApi';
@@ -37,5 +42,6 @@ export {
     withCheckoutLock,
     readCheckoutContext,
     saveCheckoutContext,
+    removeCheckoutContext,
     type CheckoutContext,
 } from './model/checkoutContext';

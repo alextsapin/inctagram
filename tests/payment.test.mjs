@@ -65,7 +65,7 @@ test('a cancel query cannot confirm cancellation', () => {
     assert.equal(consumePaymentReturn(url, null), false);
     assert.equal(validateCheckoutUrl('https://checkout.example/', []), false);
 });
-const storageKey = 'inctagram:payment:v3';
+const storageKey = 'inctagram:payment:v4:u1';
 const attempt = {
     userId: 'u1',
     planId: 2,
@@ -80,7 +80,7 @@ const storageModule = new URL(
     import.meta.url,
 );
 
-test('corrupt or foreign saved checkout is discarded without touching unrelated storage', async t => {
+test('v2 and v3 migration sanitizes data, keeps other users isolated and survives logout', async t => {
     const records = new Map([['other', 'keep']]);
 
     Object.defineProperty(globalThis, 'localStorage', {
@@ -105,7 +105,51 @@ test('corrupt or foreign saved checkout is discarded without touching unrelated 
     const reloaded = await import(new URL(`${storageModule.href}?reloaded`));
 
     assert.deepEqual(reloaded.readCheckoutContext('u1'), attempt);
-    assert.equal(reloaded.readCheckoutContext('u2', true), null);
+    assert.equal(reloaded.readCheckoutContext('u2'), null);
+    const legacy = {
+        ...attempt,
+        userId: 'u2',
+        requestId: crypto.randomUUID(),
+        accessToken: 'x',
+        refreshToken: 'y',
+        checkoutUrl: 'https://example.test',
+        profile: {},
+        receiptLink: 'x',
+    };
+
+    records.set('inctagram:payment:v3', JSON.stringify(legacy));
+    reloaded.clearPaymentSession();
+    assert.deepEqual(reloaded.readCheckoutContext('u1'), attempt);
+    assert.ok(records.has('inctagram:payment:v3'));
+    const other = { ...attempt, userId: 'u2', requestId: legacy.requestId };
+
+    assert.deepEqual(reloaded.readCheckoutContext('u2'), other);
+    assert.equal(records.has('inctagram:payment:v3'), false);
+    assert.deepEqual(
+        JSON.parse(records.get(reloaded.checkoutKey('u2'))),
+        JSON.parse(JSON.stringify({ ...other, userId: undefined })),
+    );
+    reloaded.removeCheckoutContext('u2');
+    assert.deepEqual(reloaded.readCheckoutContext('u1'), attempt);
+    [
+        { orderId: 'mock-order' },
+        { provider: 'unknown' },
+        { planId: -1 },
+        { paymentMethodId: 0 },
+        { autoRenew: true },
+        { requestId: 'bad' },
+        { conflict: 'yes' },
+        { userId: 'other' },
+    ].forEach(change => {
+        records.set(storageKey, JSON.stringify({ ...attempt, ...change }));
+        assert.equal(reloaded.readCheckoutContext('u1'), null);
+    });
+    const lost = { ...attempt, orderId: null, conflict: true };
+
+    reloaded.saveCheckoutContext(lost);
+    reloaded.clearPaymentSession();
+    assert.deepEqual(reloaded.readCheckoutContext('u1'), lost);
+    reloaded.removeCheckoutContext('u1');
     assert.deepEqual([...records], [['other', 'keep']]);
 });
 test('blocked storage prevents starting an unrecoverable payment', async t => {
@@ -121,7 +165,7 @@ test('blocked storage prevents starting an unrecoverable payment', async t => {
     assert.equal(module.readCheckoutContext('u1'), null);
     assert.equal(module.saveCheckoutContext(attempt), false);
     assert.equal(module.readCheckoutContext('u1'), null);
-    module.saveCheckoutContext(null);
+    module.removeCheckoutContext('u1');
     assert.equal(module.readCheckoutContext('u1'), null);
 });
 
@@ -153,4 +197,39 @@ test('a resolved old Promise cannot write through the new same-user checkout ses
     assert.equal(module.getCheckoutSessionSignal().aborted, false);
     assert.deepEqual(module.readCheckoutContext('u1'), newAttempt);
     module.clearPaymentSession();
+});
+
+test('invalid build settings never enable the provider or authorize its URLs', async t => {
+    const names = [
+        'NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN',
+        'NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN',
+    ];
+    const previous = names.map(name => process.env[name]);
+
+    t.after(() =>
+        names.forEach((name, index) => {
+            if (previous[index] === undefined) Reflect.deleteProperty(process.env, name);
+            else process.env[name] = previous[index];
+        }),
+    );
+    const probe = async (stripe, yoo) => {
+        process.env[names[0]] = stripe;
+        process.env[names[1]] = yoo;
+        const { providerConfigured, checkoutLink } = await import(
+            new URL(
+                `../src/features/manage-subscription/model/paymentReturn.ts?${encodeURIComponent(
+                    stripe,
+                )}`,
+                import.meta.url,
+            )
+        );
+
+        assert.equal(providerConfigured('stripe'), false);
+        assert.equal(providerConfigured('yookassa'), false);
+        assert.equal(checkoutLink(`${stripe}/pay`, 'stripe'), null);
+    };
+
+    await probe('https://*.example', 'http://checkout.example');
+    await probe('https://user:pass@checkout.example', 'https://checkout.example/path');
+    await probe('https://checkout.example/', 'https://checkout.example?bad');
 });
