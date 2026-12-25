@@ -73,7 +73,6 @@ const [
         isTerminal,
         clearPaymentSession,
         enterBillingSession,
-        formatSubscriptionType,
         getCheckoutSessionSignal,
         plansApi,
         paymentMethodsApi,
@@ -82,22 +81,21 @@ const [
         paymentMethodQueryKeys,
         useCancelSubscription,
     },
-    { paymentApi, paymentQueryKeys },
+    { paymentApi, paymentQueryKeys, formatPaymentType },
 ] = await loadBilling();
 
-test('subscription labels follow the catalog and preserve historical values', () => {
-    assert.equal(formatSubscriptionType('DAILY'), 'Daily');
-    assert.equal(formatSubscriptionType('WEEKLY'), 'Weekly');
-    assert.equal(formatSubscriptionType('MONTHLY'), 'Monthly');
-    ['YEARLY', ' Legacy Plan ', 'constructor', '__proto__'].forEach(value => {
-        assert.equal(formatSubscriptionType(value), value);
+test('payment type labels map known providers and keep historical values', () => {
+    assert.equal(formatPaymentType('stripe'), 'Stripe');
+    assert.equal(formatPaymentType('yookassa'), 'YooKassa');
+    ['paypal', ' Legacy Gateway ', 'constructor'].forEach(value => {
+        assert.equal(formatPaymentType(value), value);
     });
 });
 
-test('missing, blank and malformed subscription types have a safe label', () => {
-    assert.equal(formatSubscriptionType(), '—');
-    [null, '', '  ', 42, false, [], {}, Symbol('plan')].forEach(value => {
-        assert.equal(formatSubscriptionType(value), '—');
+test('missing, blank and malformed payment types have a safe label', () => {
+    assert.equal(formatPaymentType(), '—');
+    [null, '', '  ', 42, false, [], {}, Symbol('pay')].forEach(value => {
+        assert.equal(formatPaymentType(value), '—');
     });
 });
 
@@ -194,12 +192,11 @@ test('separate query keys for server resources', () => {
         planQueryKeys.list(),
         paymentMethodQueryKeys.list(),
         subscriptionQueryKeys.current(),
-        paymentQueryKeys.attempts(),
         paymentQueryKeys.purchases(),
         paymentQueryKeys.receipts(),
     ];
 
-    assert.equal(new Set(keys.map(JSON.stringify)).size, 6);
+    assert.equal(new Set(keys.map(JSON.stringify)).size, 5);
 });
 test('catalog accepts new periods, preserves units, drops unavailable plans', async t => {
     const periods = ['PT5M', 'P1M', 'P3M', 'P1Y'];
@@ -240,7 +237,7 @@ test('creation sends exactly four fields and never interprets request ID as orde
     const dto = {
         planId: 2,
         provider: 'stripe',
-        autoRenew: false,
+        autoRenew: true,
         requestId: crypto.randomUUID(),
     };
     const calls = response(t, snapshot, 202);
@@ -294,22 +291,6 @@ test('purchases use paidAt only and preserve historical currency, amount and pla
     assert.equal(calls[0].url, '/api/v1/billing/purchases');
     assert.equal(calls[0].params, undefined);
 });
-test('all attempts include pending records without a payment ID', async t => {
-    const calls = response(t, [
-        {
-            ...historyItem,
-            orderId: 'a',
-            status: 'processing',
-            paymentId: null,
-            paidAt: null,
-        },
-    ]);
-
-    assert.deepEqual(await paymentApi.getAttempts(options), [
-        { orderId: 'a', status: 'processing' },
-    ]);
-    assert.equal(calls[0].url, '/api/v1/billing/payments');
-});
 test('aborted billing reads never reach transport', async t => {
     const calls = response(t, []);
     const signal = AbortSignal.abort();
@@ -319,11 +300,38 @@ test('aborted billing reads never reach transport', async t => {
             plansApi.getPlans,
             paymentMethodsApi.getPaymentMethods,
             paymentApi.getPurchases,
-            paymentApi.getAttempts,
             paymentApi.getReceipts,
         ].map(fn => assert.rejects(fn({ signal }))),
     );
     assert.equal(calls.length, 0);
+});
+test('unknown historical providers and currencies do not hide valid purchases', async t => {
+    response(t, [
+        { ...historyItem, orderId: 'ok', provider: 'stripe', currency: 'USD' },
+        {
+            ...historyItem,
+            orderId: 'odd',
+            provider: 'paypal',
+            currency: 'EUR',
+            amount: 42,
+        },
+        { ...historyItem, orderId: '', provider: 'stripe', currency: 'USD' },
+    ]);
+    const rows = await paymentApi.getPurchases(options);
+
+    assert.deepEqual(
+        rows.map(item => [item.orderId, item.provider, item.currency, item.amount]),
+        [
+            ['ok', 'stripe', 'USD', 1000],
+            ['odd', 'paypal', 'EUR', 42],
+        ],
+    );
+});
+test('hasMorePurchases probes without requiring a normalized payment row', async t => {
+    const calls = response(t, [{ broken: true }]);
+
+    assert.equal(await paymentApi.hasMorePurchases({ ...options, offset: 10 }), true);
+    assert.deepEqual(calls[0].params, { limit: 1, offset: 10 });
 });
 test('SSE handles split CRLF, multiple data lines, comments and other orders', async () => {
     const events = [
@@ -412,19 +420,23 @@ test('checkout validates all fields, provider and six statuses independently of 
         { amount: null },
         { paymentId: undefined },
         { currency: 'EUR' },
-        { autoRenew: true },
+        { autoRenew: 'yes' },
         { checkoutUrl: undefined },
     ].forEach(change => {
         assert.equal(parseCheckout({ ...snapshot, ...change }, pending), null);
     });
+    assert.equal(
+        parseCheckout({ ...snapshot, autoRenew: true }, pending)?.autoRenew,
+        true,
+    );
 });
 test('history and receipt pagination have separate limit and offset keys', async t => {
     const params = { limit: 100, offset: 200 };
     const calls = response(t, []);
 
     await Promise.all(
-        [paymentApi.getAttempts, paymentApi.getPurchases, paymentApi.getReceipts].map(
-            fn => fn({ ...options, params }),
+        [paymentApi.getPurchases, paymentApi.getReceipts].map(fn =>
+            fn({ ...options, params }),
         ),
     );
     calls.forEach(call => assert.deepEqual(call.params, params));

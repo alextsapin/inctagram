@@ -313,17 +313,25 @@ test(
                     },
                 );
                 await fixtureTest.test(
-                    'approved URLs from creation, delayed GET and SSE always need an explicit click',
+                    'delayed GET and SSE checkout links still need an explicit click',
                     async () => {
                         const available = {
                             ...snapshot,
+                            autoRenew: true,
                             checkoutUrl: 'https://checkout.example/pay',
                         };
-                        const queued = { ...snapshot, status: 'queued' };
+                        const queued = {
+                            ...snapshot,
+                            autoRenew: true,
+                            status: 'queued',
+                            checkoutUrl: null,
+                        };
 
                         state.methods = methods;
-                        state.creation = available;
-                        state.checkout = available;
+                        // Keep the initial POST without a safe URL so this shared
+                        // Chromium tab does not navigate away and break CDP Fetch.
+                        state.creation = queued;
+                        state.checkout = queued;
                         const openPage = () =>
                             go(
                                 fixtureOrigin,
@@ -345,14 +353,12 @@ test(
                             null,
                         );
                         await purchase();
-                        await hasLink();
-                        await button('Close');
-                        state.checkout = queued;
-                        await openPage();
                         await check(
                             textIn('dialog[open]', 'Preparing your payment'),
                             'await link',
                         );
+                        assert.equal(state.posts.length, 1);
+                        assert.equal(state.posts[0].autoRenew, true);
                         state.checkout = available;
                         await button('Check status');
                         await hasLink();

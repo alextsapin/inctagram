@@ -5,7 +5,15 @@ import {
     consumePaymentReturn,
     validateCheckoutUrl,
 } from '../src/features/manage-subscription/model/paymentReturn.ts';
-import { formatBillingAmount, formatCurrency } from '../src/shared/lib/formatCurrency.ts';
+import {
+    purchaseAllowed,
+    sameBusinessUntil,
+} from '../src/features/manage-subscription/model/purchaseEligibility.ts';
+import {
+    formatBillingAmount,
+    formatCurrency,
+    formatPurchaseAmount,
+} from '../src/shared/lib/formatCurrency.ts';
 
 test('payment prices use the local currency format without converting the amount', () => {
     ['USD', 'RUB', 'EUR', 'JPY', 'KWD'].forEach(currency => {
@@ -44,6 +52,50 @@ const allowed = ['https://checkout.example'];
     test(`redirect validation: ${url}`, () =>
         assert.equal(validateCheckoutUrl(url, allowed), expected)),
 );
+
+test('subscription expiration timestamps compare by instant, not string form', () => {
+    assert.equal(
+        sameBusinessUntil('2027-01-25T10:00:00Z', '2027-01-25T10:00:00.000Z'),
+        true,
+    );
+    assert.equal(
+        sameBusinessUntil('2027-01-25T10:00:00Z', '2027-01-25T12:00:00+02:00'),
+        true,
+    );
+    assert.equal(
+        sameBusinessUntil('2027-01-25T10:00:00Z', '2027-01-25T11:00:00Z'),
+        false,
+    );
+    assert.equal(sameBusinessUntil('not-a-date', 'also-bad'), false);
+    assert.equal(sameBusinessUntil(null, null), true);
+    assert.equal(sameBusinessUntil(null, '2027-01-25T10:00:00Z'), false);
+    assert.equal(sameBusinessUntil(undefined, undefined), false);
+});
+
+test('purchase eligibility requires matching expired businessUntil values', () => {
+    const user = {
+        accountType: 'personal',
+        businessUntil: '2020-01-01T00:00:00.000Z',
+    };
+    const state = {
+        autoRenew: false,
+        businessUntil: '2020-01-01T00:00:00Z',
+    };
+
+    assert.equal(purchaseAllowed(user, state), true);
+    assert.equal(
+        purchaseAllowed(user, { ...state, businessUntil: '2020-01-02T00:00:00Z' }),
+        false,
+    );
+    assert.equal(purchaseAllowed(user, { ...state, autoRenew: true }), false);
+});
+
+test('historical purchase amounts convert only confirmed billing currencies', () => {
+    assert.equal(formatPurchaseAmount(1000, 'USD'), formatBillingAmount(1000, 'USD'));
+    assert.equal(formatPurchaseAmount(1000, 'RUB'), formatBillingAmount(1000, 'RUB'));
+    assert.equal(formatPurchaseAmount(42, 'EUR'), formatCurrency(42, 'EUR'));
+    assert.equal(formatPurchaseAmount(Number.NaN, 'USD'), '—');
+});
 
 test('minor units from checkout and history are converted exactly once', () => {
     assert.equal(formatBillingAmount(1000, 'USD'), formatCurrency(10, 'USD'));
@@ -139,7 +191,7 @@ test('v2 and v3 migration sanitizes data, keeps other users isolated and survive
         { provider: 'unknown' },
         { planId: -1 },
         { paymentMethodId: 0 },
-        { autoRenew: true },
+        { autoRenew: 'yes' },
         { requestId: 'bad' },
         { conflict: 'yes' },
         { userId: 'other' },
@@ -147,6 +199,10 @@ test('v2 and v3 migration sanitizes data, keeps other users isolated and survive
         records.set(storageKey, JSON.stringify({ ...attempt, ...change }));
         assert.equal(reloaded.readCheckoutContext('u1'), null);
     });
+    const renewed = { ...attempt, autoRenew: true, orderId: null };
+
+    records.set(storageKey, JSON.stringify(renewed));
+    assert.deepEqual(reloaded.readCheckoutContext('u1'), renewed);
     const lost = { ...attempt, orderId: null, conflict: true };
 
     reloaded.saveCheckoutContext(lost);

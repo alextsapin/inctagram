@@ -360,7 +360,7 @@ test(
                     {
                         planId: 2,
                         provider: 'stripe',
-                        autoRenew: false,
+                        autoRenew: true,
                         requestId: attempt.requestId,
                     },
                 ]);
@@ -585,19 +585,29 @@ test(
                 const order = {
                     ...snapshot,
                     provider: 'yookassa',
-                    checkoutUrl: 'https://yoo.example/approved',
+                    checkoutUrl: null,
                 };
 
                 await go({ creation: order, checkout: order });
                 await business();
                 await click('button[aria-label="Pay with YooKassa"]');
                 await modal('Create payment');
+                await contains('renew automatically');
                 await click('dialog[open] input');
                 await button('OK');
-                await contains('Continue payment');
+                await modal('Processing');
                 assert.equal(state.posts[0].provider, 'yookassa');
+                assert.equal(state.posts[0].autoRenew, true);
                 state.checkout = {
                     ...order,
+                    autoRenew: true,
+                    checkoutUrl: 'https://yoo.example/approved',
+                };
+                await button('Check status');
+                await contains('Continue payment');
+                state.checkout = {
+                    ...order,
+                    autoRenew: true,
                     checkoutUrl: 'https://checkout.example/wrong-provider',
                 };
                 await button('Check status');
@@ -1413,7 +1423,7 @@ test(
                         row =>
                             row.path === 'purchases' &&
                             row.offset === 40 &&
-                            row.limit === 20,
+                            row.limit === 21,
                     ),
                 );
                 await check(
@@ -1487,6 +1497,35 @@ test(
                 } finally {
                     meStatus = 200;
                 }
+            },
+        );
+        await t.test(
+            'approved URL from the initial confirmed POST redirects once',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    autoRenew: true,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                await go({ creation: order, checkout: order });
+                await business();
+                await agree();
+                await button('OK');
+                await waitFor(() => state.posts.length === 1, 'checkout created');
+                assert.equal(state.posts[0].autoRenew, true);
+                assert.equal(state.posts[0].provider, 'stripe');
+                await waitFor(async () => {
+                    try {
+                        const href = await evaluate('location.href');
+
+                        // Headless may land on an error page if DNS fails; leaving
+                        // the app origin is enough to prove assign was invoked.
+                        return typeof href === 'string' && !href.startsWith(origin);
+                    } catch {
+                        return true;
+                    }
+                }, 'auto redirect after confirmed checkout');
             },
         );
     },
