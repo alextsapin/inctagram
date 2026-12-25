@@ -226,6 +226,12 @@ test('providers have no plan filter and reject unsupported or disabled entries',
     assert.equal(calls[0].url, '/api/v1/billing/payment-methods');
     assert.equal(calls[0].params, undefined);
 });
+test('the Russian catalog name maps to the YooKassa payment button', async t => {
+    response(t, [{ id: 2, method: 'ЮКасса' }]);
+    assert.deepEqual((await paymentMethodsApi.getPaymentMethods()).items, [
+        { id: 2, provider: 'yookassa', name: 'YooKassa' },
+    ]);
+});
 test('unknown account capabilities never authorize purchases', async t => {
     response(t, { userId: 'owner' });
     await assert.rejects(subscriptionApi.getCurrentSubscription());

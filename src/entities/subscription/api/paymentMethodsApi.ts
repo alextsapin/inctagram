@@ -17,8 +17,8 @@ export const paymentMethodsApi = {
         data.forEach(({ id, method }) => {
             if (!Number.isSafeInteger(id)) return;
             if (method === 'Stripe') items.push({ id, provider: 'stripe', name: method });
-            if (method === 'YooKassa')
-                items.push({ id, provider: 'yookassa', name: method });
+            if (method === 'YooKassa' || method === 'ЮКасса')
+                items.push({ id, provider: 'yookassa', name: 'YooKassa' });
         });
 
         return { items };
