@@ -97,8 +97,10 @@ export const MyPayments = (): React.JSX.Element => {
             {!isLoading && payments.length > 0 && (
                 <Pagination
                     page={page}
-                    pagesCount={data?.hasNext ? page + 1 : page}
-                    onPageChange={setPage}
+                    pagesCount={isPlaceholderData || !data?.hasNext ? page : page + 1}
+                    onPageChange={next => {
+                        if (!isPlaceholderData) setPage(next);
+                    }}
                     pageSize={pageSize}
                     pageSizeOptions={PAGE_SIZE_OPTIONS}
                     onPageSizeChange={size => {

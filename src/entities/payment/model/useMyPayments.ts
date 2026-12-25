@@ -2,13 +2,63 @@
 
 import { useEffect, useRef } from 'react';
 
-import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+    keepPreviousData,
+    useMutation,
+    useQuery,
+    type UseQueryResult,
+} from '@tanstack/react-query';
+import { isCancel } from 'axios';
 
-import type { BillingPaginationParams } from '../api/dto';
 import { paymentApi } from '../api/paymentApi';
 import { paymentQueryKeys } from '../api/queryKeys';
 
-import type { MyPaymentsResponse, PaymentAttempt } from './types';
+import type { MyPaymentsResponse } from './types';
+
+const MAX_LIMIT = 100;
+
+async function loadPage(
+    page: number,
+    pageSize: number,
+    signal: AbortSignal,
+): Promise<MyPaymentsResponse> {
+    const offset = (page - 1) * pageSize;
+
+    if (pageSize < MAX_LIMIT) {
+        const rows = await paymentApi.fetchPurchaseRows({
+            signal,
+            params: { limit: pageSize + 1, offset },
+        });
+        const hasNext = rows.length > pageSize;
+
+        return {
+            items: paymentApi.mapPurchases(rows.slice(0, pageSize)),
+            hasNext,
+        };
+    }
+
+    const rows = await paymentApi.fetchPurchaseRows({
+        signal,
+        params: { limit: pageSize, offset },
+    });
+    const items = paymentApi.mapPurchases(rows);
+
+    if (rows.length < pageSize) return { items, hasNext: false };
+
+    try {
+        const hasNext = await paymentApi.hasMorePurchases({
+            signal,
+            offset: offset + pageSize,
+        });
+
+        return { items, hasNext };
+    } catch (error) {
+        if (signal.aborted || isCancel(error)) throw error;
+
+        // Probe failure must not hide the current page; allow retry via next page.
+        return { items, hasNext: true };
+    }
+}
 
 export const useMyPayments = (
     page: number,
@@ -18,31 +68,11 @@ export const useMyPayments = (
 
     return useQuery({
         queryKey: paymentQueryKeys.purchases(params),
-        queryFn: async ({ signal }) => {
-            const items = await paymentApi.getPurchases({ signal, params });
-            const hasNext =
-                items.length === pageSize &&
-                (
-                    await paymentApi.getPurchases({
-                        signal,
-                        params: { limit: 1, offset: params.offset + pageSize },
-                    })
-                ).length > 0;
-
-            return { items, hasNext };
-        },
+        queryFn: ({ signal }) => loadPage(page, pageSize, signal),
+        placeholderData: keepPreviousData,
         retry: false,
     });
 };
-
-export const usePaymentAttempts = (
-    params: BillingPaginationParams,
-): UseQueryResult<PaymentAttempt[], Error> =>
-    useQuery({
-        queryKey: paymentQueryKeys.attempts(params),
-        queryFn: ({ signal }) => paymentApi.getAttempts({ signal, params }),
-        retry: false,
-    });
 
 export function useReceipts(
     page: number,
