@@ -25,10 +25,6 @@ export type {
     PaymentMethod,
     Plan,
 } from './model/types';
-export {
-    formatSubscriptionType,
-    type SubscriptionType,
-} from './model/formatSubscriptionType';
 export { useCancelSubscription } from './model/useCancelSubscription';
 export { useCreateCheckout } from './model/useCreateCheckout';
 export { useCurrentSubscription } from './model/useCurrentSubscription';
