@@ -161,7 +161,13 @@ export function billingFixture(send, origin, state = {}) {
         } else if (path.startsWith('checkout/'))
             reply(state.checkout, state.checkout === null ? 404 : 200);
         else if (path === 'checkout') {
-            state.posts.push(JSON.parse(request.postData));
+            const body = JSON.parse(request.postData);
+
+            state.posts.push(body);
+            if (typeof body.autoRenew === 'boolean') {
+                state.creation = { ...state.creation, autoRenew: body.autoRenew };
+                state.checkout = { ...state.checkout, autoRenew: body.autoRenew };
+            }
             if (state.status === 0)
                 send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
             else if (!state.hold) reply(state.creation, state.status);

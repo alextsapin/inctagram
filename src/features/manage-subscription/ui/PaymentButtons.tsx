@@ -30,6 +30,14 @@ import { purchaseAllowed } from '../model/purchaseEligibility';
 import css from './payment.module.scss';
 
 type Props = { plan: Plan; eligible: boolean; preferredMethod?: number };
+
+const periods: Record<Plan['expTime'], string> = {
+    PT5M: '5 minutes',
+    P1M: 'month',
+    P3M: '3 months',
+    P1Y: 'year',
+};
+
 function samePlan(a: Plan, b: Plan): boolean {
     return (
         a.id === b.id &&
@@ -217,8 +225,16 @@ export const PaymentButtons = ({
                     </>
                 }
             >
-                One-time payment for a plan priced at {formatCurrency(plan.price, 'USD')}{' '}
-                for {plan.name} via {selected?.name}. Auto-renewal is off.
+                <p>
+                    {plan.name} · {formatCurrency(plan.price, 'USD')} per{' '}
+                    {periods[plan.expTime]} via {selected?.name}.
+                </p>
+                <p className={css.notice}>
+                    Your subscription will renew automatically at the end of each billing
+                    period. Your payment method will be saved and charged automatically
+                    until you turn off auto-renewal. You can turn it off at any time in
+                    Account Management.
+                </p>
             </Modal>
         </>
     );

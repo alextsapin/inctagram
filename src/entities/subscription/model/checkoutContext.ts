@@ -4,7 +4,7 @@ export type CheckoutContext = {
     userId: string;
     planId: number;
     provider: PaymentProviderType;
-    autoRenew: false;
+    autoRenew: boolean;
     conflict?: boolean;
     paymentMethodId: number;
     orderId: string | null;
@@ -65,7 +65,7 @@ function parseAttempt(userId: string, value: unknown): CheckoutContext | null {
         !positiveId(planId) ||
         !positiveId(paymentMethodId) ||
         (provider !== 'stripe' && provider !== 'yookassa') ||
-        autoRenew !== false ||
+        typeof autoRenew !== 'boolean' ||
         (conflict !== undefined && typeof conflict !== 'boolean') ||
         (conflict && orderId !== null) ||
         (orderId !== null && !isOrderId(orderId)) ||

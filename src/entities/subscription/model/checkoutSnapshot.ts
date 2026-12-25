@@ -20,7 +20,7 @@ export function parseCheckout(
         !isOrderId(row.orderId) ||
         (expected.orderId !== null && row.orderId !== expected.orderId) ||
         row.provider !== expected.provider ||
-        row.autoRenew !== expected.autoRenew ||
+        typeof row.autoRenew !== 'boolean' ||
         (row.currency !== 'USD' && row.currency !== 'RUB') ||
         typeof row.amount !== 'number' ||
         !Number.isSafeInteger(row.amount) ||

@@ -107,6 +107,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     const busy = useRef(false);
     const [activity, setActivity] = useState<PaymentSession['activity']>(null);
     const synced = useRef<string | null>(null);
+    const autoRedirected = useRef<string | null>(null);
     const { mutateAsync } = useCreateCheckout();
     const id = ready ? checkout?.orderId : null;
     const status: CheckoutStatus | null = declined
@@ -152,6 +153,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
 
         busy.current = false;
         synced.current = null;
+        autoRedirected.current = null;
         if (userId && hasLegacyCheckout()) {
             withCheckoutLock(userId, guard =>
                 guard(() => {
@@ -347,7 +349,10 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
 
             return !readCheckoutContext(userId) && saveCheckoutContext(attempt);
         };
-        const accept = (response: SubscriptionCheckoutDto): boolean => {
+        const accept = (
+            response: SubscriptionCheckoutDto,
+            allowAutoRedirect: boolean,
+        ): boolean => {
             if (!reserved() || !isOrderId(response?.orderId)) return false;
             const saved = { ...attempt, orderId: response.orderId };
 
@@ -363,6 +368,21 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             initial.current = value;
             setSnapshot(value);
             setCheckout(saved);
+            if (
+                allowAutoRedirect &&
+                value &&
+                value.autoRenew === attempt.autoRenew &&
+                !isTerminal(value.status) &&
+                value.status !== 'reconciliation_required' &&
+                autoRedirected.current !== value.orderId
+            ) {
+                const href = checkoutLink(value.checkoutUrl, value.provider);
+
+                if (href) {
+                    autoRedirected.current = value.orderId;
+                    window.location.assign(href);
+                }
+            }
 
             return true;
         };
@@ -409,7 +429,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
                     return guard(() => reject(reason));
                 }
 
-                return guard(() => accept(response));
+                return guard(() => accept(response, !retry));
             });
 
             if (!completed && currentSession() && !readCheckoutContext(userId)) {
@@ -448,7 +468,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
                 provider: method.provider,
                 paymentMethodId: method.id,
                 requestId: crypto.randomUUID(),
-                autoRenew: false,
+                autoRenew: true,
                 orderId: null,
             },
             false,
