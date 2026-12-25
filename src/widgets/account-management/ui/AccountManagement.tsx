@@ -7,6 +7,7 @@ import { usePlans, useCurrentSubscription, type Plan } from '@/entities/subscrip
 import {
     CurrentSubscription,
     purchaseAllowed,
+    sameBusinessUntil,
     PaymentButtons,
     PaymentResult,
 } from '@/features/manage-subscription';
@@ -16,7 +17,6 @@ import { RadioGroup } from '@/shared/ui/radio';
 import { Skeleton } from '@/shared/ui/skeleton';
 
 import css from './account-management.module.scss';
-import { LocalSubscriptionCheck } from './LocalSubscriptionCheck';
 
 // Размеры скелетона: заголовок «Account type:» и рамка с двумя вариантами.
 // Высота рамки: два варианта по 36px, между ними 12px, отступы 10px и граница 2px
@@ -185,9 +185,6 @@ export const AccountManagement = (): React.JSX.Element => {
 
     return (
         <div className={css.root}>
-            {process.env.NODE_ENV === 'development' && status === 'authenticated' && (
-                <LocalSubscriptionCheck user={user} eligible={eligible} />
-            )}
             {subscriptionQuery.isPending && <Skeleton height={BOX_SKELETON_HEIGHT} />}
             {subscriptionQuery.isError && (
                 <div role="alert">
@@ -206,7 +203,10 @@ export const AccountManagement = (): React.JSX.Element => {
                             status === 'authenticated' &&
                             hasSubscription &&
                             !!subscription.businessUntil &&
-                            user?.businessUntil === subscription.businessUntil &&
+                            sameBusinessUntil(
+                                user?.businessUntil,
+                                subscription.businessUntil,
+                            ) &&
                             Date.parse(subscription.businessUntil) > Date.now()
                         }
                     />

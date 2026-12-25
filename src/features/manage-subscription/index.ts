@@ -3,4 +3,4 @@ export { CurrentSubscription } from './ui/CurrentSubscription';
 export { PaymentButtons } from './ui/PaymentButtons';
 export { PaymentResult } from './ui/PaymentResult';
 
-export { purchaseAllowed } from './model/purchaseEligibility';
+export { purchaseAllowed, sameBusinessUntil } from './model/purchaseEligibility';
