@@ -1,8 +1,10 @@
-import type { PaymentHistoryDto } from '../api/dto';
-
-export type Payment = Pick<
-    PaymentHistoryDto,
-    'orderId' | 'provider' | 'paidAt' | 'planName' | 'amount' | 'currency'
->;
-export type PaymentAttempt = Pick<PaymentHistoryDto, 'orderId' | 'status'>;
+/** Historical purchase row — provider/currency may include unknown API values. */
+export type Payment = {
+    orderId: string;
+    provider: string;
+    paidAt: string | null;
+    planName: string;
+    amount: number;
+    currency: string;
+};
 export type MyPaymentsResponse = { items: Payment[]; hasNext: boolean };

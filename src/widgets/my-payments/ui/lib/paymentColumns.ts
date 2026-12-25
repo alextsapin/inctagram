@@ -1,5 +1,5 @@
 import { formatPaymentType, type Payment } from '@/entities/payment';
-import { formatBillingAmount } from '@/shared/lib';
+import { formatPurchaseAmount } from '@/shared/lib';
 import { formatNumericDate } from '@/shared/lib/formatDate';
 import type { TableColumn } from '@/shared/ui/table';
 
@@ -18,7 +18,7 @@ export const paymentColumns: TableColumn<Payment>[] = [
         key: 'price',
         title: 'Price',
         align: 'right',
-        render: payment => formatBillingAmount(payment.amount, payment.currency),
+        render: payment => formatPurchaseAmount(payment.amount, payment.currency),
     },
     {
         key: 'subscriptionType',

@@ -25,3 +25,12 @@ const MINOR_UNITS = 100;
 
 export const formatBillingAmount = (amount: number, currency: 'RUB' | 'USD'): string =>
     Number.isFinite(amount) ? formatCurrency(amount / MINOR_UNITS, currency) : '—';
+
+/** History amounts: divide by 100 only for confirmed billing currencies. */
+export const formatPurchaseAmount = (amount: number, currency: string): string => {
+    if (!Number.isFinite(amount)) return '—';
+    if (currency === 'USD' || currency === 'RUB')
+        return formatBillingAmount(amount, currency);
+
+    return formatCurrency(amount, currency);
+};
