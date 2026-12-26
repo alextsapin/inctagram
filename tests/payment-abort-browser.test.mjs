@@ -317,11 +317,13 @@ test(
                     async () => {
                         const available = {
                             ...snapshot,
+                            amount: 5000,
                             autoRenew: true,
                             checkoutUrl: 'https://checkout.example/pay',
                         };
                         const queued = {
                             ...snapshot,
+                            amount: 5000,
                             autoRenew: true,
                             status: 'queued',
                             checkoutUrl: null,

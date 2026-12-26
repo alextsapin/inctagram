@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+    canAutoOpenCheckout,
+    checkoutTermsDiffer,
+    compareCheckoutAmount,
+    usdPriceToCents,
+} from '../src/features/manage-subscription/model/checkoutTerms.ts';
+import {
     consumePaymentReturn,
     validateCheckoutUrl,
 } from '../src/features/manage-subscription/model/paymentReturn.ts';
@@ -95,6 +101,85 @@ test('historical purchase amounts convert only confirmed billing currencies', ()
     assert.equal(formatPurchaseAmount(1000, 'RUB'), formatBillingAmount(1000, 'RUB'));
     assert.equal(formatPurchaseAmount(42, 'EUR'), formatCurrency(42, 'EUR'));
     assert.equal(formatPurchaseAmount(Number.NaN, 'USD'), '—');
+    assert.equal(formatPurchaseAmount(null, 'USD'), '—');
+    assert.equal(formatPurchaseAmount(42, ''), '—');
+});
+
+test('checkout amount comparison uses integer cents and rejects currency conversion', () => {
+    assert.equal(usdPriceToCents(50), 5000);
+    assert.equal(usdPriceToCents(19.99), 1999);
+    assert.equal(usdPriceToCents(10.5), 1050);
+    assert.equal(usdPriceToCents(Number.NaN), null);
+    assert.equal(usdPriceToCents(-1), null);
+    assert.equal(compareCheckoutAmount(50, 5000, 'USD'), 'match');
+    assert.equal(compareCheckoutAmount(50, 12500, 'USD'), 'mismatch');
+    assert.equal(compareCheckoutAmount(50, 5000, 'RUB'), 'currency');
+    assert.equal(compareCheckoutAmount(undefined, 5000, 'USD'), 'unknown');
+    assert.equal(compareCheckoutAmount(Number.NaN, 5000, 'USD'), 'unknown');
+    assert.equal(compareCheckoutAmount(50, 10.5, 'USD'), 'unknown');
+    assert.equal(
+        checkoutTermsDiffer(
+            { autoRenew: true, confirmedPrice: 50 },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        checkoutTermsDiffer(
+            { autoRenew: true, confirmedPrice: 50 },
+            { amount: 12500, currency: 'USD', autoRenew: true },
+        ),
+        true,
+    );
+    assert.equal(
+        checkoutTermsDiffer(
+            { autoRenew: false, confirmedPrice: 50 },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        true,
+    );
+    assert.equal(
+        checkoutTermsDiffer(
+            { autoRenew: true },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: true, confirmedPrice: 50 },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        true,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: true, confirmedPrice: 50 },
+            { amount: 12500, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: false, confirmedPrice: 50 },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: true },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: true, confirmedPrice: 19.99 },
+            { amount: 1999, currency: 'USD', autoRenew: true },
+        ),
+        true,
+    );
 });
 
 test('minor units from checkout and history are converted exactly once', () => {
@@ -158,6 +243,10 @@ test('v2 and v3 migration sanitizes data, keeps other users isolated and survive
     const reloaded = await import(new URL(`${storageModule.href}?reloaded`));
 
     assert.deepEqual(reloaded.readCheckoutContext('u1'), attempt);
+    reloaded.saveCheckoutContext({ ...attempt, confirmedPrice: 50 });
+    assert.equal(reloaded.readCheckoutContext('u1')?.confirmedPrice, 50);
+    reloaded.saveCheckoutContext(attempt);
+    assert.equal(reloaded.readCheckoutContext('u1')?.confirmedPrice, undefined);
     assert.equal(reloaded.readCheckoutContext('u2'), null);
     const legacy = {
         ...attempt,

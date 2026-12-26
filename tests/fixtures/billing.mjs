@@ -76,6 +76,8 @@ export function billingFixture(send, origin, state = {}) {
             hold: false,
             delay: 0,
             events: '',
+            keepCheckoutTerms: false,
+            failPurchaseProbe: false,
             streamStatuses: [],
             token: 'fixture',
             refreshedToken: null,
@@ -164,7 +166,7 @@ export function billingFixture(send, origin, state = {}) {
             const body = JSON.parse(request.postData);
 
             state.posts.push(body);
-            if (typeof body.autoRenew === 'boolean') {
+            if (!state.keepCheckoutTerms && typeof body.autoRenew === 'boolean') {
                 state.creation = { ...state.creation, autoRenew: body.autoRenew };
                 state.checkout = { ...state.checkout, autoRenew: body.autoRenew };
             }
@@ -209,7 +211,14 @@ export function billingFixture(send, origin, state = {}) {
                 const offset = Number(searchParams.get('offset') ?? 0);
 
                 state.pages.push({ path, limit, offset });
-                if (data) data = data.slice(offset, offset + limit);
+                if (
+                    path === 'purchases' &&
+                    state.failPurchaseProbe &&
+                    limit === 1 &&
+                    offset > 0
+                )
+                    data = null;
+                else if (data) data = data.slice(offset, offset + limit);
             }
             const finish = () => reply(data, data === null ? 503 : 200);
 

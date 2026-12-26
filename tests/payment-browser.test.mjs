@@ -195,7 +195,13 @@ test(
 
         const { state, handle, reset } = billingFixture(send, origin);
         let refreshes = 0;
+        const checkoutNavigations = [];
+        let checkoutSavedAtNav = null;
 
+        on('Runtime.consoleAPICalled', ({ args }) => {
+            if (args[0]?.value === 'CHECKOUT_SAVED' && args[1]?.value)
+                checkoutSavedAtNav = JSON.parse(args[1].value);
+        });
         on('Fetch.requestPaused', event => {
             if (event.request.url.endsWith('/auth/me') && event.request.method === 'GET')
                 meReads += 1;
@@ -204,6 +210,22 @@ test(
                 event.request.method === 'POST'
             )
                 refreshes += 1;
+            if (
+                event.request.url.startsWith('https://checkout.example') ||
+                event.request.url.startsWith('https://yoo.example')
+            ) {
+                checkoutNavigations.push(event.request.url);
+                send('Fetch.fulfillRequest', {
+                    requestId: event.requestId,
+                    responseCode: 200,
+                    responseHeaders: [{ name: 'Content-Type', value: 'text/html' }],
+                    body: Buffer.from(
+                        '<html><body>checkout fixture</body></html>',
+                    ).toString('base64'),
+                });
+
+                return;
+            }
             if (!handle(event, me, meStatus))
                 send('Fetch.fulfillRequest', {
                     requestId: event.requestId,
@@ -216,7 +238,14 @@ test(
                     body: Buffer.from('{}').toString('base64'),
                 });
         });
-        await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
+        await send('Fetch.enable', {
+            patterns: [
+                { urlPattern: '*/api/v1/*' },
+                { urlPattern: 'https://checkout.example/*' },
+                { urlPattern: 'https://yoo.example/*' },
+            ],
+        });
+        await send('Runtime.enable');
         await send('Page.enable');
         const check = (expr, label) => waitFor(() => evaluate(expr), label);
         const resize = width =>
@@ -292,6 +321,7 @@ test(
             return value && { ...value, userId: account.userId };
         };
         const business = () => click('input[value="BUSINESS"]');
+        const plus = () => click('input[value="2"]');
         const stripe = () => click('button[aria-label="Pay with Stripe"]');
         const contains = value =>
             check(`document.body?.textContent.includes(${JSON.stringify(value)})`, value);
@@ -1500,7 +1530,324 @@ test(
             },
         );
         await t.test(
-            'approved URL from the initial confirmed POST redirects once',
+            'mismatched checkout amount blocks auto redirect until confirmation',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    autoRenew: true,
+                    amount: 12500,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                checkoutNavigations.length = 0;
+                await go({
+                    creation: order,
+                    checkout: order,
+                    keepCheckoutTerms: true,
+                });
+                await business();
+                await plus();
+                await agree();
+                await button('OK');
+                await modal('Processing');
+                await contains('Payment conditions differ');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+                assert.equal(checkoutNavigations.length, 0);
+                assert.equal((await saved()).orderId, pending.orderId);
+                assert.equal((await saved()).confirmedPrice, 50);
+                assert.equal('price' in state.posts[0], false);
+                await button('Confirm payment conditions');
+                await contains('Continue payment');
+                assert.equal(checkoutNavigations.length, 0);
+            },
+        );
+        await t.test(
+            'YooKassa RUB amount requires confirmation of actual conditions',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    provider: 'yookassa',
+                    autoRenew: true,
+                    currency: 'RUB',
+                    amount: 500000,
+                    checkoutUrl: 'https://yoo.example/approved',
+                };
+
+                checkoutNavigations.length = 0;
+                await go({
+                    creation: order,
+                    checkout: order,
+                    keepCheckoutTerms: true,
+                });
+                await business();
+                await plus();
+                await click('button[aria-label="Pay with YooKassa"]');
+                await modal('Create payment');
+                await click('dialog[open] input');
+                await button('OK');
+                await modal('Processing');
+                await contains('Payment conditions differ');
+                assert.equal(checkoutNavigations.length, 0);
+                await button('Confirm payment conditions');
+                await contains('Continue payment');
+            },
+        );
+        await t.test(
+            'autoRenew mismatch blocks Continue payment until confirmation',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    autoRenew: false,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                checkoutNavigations.length = 0;
+                await go({
+                    creation: order,
+                    checkout: order,
+                    keepCheckoutTerms: true,
+                });
+                await business();
+                await plus();
+                await agree();
+                await button('OK');
+                await modal('Processing');
+                await contains('Auto-renewal: off');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+                assert.equal(checkoutNavigations.length, 0);
+                await button('Confirm payment conditions');
+                await contains('Continue payment');
+            },
+        );
+        await t.test(
+            'malformed first history page keeps pagination to the next page',
+            async () => {
+                const broken = Array.from({ length: 10 }, (_, index) => ({
+                    ...historyItem,
+                    orderId: `bad-${index}`,
+                    provider: '',
+                    planName: '',
+                    paidAt: 'not-a-date',
+                    amount: 'nope',
+                }));
+
+                await go({
+                    purchases: [
+                        ...broken,
+                        { ...historyItem, orderId: 'ok-11', planName: 'Daily' },
+                    ],
+                });
+                await button('My payments');
+                await check(`${rows}.length === 10`, 'malformed rows still listed');
+                await click('[aria-label="Next page"]');
+                await check(`${rows}.length === 1`, 'next valid page');
+            },
+        );
+        await t.test(
+            'GET amount change blocks Continue payment until confirmation',
+            async () => {
+                const created = {
+                    ...snapshot,
+                    autoRenew: true,
+                    checkoutUrl: null,
+                };
+
+                checkoutNavigations.length = 0;
+                await go({ creation: created, checkout: created });
+                await business();
+                await agree();
+                await button('OK');
+                await modal('Processing');
+                state.checkout = {
+                    ...created,
+                    amount: 12500,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+                await button('Check status');
+                await contains('Payment conditions differ');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+                assert.equal(checkoutNavigations.length, 0);
+                await button('Confirm payment conditions');
+                await contains('Continue payment');
+            },
+        );
+        await t.test(
+            'SSE amount change blocks Continue payment until confirmation',
+            async () => {
+                const created = {
+                    ...snapshot,
+                    autoRenew: true,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                checkoutNavigations.length = 0;
+                await go(
+                    {
+                        checkout: created,
+                    },
+                    '',
+                    { ...pending, autoRenew: true, confirmedPrice: 10 },
+                );
+                await modal('Processing');
+                await contains('Continue payment');
+                state.checkout = { ...created, amount: 12500 };
+                state.events = `data: ${JSON.stringify(state.checkout)}\n\n`;
+                await send('Page.reload');
+                await modal('Processing');
+                await contains('Payment conditions differ');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+                assert.equal(checkoutNavigations.length, 0);
+            },
+        );
+        await t.test(
+            'restored order without confirmed price keeps the order and needs a click',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    autoRenew: false,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                checkoutNavigations.length = 0;
+                await go({ checkout: order }, '', pending);
+                await modal('Processing');
+                await contains('Continue payment');
+                assert.equal((await saved()).orderId, pending.orderId);
+                assert.equal((await saved()).confirmedPrice, undefined);
+                assert.equal(checkoutNavigations.length, 0);
+            },
+        );
+        await t.test(
+            'GET can restore matching amount without auto redirect',
+            async () => {
+                const created = {
+                    ...snapshot,
+                    autoRenew: true,
+                    amount: 12500,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+                const verified = {
+                    ...created,
+                    amount: 1000,
+                };
+
+                checkoutNavigations.length = 0;
+                await go({
+                    creation: created,
+                    checkout: verified,
+                    keepCheckoutTerms: true,
+                });
+                await business();
+                await agree();
+                await button('OK');
+                await contains('Continue payment');
+                assert.equal(checkoutNavigations.length, 0);
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Confirm payment conditions")',
+                    ),
+                    false,
+                );
+            },
+        );
+        await t.test(
+            'persisted amount mismatch stays blocked after the extra GET',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    autoRenew: true,
+                    amount: 12500,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                checkoutNavigations.length = 0;
+                await go({
+                    creation: order,
+                    checkout: order,
+                    keepCheckoutTerms: true,
+                });
+                await business();
+                await agree();
+                await button('OK');
+                await contains('Payment conditions differ');
+                await waitFor(
+                    () =>
+                        state.reads.filter(path => path === `checkout/${pending.orderId}`)
+                            .length >= 1,
+                    'verification GET',
+                );
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+                const reads = state.reads.filter(
+                    path => path === `checkout/${pending.orderId}`,
+                ).length;
+
+                await new Promise(resolve => {
+                    setTimeout(resolve, 1500);
+                });
+                assert.equal(
+                    state.reads.filter(path => path === `checkout/${pending.orderId}`)
+                        .length,
+                    reads,
+                );
+            },
+        );
+        await t.test(
+            'SSE autoRenew mismatch starts verification and blocks Continue',
+            async () => {
+                const created = {
+                    ...snapshot,
+                    autoRenew: true,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                checkoutNavigations.length = 0;
+                await go({ checkout: created }, '', {
+                    ...pending,
+                    autoRenew: true,
+                    confirmedPrice: 10,
+                });
+                await modal('Processing');
+                await contains('Continue payment');
+                state.checkout = { ...created, autoRenew: false };
+                state.events = `data: ${JSON.stringify(state.checkout)}\n\n`;
+                await send('Page.reload');
+                await modal('Processing');
+                await contains('Auto-renewal: off');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+            },
+        );
+        await t.test(
+            'restored autoRenew false order keeps original terms and blocks a true response',
             async () => {
                 const order = {
                     ...snapshot,
@@ -1508,24 +1855,252 @@ test(
                     checkoutUrl: 'https://checkout.example/pay',
                 };
 
-                await go({ creation: order, checkout: order });
+                checkoutNavigations.length = 0;
+                await go({ checkout: order, keepCheckoutTerms: true }, '', {
+                    ...pending,
+                    confirmedPrice: 10,
+                });
+                await modal('Processing');
+                await contains('Auto-renewal: on');
+                assert.equal((await saved()).autoRenew, false);
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+                await button('Confirm payment conditions');
+                await contains('Continue payment');
+                assert.equal(checkoutNavigations.length, 0);
+            },
+        );
+        await t.test(
+            'retry of an old autoRenew false attempt keeps the original request',
+            async () => {
+                const lost = { ...pending, orderId: null, confirmedPrice: 10 };
+
+                await go({ status: 0 }, '', lost);
+                await contains('Could not confirm checkout creation');
+                state.status = 202;
+                state.creation = {
+                    ...snapshot,
+                    autoRenew: false,
+                    checkoutUrl: null,
+                };
+                state.checkout = state.creation;
+                await button('Retry same payment');
+                await modal('Processing');
+                assert.equal(state.posts[0].autoRenew, false);
+                assert.equal((await saved()).autoRenew, false);
+                assert.equal((await saved()).requestId, pending.requestId);
+            },
+        );
+        await t.test(
+            'succeeded checkout is processed even when autoRenew differs',
+            async () => {
+                await go(
+                    {
+                        checkout: {
+                            ...snapshot,
+                            autoRenew: false,
+                            amount: 12500,
+                            status: 'succeeded',
+                        },
+                    },
+                    '',
+                    { ...pending, autoRenew: true, confirmedPrice: 10 },
+                );
+                await modal('Success');
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'simultaneous amount and autoRenew mismatch shows one confirmation',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    autoRenew: false,
+                    amount: 12500,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                checkoutNavigations.length = 0;
+                await go({
+                    creation: order,
+                    checkout: order,
+                    keepCheckoutTerms: true,
+                });
                 await business();
                 await agree();
+                await button('OK');
+                await contains('Payment conditions differ');
+                await contains('Auto-renewal: off');
+                assert.equal(
+                    await evaluate(
+                        '[...document.querySelectorAll("dialog[open] button")].filter(el => el.textContent.trim() === "Confirm payment conditions").length',
+                    ),
+                    1,
+                );
+                assert.equal(
+                    await evaluate('document.querySelectorAll("dialog[open]").length'),
+                    1,
+                );
+                assert.equal(checkoutNavigations.length, 0);
+            },
+        );
+        await t.test(
+            'fully unusable first history page still paginates to a valid page',
+            async () => {
+                const broken = Array.from({ length: 10 }, () => ({ broken: true }));
+
+                await go({
+                    purchases: [
+                        ...broken,
+                        { ...historyItem, orderId: 'ok-11', planName: 'Daily' },
+                    ],
+                });
+                await button('My payments');
+                await contains('Some payments could not be displayed');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("No payment history")',
+                    ),
+                    false,
+                );
+                assert.equal(await evaluate(`${rows}.length`), 1);
+                await click('[aria-label="Next page"]');
+                await contains('Daily');
+                await check(`${rows}.length === 1`, 'valid page after unusable rows');
+            },
+        );
+        await t.test(
+            'unusable middle history page does not roll back or loop',
+            async () => {
+                const good = index => ({
+                    ...historyItem,
+                    orderId: `ok-${index}`,
+                    planName: 'Daily',
+                    paidAt: `2026-01-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
+                });
+
+                await go({
+                    purchases: [
+                        ...Array.from({ length: 10 }, (_, index) => good(index)),
+                        ...Array.from({ length: 10 }, () => ({ broken: true })),
+                        good(20),
+                    ],
+                });
+                await button('My payments');
+                await check(`${rows}.length === 10`, 'first valid page');
+                await click('[aria-label="Next page"]');
+                await contains('Some payments could not be displayed');
+                await check(`${currentPage} === "2"`, 'stayed on unusable page');
+                const reads = state.pages.filter(row => row.path === 'purchases').length;
+
+                await new Promise(resolve => {
+                    setTimeout(resolve, 1500);
+                });
+                assert.equal(await evaluate(currentPage), '2');
+                assert.equal(
+                    state.pages.filter(row => row.path === 'purchases').length,
+                    reads,
+                );
+                await click('[aria-label="Next page"]');
+                await check(
+                    `${currentPage} === "3" && ${rows}.length === 1`,
+                    'last page',
+                );
+            },
+        );
+        await t.test(
+            'page size 100 keeps the page when the next-page probe fails',
+            async () => {
+                await go({
+                    purchases: Array.from({ length: 100 }, (_, index) => ({
+                        ...historyItem,
+                        orderId: `row-${index}`,
+                    })),
+                    failPurchaseProbe: true,
+                });
+                await button('My payments');
+                await click('[aria-label="Items per page"]');
+                await click('[role=option]:nth-child(5)');
+                await check(
+                    'document.querySelectorAll("tbody tr").length===100',
+                    'large page after probe error',
+                );
+                assert.equal(
+                    await evaluate(
+                        'document.querySelector("[aria-label^=Next]")?.disabled',
+                    ),
+                    false,
+                );
+            },
+        );
+        await t.test(
+            'a truly empty last history page returns to the previous page',
+            async () => {
+                await go({
+                    purchases: Array.from({ length: 10 }, (_, index) => ({
+                        ...historyItem,
+                        orderId: `only-${index}`,
+                    })),
+                });
+                await button('My payments');
+                await check(`${rows}.length === 10`, 'single full page');
+                assert.equal(
+                    await evaluate(
+                        'document.querySelector("[aria-label^=Next]")?.disabled',
+                    ),
+                    true,
+                );
+            },
+        );
+        await t.test(
+            'approved URL from the initial confirmed POST redirects once',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    amount: 5000,
+                    autoRenew: true,
+                    checkoutUrl: 'https://checkout.example/pay',
+                };
+
+                checkoutNavigations.length = 0;
+                checkoutSavedAtNav = null;
+                await go({ creation: order, checkout: order });
+                await business();
+                await plus();
+                await agree();
+                await evaluate(`(() => {
+                    const original = Storage.prototype.setItem;
+                    Storage.prototype.setItem = function setItem(key, value) {
+                        original.call(this, key, value);
+                        if (key === ${JSON.stringify(contextKey)})
+                            console.log('CHECKOUT_SAVED', value);
+                    };
+                })()`);
                 await button('OK');
                 await waitFor(() => state.posts.length === 1, 'checkout created');
                 assert.equal(state.posts[0].autoRenew, true);
                 assert.equal(state.posts[0].provider, 'stripe');
-                await waitFor(async () => {
-                    try {
-                        const href = await evaluate('location.href');
-
-                        // Headless may land on an error page if DNS fails; leaving
-                        // the app origin is enough to prove assign was invoked.
-                        return typeof href === 'string' && !href.startsWith(origin);
-                    } catch {
-                        return true;
-                    }
-                }, 'auto redirect after confirmed checkout');
+                assert.equal(state.posts[0].planId, 2);
+                assert.equal('price' in state.posts[0], false);
+                await waitFor(
+                    () => checkoutSavedAtNav?.orderId === pending.orderId,
+                    'orderId saved before redirect',
+                );
+                assert.equal(checkoutSavedAtNav?.confirmedPrice, 50);
+                await waitFor(
+                    () => checkoutNavigations[0] === 'https://checkout.example/pay',
+                    'exact Stripe checkout URL',
+                );
+                assert.deepEqual(checkoutNavigations, ['https://checkout.example/pay']);
+                await waitFor(
+                    () => evaluate('location.href === "https://checkout.example/pay"'),
+                    'landed on intercepted checkout URL',
+                );
+                assert.equal(checkoutNavigations.length, 1);
             },
         );
     },

@@ -316,14 +316,30 @@ test('unknown historical providers and currencies do not hide valid purchases', 
             amount: 42,
         },
         { ...historyItem, orderId: '', provider: 'stripe', currency: 'USD' },
+        { ...historyItem, orderId: 'blank', provider: '', planName: '', amount: 'x' },
+        {
+            ...historyItem,
+            orderId: 'nodate',
+            planName: undefined,
+            paidAt: 'not-a-date',
+        },
     ]);
     const rows = await paymentApi.getPurchases(options);
 
     assert.deepEqual(
-        rows.map(item => [item.orderId, item.provider, item.currency, item.amount]),
+        rows.map(item => [
+            item.orderId,
+            item.provider,
+            item.currency,
+            item.amount,
+            item.planName,
+            item.paidAt,
+        ]),
         [
-            ['ok', 'stripe', 'USD', 1000],
-            ['odd', 'paypal', 'EUR', 42],
+            ['ok', 'stripe', 'USD', 1000, 'Retired', historyItem.paidAt],
+            ['odd', 'paypal', 'EUR', 42, 'Retired', historyItem.paidAt],
+            ['blank', '', 'USD', null, '', historyItem.paidAt],
+            ['nodate', 'stripe', 'USD', 1000, '', null],
         ],
     );
 });
@@ -418,6 +434,7 @@ test('checkout validates all fields, provider and six statuses independently of 
         { provider: 'yookassa' },
         { status: 'processing' },
         { amount: null },
+        { amount: 10.5 },
         { paymentId: undefined },
         { currency: 'EUR' },
         { autoRenew: 'yes' },
@@ -575,6 +592,18 @@ test('snapshot rules protect links, terminal results and separate reconciliation
     assert.equal(checkoutDecision(verifying, linked, 'read'), 'accept');
     assert.equal(checkoutDecision(queued, linked, 'event'), 'accept');
     assert.equal(checkoutDecision(snapshot, linked, 'read'), 'accept');
+    assert.equal(
+        checkoutDecision(snapshot, { ...snapshot, autoRenew: true }, 'event'),
+        'verify',
+    );
+    assert.equal(
+        checkoutDecision(snapshot, { ...snapshot, amount: 12500 }, 'event'),
+        'verify',
+    );
+    assert.equal(
+        checkoutDecision(snapshot, { ...snapshot, autoRenew: true }, 'verification'),
+        'accept',
+    );
     assert.equal(
         checkoutDecision(queued, { ...linked, orderId: crypto.randomUUID() }, 'event'),
         'ignore',
