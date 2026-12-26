@@ -23,7 +23,7 @@ export const paymentColumns: TableColumn<Payment>[] = [
     {
         key: 'subscriptionType',
         title: 'Subscription Type',
-        render: payment => payment.planName,
+        render: payment => payment.planName.trim() || '—',
     },
     {
         key: 'paymentType',

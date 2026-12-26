@@ -4,7 +4,12 @@ export type Payment = {
     provider: string;
     paidAt: string | null;
     planName: string;
-    amount: number;
+    amount: number | null;
     currency: string;
 };
-export type MyPaymentsResponse = { items: Payment[]; hasNext: boolean };
+export type MyPaymentsResponse = {
+    items: Payment[];
+    hasNext: boolean;
+    rawCount: number;
+    omitted: number;
+};

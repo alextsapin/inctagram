@@ -38,7 +38,7 @@ export const MyPayments = (): React.JSX.Element => {
     useEffect(() => {
         if (
             data &&
-            !data.items.length &&
+            data.rawCount === 0 &&
             page > DEFAULT_PAGE &&
             !isFetching &&
             !isPlaceholderData
@@ -59,6 +59,9 @@ export const MyPayments = (): React.JSX.Element => {
     }
 
     const payments = data?.items ?? [];
+    const rawCount = data?.rawCount ?? 0;
+    const omitted = data?.omitted ?? 0;
+    const showPagination = !isLoading && (rawCount > 0 || payments.length > 0);
 
     return (
         <div className={css.wrapper}>
@@ -69,6 +72,12 @@ export const MyPayments = (): React.JSX.Element => {
                 message="Could not refresh payment history. Showing previously loaded data."
             />
             {receipts.failed && <p role="alert">Could not open receipt.</p>}
+            {omitted > 0 && (
+                <p role="status">
+                    Some payment records could not be displayed. You can still open other
+                    pages.
+                </p>
+            )}
             <Table
                 columns={[
                     ...paymentColumns,
@@ -78,7 +87,7 @@ export const MyPayments = (): React.JSX.Element => {
                         render: (payment: Payment) => (
                             <Button
                                 variant="text"
-                                disabled={receipts.pending}
+                                disabled={receipts.pending || !payment.orderId}
                                 onClick={() => receipts.open(payment.orderId)}
                             >
                                 {receipts.ids.includes(payment.orderId)
@@ -91,10 +100,14 @@ export const MyPayments = (): React.JSX.Element => {
                 rows={payments}
                 getRowKey={payment => payment.orderId}
                 isLoading={isLoading}
-                emptyText="No payment history"
+                emptyText={
+                    rawCount > 0
+                        ? 'Some payments could not be displayed'
+                        : 'No payment history'
+                }
             />
 
-            {!isLoading && payments.length > 0 && (
+            {showPagination && (
                 <Pagination
                     page={page}
                     pagesCount={isPlaceholderData || !data?.hasNext ? page : page + 1}

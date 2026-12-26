@@ -29,11 +29,14 @@ async function loadPage(
             signal,
             params: { limit: pageSize + 1, offset },
         });
-        const hasNext = rows.length > pageSize;
+        const pageRows = rows.slice(0, pageSize);
+        const items = paymentApi.mapPurchases(pageRows);
 
         return {
-            items: paymentApi.mapPurchases(rows.slice(0, pageSize)),
-            hasNext,
+            items,
+            hasNext: rows.length > pageSize,
+            rawCount: pageRows.length,
+            omitted: pageRows.length - items.length,
         };
     }
 
@@ -42,8 +45,13 @@ async function loadPage(
         params: { limit: pageSize, offset },
     });
     const items = paymentApi.mapPurchases(rows);
+    const current = {
+        items,
+        rawCount: rows.length,
+        omitted: rows.length - items.length,
+    };
 
-    if (rows.length < pageSize) return { items, hasNext: false };
+    if (rows.length < pageSize) return { ...current, hasNext: false };
 
     try {
         const hasNext = await paymentApi.hasMorePurchases({
@@ -51,12 +59,12 @@ async function loadPage(
             offset: offset + pageSize,
         });
 
-        return { items, hasNext };
+        return { ...current, hasNext };
     } catch (error) {
         if (signal.aborted || isCancel(error)) throw error;
 
         // Probe failure must not hide the current page; allow retry via next page.
-        return { items, hasNext: true };
+        return { ...current, hasNext: true };
     }
 }
 

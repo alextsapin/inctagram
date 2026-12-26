@@ -12,25 +12,16 @@ export function normalizePurchase(value: unknown): Payment | null {
     const row = value as Record<string, unknown>;
     const { orderId, provider, paidAt, planName, amount, currency } = row;
 
-    if (
-        typeof orderId !== 'string' ||
-        !orderId ||
-        typeof planName !== 'string' ||
-        typeof provider !== 'string' ||
-        !provider.trim() ||
-        typeof currency !== 'string' ||
-        !currency.trim() ||
-        typeof amount !== 'number' ||
-        !Number.isSafeInteger(amount)
-    )
+    if (typeof orderId !== 'string' || !orderId || ['.', '..'].includes(orderId))
         return null;
 
     return {
         orderId,
-        provider,
-        planName,
-        amount,
-        currency,
+        provider: typeof provider === 'string' ? provider : '',
+        planName: typeof planName === 'string' ? planName : '',
+        amount:
+            typeof amount === 'number' && Number.isSafeInteger(amount) ? amount : null,
+        currency: typeof currency === 'string' ? currency : '',
         paidAt:
             typeof paidAt === 'string' && Number.isFinite(Date.parse(paidAt))
                 ? paidAt
