@@ -8,7 +8,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
-import { checkoutTermsKey } from '../model/checkoutTerms';
+import { checkoutTermsKey, isExpectedYookassaRubleCharge } from '../model/checkoutTerms';
 import { useSubscriptionPayment } from '../model/PaymentProvider';
 import { providerConfigured } from '../model/paymentReturn';
 
@@ -26,7 +26,7 @@ const TermsAlert = ({ visible }: { visible: boolean }): React.JSX.Element | null
             <Alert
                 open
                 type="error"
-                message="Payment conditions differ from the confirmed plan. Review the amount and auto-renewal before continuing."
+                message="Payment conditions differ from the confirmed plan. Review the amount and auto-renewal before continuing. If you don't agree, close this window without paying."
                 onClose={() => setDismissed(true)}
             />
         </div>
@@ -154,6 +154,9 @@ export const PaymentResult = ({
         return payment.notice ? <p role="status">{payment.notice}</p> : null;
     }
     const pending = ['queued', 'pending', 'reconciliation_required'].includes(status);
+    const expectedRubles = Boolean(
+        payment.snapshot && isExpectedYookassaRubleCharge(checkout, payment.snapshot),
+    );
     const key = checkout.requestId + (pending ? 'processing' : status);
     const paid = status === 'succeeded';
     const { title, message, action } = resultText[status];
@@ -207,8 +210,14 @@ export const PaymentResult = ({
                                     payment.snapshot.orderId,
                                     payment.snapshot,
                                 )}
-                                visible={payment.termsDiffer}
+                                visible={payment.termsDiffer && !expectedRubles}
                             />
+                        )}
+                        {payment.termsDiffer && expectedRubles && (
+                            <p className={styles.hint} role="status">
+                                You will be charged in rubles. Please check the amount
+                                before continuing.
+                            </p>
                         )}
                         {payment.termsDiffer && payment.snapshot && (
                             <>

@@ -52,6 +52,18 @@ export function checkoutTermsDiffer(
     return amount === 'mismatch' || amount === 'currency';
 }
 
+export function isExpectedYookassaRubleCharge(
+    attempt: Pick<CheckoutContext, 'provider' | 'autoRenew'>,
+    snapshot: Pick<SubscriptionCheckoutDto, 'provider' | 'currency' | 'autoRenew'>,
+): boolean {
+    return (
+        attempt.provider === 'yookassa' &&
+        snapshot.provider === 'yookassa' &&
+        snapshot.currency === 'RUB' &&
+        snapshot.autoRenew === attempt.autoRenew
+    );
+}
+
 export function canAutoOpenCheckout(
     attempt: Pick<CheckoutContext, 'autoRenew' | 'confirmedPrice'>,
     snapshot: Pick<SubscriptionCheckoutDto, 'amount' | 'currency' | 'autoRenew'>,
