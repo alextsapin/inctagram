@@ -42,8 +42,16 @@ test(
             execFileSync(process.execPath, ['scripts/prepare-standalone.mjs']);
         const origin = `http://127.0.0.1:${port}`;
         const upstreamRequests = [];
+        let eventStream;
         const upstream = createServer((req, res) => {
             upstreamRequests.push({ path: req.url, auth: req.headers.authorization });
+            if (req.url.endsWith(`/events?orderId=${pending.orderId}`)) {
+                res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+                res.write(': connected\n\n');
+                eventStream = res;
+
+                return;
+            }
             if (req.url.endsWith('/events?orderId=order')) {
                 res.writeHead(200, { 'Content-Type': 'text/event-stream' });
                 res.write('data: hello\n\n');
@@ -203,6 +211,14 @@ test(
                 checkoutSavedAtNav = JSON.parse(args[1].value);
         });
         on('Fetch.requestPaused', event => {
+            if (
+                state.liveEvents &&
+                event.request.url.endsWith(`/events?orderId=${pending.orderId}`)
+            ) {
+                send('Fetch.continueRequest', { requestId: event.requestId });
+
+                return;
+            }
             if (event.request.url.endsWith('/auth/me') && event.request.method === 'GET')
                 meReads += 1;
             if (
@@ -289,6 +305,8 @@ test(
             );
         let generation = 0;
         const go = async (seed = {}, query = '', context = null) => {
+            eventStream?.end();
+            eventStream = undefined;
             reset();
             Object.assign(state, seed);
             generation += 1;
@@ -1527,6 +1545,379 @@ test(
                 } finally {
                     meStatus = 200;
                 }
+            },
+        );
+        const original = { ...snapshot, checkoutUrl: 'https://checkout.example/pay' };
+        const revised = { ...original, amount: 12500 };
+        const attempt = { ...pending, confirmedPrice: 10 };
+        const confirm = 'Confirm payment conditions';
+        const proceed = 'Continue payment';
+        const warning = 'Payment conditions differ';
+        const verifying = 'Verifying payment conditions';
+        const dialogText = "document.querySelector('dialog[open]')?.textContent";
+        const absent = async label => {
+            assert.equal(
+                await evaluate(`${dialogText}?.includes(${JSON.stringify(label)})`),
+                false,
+                label,
+            );
+        };
+        const emit = (...orders) =>
+            eventStream.write(
+                orders.map(order => `data: ${JSON.stringify(order)}\n\n`).join(''),
+            );
+        const openLive = async (autoRenew = false) => {
+            checkoutNavigations.length = 0;
+            await go({ checkout: { ...original, autoRenew }, liveEvents: true }, '', {
+                ...attempt,
+                autoRenew,
+            });
+            await contains(proceed);
+            await evaluate(
+                `window.previousPaymentAction = [...document.querySelectorAll('dialog[open] button')].find(el => el.textContent.trim() === '${proceed}'); void 0`,
+            );
+            await waitFor(() => eventStream, 'live SSE connection');
+            state.holdReads = true;
+        };
+        const heldRead = async () => {
+            await waitFor(() => state.heldReads.length, 'paused GET');
+            assert.equal(state.heldReads.length, 1);
+        };
+        const release = async (order, code = 200) => {
+            await heldRead();
+            await state.heldReads.shift()(order, code);
+        };
+        const blocked = async (posts = 0) => {
+            await heldRead();
+            await contains(verifying);
+            await absent(warning);
+            await absent('could not be opened safely');
+            await absent('Could not verify');
+            // Try all payment actions, including a status check while the GET is held.
+            await evaluate(`window.previousPaymentAction?.click();
+            document.querySelectorAll('dialog[open] button').forEach(el => {
+                if (['${proceed}', '${confirm}', 'Check status'].includes(el.textContent.trim())) el.click();
+            })`);
+            await absent(proceed);
+            await absent(confirm);
+            assert.equal(state.heldReads.length, 1);
+            assert.equal(state.posts.length, posts);
+            assert.deepEqual(checkoutNavigations, []);
+        };
+        const review = async order => {
+            await contains(warning);
+            await contains(`Auto-renewal: ${order.autoRenew ? 'on' : 'off'}`);
+            await check(
+                `${dialogText}?.includes(new Intl.NumberFormat(undefined, {style:'currency', currency:'${order.currency}'}).format(${order.amount}/100))`,
+                'actual amount and currency',
+            );
+            await contains(confirm);
+            await absent(proceed);
+            assert.deepEqual(checkoutNavigations, []);
+        };
+        const changedTerms = async (order, before = false) => {
+            await openLive(before);
+            emit(order);
+            await blocked();
+            await release(order);
+            await review(order);
+            await button(confirm);
+            await contains(proceed);
+            assert.equal(state.posts.length, 0);
+            assert.deepEqual(checkoutNavigations, []);
+        };
+
+        await t.test('live SSE amount change locks an open order during GET', () =>
+            changedTerms(revised),
+        );
+        await t.test('live SSE currency change locks the previous link', () =>
+            changedTerms({ ...original, currency: 'RUB' }),
+        );
+        await t.test('live SSE turns renewal on for a one-time order', () =>
+            changedTerms({ ...original, autoRenew: true }),
+        );
+        await t.test('live SSE turns renewal off for a recurring order', () =>
+            changedTerms(original, true),
+        );
+        await t.test('live SSE changes amount and renewal together', () =>
+            changedTerms({ ...revised, autoRenew: true }),
+        );
+        await t.test(
+            'a newer SSE conflict keeps the dialog locked between consecutive GETs',
+            async () => {
+                const newest = { ...revised, amount: 15000, autoRenew: true };
+
+                await openLive();
+                emit(revised, newest, newest);
+                await blocked();
+                await release(revised);
+                await blocked();
+                await release(newest);
+                await review(newest);
+                assert.equal(state.heldReads.length, 0);
+            },
+        );
+        await t.test(
+            'live SSE withdrawal and replacement require a verified link',
+            async () => {
+                await openLive();
+                emit(snapshot);
+                await blocked();
+                await release(snapshot);
+                await check(
+                    `!${dialogText}?.includes('${verifying}')`,
+                    'withdrawal verified',
+                );
+                await absent(proceed);
+                await absent(confirm);
+                const replacement = {
+                    ...original,
+                    checkoutUrl: 'https://checkout.example/new',
+                };
+
+                emit(replacement);
+                await blocked();
+                await release(replacement);
+                await contains(proceed);
+                assert.deepEqual(checkoutNavigations, []);
+                await button(proceed);
+                await waitFor(() => checkoutNavigations.length, 'manual navigation');
+                assert.deepEqual(checkoutNavigations, [replacement.checkoutUrl]);
+            },
+        );
+        await t.test(
+            'ordinary GET leaves actions available until it reports a conflict',
+            async () => {
+                await openLive();
+                await button('Check status');
+                await heldRead();
+                await contains(proceed);
+                await release(revised);
+                await blocked();
+                await button('Close');
+                await button('View payment status');
+                await modal('Processing');
+                await blocked();
+                await release(original);
+                await contains(proceed);
+                await absent(confirm);
+                assert.deepEqual(checkoutNavigations, []);
+            },
+        );
+        const mismatchedPost = async order => {
+            checkoutNavigations.length = 0;
+            await go({
+                creation: order,
+                checkout: order,
+                keepCheckoutTerms: true,
+                holdReads: true,
+                liveEvents: true,
+            });
+            await business();
+            await plus();
+            await agree();
+            await button('OK');
+            await blocked(1);
+            const context = await saved();
+
+            assert.equal(context.confirmedPrice, 50);
+            assert.equal(context.requestId, state.posts[0].requestId);
+            await release(order);
+            await review(order);
+            await button(confirm);
+            await contains(proceed);
+            assert.deepEqual(await saved(), context);
+            assert.equal(state.posts.length, 1);
+            assert.deepEqual(checkoutNavigations, []);
+        };
+
+        await t.test('POST changes $50 to $125 and cannot be confirmed before GET', () =>
+            mismatchedPost({ ...revised, autoRenew: true }),
+        );
+        await t.test('POST changes renewal and cannot be confirmed before GET', () =>
+            mismatchedPost({ ...original, amount: 5000 }),
+        );
+        await t.test(
+            'failed verification keeps the order locked until a successful retry',
+            async () => {
+                await openLive();
+                emit(revised);
+                await blocked();
+                await release({}, 500);
+                await contains('Could not verify payment conditions');
+                await absent(verifying);
+                await absent(proceed);
+                await absent(confirm);
+                assert.deepEqual(await saved(), attempt);
+                await button('Check status');
+                await blocked();
+                await release(revised);
+                await review(revised);
+                assert.deepEqual(await saved(), attempt);
+            },
+        );
+        await t.test(
+            'terminal SSE cancels pending verification and ignores the delayed GET',
+            async () => {
+                await openLive();
+                emit(revised);
+                await blocked();
+                emit({ ...original, status: 'canceled' });
+                await modal('Payment canceled');
+                await release(revised);
+                await absent(verifying);
+                await absent(confirm);
+                await absent(proceed);
+                await modal('Payment canceled');
+            },
+        );
+        await t.test(
+            'logout while verifying preserves the attempt and ignores a late GET',
+            async () => {
+                await openLive();
+                emit(revised);
+                await blocked();
+                await button('Close');
+                await click(
+                    'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
+                );
+                me = null;
+                try {
+                    await button('Yes');
+                    await check('location.pathname==="/sign-in"', 'signed out');
+                    await release(revised);
+                    assert.deepEqual(await saved(), attempt);
+                    assert.deepEqual(checkoutNavigations, []);
+                } finally {
+                    me = account;
+                }
+            },
+        );
+        await t.test(
+            'switching users during verification isolates the next session',
+            async () => {
+                await openLive();
+                emit(revised);
+                await blocked();
+                me = { ...account, userId: 'new-owner' };
+                try {
+                    await nextSessionRead();
+                    await check(
+                        '!document.querySelector("dialog[open]")',
+                        'old order closed',
+                    );
+                    await release(revised);
+                    await business();
+                    await agree();
+                    await modal('Create payment');
+                    await absent(verifying);
+                    await absent(proceed);
+                    await absent(confirm);
+                    assert.deepEqual(await saved(), attempt);
+                    assert.equal(state.posts.length, 0);
+                } finally {
+                    me = account;
+                }
+            },
+        );
+        const dismiss = 'dialog[open] [aria-label="Dismiss alert"]';
+        const checkWarningLayout = async width => {
+            await resize(width);
+            await check(
+                `(() => {
+                const dialog = document.querySelector('dialog[open]');
+                const alert = dialog.querySelector('[role=alert]');
+                const rect = alert.getBoundingClientRect();
+                const close = alert.querySelector('button').getBoundingClientRect();
+                const bounds = dialog.getBoundingClientRect();
+                return dialog.scrollWidth <= dialog.clientWidth &&
+                    [...dialog.querySelectorAll('button')].every(el => el.scrollHeight <= el.clientHeight) &&
+                    rect.left >= bounds.left && rect.right <= bounds.right &&
+                    close.bottom <= alert.querySelector('span').getBoundingClientRect().top &&
+                    [...dialog.querySelectorAll('p,button')].every(el => {
+                        const other = el.getBoundingClientRect();
+                        return alert.contains(el) || other.bottom <= rect.top || other.top >= rect.bottom;
+                    });
+            })()`,
+                'warning fits without covering controls',
+            );
+            await screenshot(`payment-conditions-${width}`);
+        };
+
+        await t.test(
+            'dismissal is independent of consent and resets on changed conditions',
+            async () => {
+                await openLive();
+                emit(revised);
+                await blocked();
+                await release(revised);
+                await review(revised);
+                try {
+                    await checkWarningLayout(1280);
+                    await checkWarningLayout(320);
+                    await click(dismiss);
+                    await check(
+                        `!${dialogText}?.includes('${warning}')`,
+                        'warning dismissed',
+                    );
+                } finally {
+                    await resize(1280);
+                }
+                await button('Close');
+                await button('View payment status');
+                await modal('Processing');
+                await absent(warning);
+                await absent(proceed);
+                await contains('Auto-renewal: off');
+                await contains('125.00');
+                await contains(confirm);
+                assert.deepEqual(checkoutNavigations, []);
+                const changed = { ...revised, autoRenew: true };
+
+                emit(changed);
+                await blocked();
+                await release(changed);
+                await review(changed);
+                await button(confirm);
+                await contains(proceed);
+                emit(revised);
+                await blocked();
+                await release(revised);
+                await review(revised);
+                emit(original);
+                await blocked();
+                await release(original);
+                await contains(proceed);
+                await absent(warning);
+                await absent(confirm);
+                assert.deepEqual(checkoutNavigations, []);
+            },
+        );
+        await t.test(
+            'a different order with the same conditions gets its own warning',
+            async () => {
+                await openLive();
+                emit(revised);
+                await blocked();
+                await release(revised);
+                await review(revised);
+                await click(dismiss);
+                await absent(warning);
+                const next = {
+                    ...attempt,
+                    requestId: crypto.randomUUID(),
+                    orderId: crypto.randomUUID(),
+                };
+                const order = { ...revised, orderId: next.orderId };
+
+                state.checkout = order;
+                state.holdReads = false;
+                await evaluate(`localStorage.setItem('${contextKey}', ${JSON.stringify(
+                    JSON.stringify({ ...next, userId: undefined }),
+                )});
+                window.dispatchEvent(new StorageEvent('storage', { key: '${contextKey}' }))`);
+                await contains(next.requestId);
+                await review(order);
             },
         );
         await t.test(

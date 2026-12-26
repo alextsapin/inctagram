@@ -714,6 +714,10 @@ const linked = checkoutUrl => ({ ...snapshot, checkoutUrl });
 async function linkMonitor(t) {
     const streams = streamFixture(t);
     const session = new AbortController();
+    const initial = linked(linkA);
+    const verification = [];
+    const usableAtRead = [];
+    let watch;
     const updates = [];
     const errors = [];
     const pendingGets = [];
@@ -722,6 +726,7 @@ async function linkMonitor(t) {
     const get = t.mock.method(subscriptionApi, 'getCheckout', async () => {
         const work = Promise.withResolvers();
 
+        if (watch) usableAtRead.push(watch.canUse(initial));
         pendingGets.push(work);
         active += 1;
         peak = Math.max(peak, active);
@@ -731,19 +736,21 @@ async function linkMonitor(t) {
             active -= 1;
         }
     });
-    const watch = monitorCheckout(
+
+    watch = monitorCheckout(
         pending,
         session.signal,
-        linked(linkA),
+        initial,
         value => updates.push(value),
         err => errors.push(err),
+        state => verification.push(state),
     );
     const reply = async value => {
         const next = pendingGets.shift();
 
         assert.ok(next, 'expected a checkout GET');
         if (value instanceof Error) next.reject(value);
-        else next.resolve(linked(value));
+        else next.resolve(value && typeof value === 'object' ? value : linked(value));
         await flush();
     };
     const emit = async (...links) => {
@@ -760,8 +767,95 @@ async function linkMonitor(t) {
     t.after(() => session.abort());
     await reply(linkA);
 
-    return { watch, streams, updates, errors, reply, emit, verify, get };
+    return {
+        watch,
+        streams,
+        updates,
+        errors,
+        reply,
+        emit,
+        verify,
+        get,
+        initial,
+        verification,
+        usableAtRead,
+        session,
+    };
 }
+
+test('a live guard rejects stale handlers before GET starts and throughout sequential term checks', async t => {
+    const {
+        initial,
+        streams,
+        watch,
+        updates,
+        reply,
+        verify,
+        get,
+        verification,
+        usableAtRead,
+    } = await linkMonitor(t);
+    const b = { ...initial, amount: 12500 };
+    const c = { ...b, autoRenew: true, checkoutUrl: linkC };
+
+    assert.equal(watch.canUse(initial), true);
+    streams[0].emit(b);
+    await flush();
+    streams[0].emit(c);
+    streams[0].emit(c);
+    await flush();
+    assert.equal(watch.read(), watch.read());
+    assert.equal(get.mock.callCount(), 2);
+    await reply(b);
+    assert.deepEqual(usableAtRead, [false, false]);
+    assert.deepEqual(updates, []);
+    assert.deepEqual(verification, ['checking']);
+    assert.equal(watch.canUse(initial), false);
+    await reply(c);
+    verify(linkC, 3);
+    assert.deepEqual(updates, [c]);
+    assert.deepEqual(verification, ['checking', 'idle']);
+    assert.equal(watch.canUse(initial), false);
+    assert.equal(watch.canUse(updates[0]), true);
+});
+
+test('invalid, stale and timed out checks stay blocked until a valid manual response', async t => {
+    const { initial, watch, reply, emit, verification, errors, verify } =
+        await linkMonitor(t);
+
+    await emit(linkB);
+    await reply({ ...initial, amount: -1 });
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(initial), false);
+    watch.read();
+    assert.equal(verification.at(-1), 'checking');
+    await reply({ ...initial, status: 'queued' });
+    assert.equal(verification.at(-1), 'failed');
+    watch.read();
+    await reply(new Error('timeout'));
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(initial), false);
+    assert.equal(errors.length, 3);
+    watch.read();
+    await reply(linkA);
+    assert.equal(verification.at(-1), 'idle');
+    assert.equal(watch.canUse(initial), true);
+    assert.equal(errors.at(-1), null);
+    verify(linkA, 5);
+});
+
+test('ending a session aborts verification and discards the queued candidate', async t => {
+    const { initial, watch, session, get, emit, reply, updates, verify } =
+        await linkMonitor(t);
+
+    await emit(linkB, linkC);
+    session.abort();
+    assert.equal(get.mock.calls[1].arguments[1].aborted, true);
+    await reply(linkB);
+    assert.equal(watch.canUse(initial), false);
+    assert.deepEqual(updates, []);
+    verify(linkA, 2);
+});
 
 [null, linkB].forEach(first => {
     test(`verification confirming A must not suppress a later B after ${first}`, async t => {
