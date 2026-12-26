@@ -85,7 +85,12 @@ export function monitorCheckout(
     };
 
     const pause = (error: Error): void => {
-        if (!current() || paused) return;
+        if (!current()) return;
+        if (paused) {
+            failed(error);
+
+            return;
+        }
         paused = true;
         queued = undefined;
         disconnect?.();
