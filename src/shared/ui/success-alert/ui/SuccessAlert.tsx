@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 
-import { usePathname } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -21,7 +20,6 @@ export const SuccessAlert = (): React.JSX.Element | null => {
     const dispatch = useDispatch();
     // Элемент, внутри которого рисуем сообщение: открытое окно или body
     const [container, setContainer] = useState<Element | null>(null);
-    const pathname = usePathname();
 
     // Сообщение закрывается само через 3 секунды
     useEffect(() => {
@@ -32,16 +30,28 @@ export const SuccessAlert = (): React.JSX.Element | null => {
         return (): void => clearTimeout(timer);
     }, [message, dispatch]);
 
-    // Открытое окно (<dialog>) лежит поверх всей страницы: сообщение под ним не видно
-    // и его крестик не нажать. Поэтому, если окно открыто, рисуем сообщение внутри
-    // последнего открытого окна, а если нет, то в body.
-    // Ищем заново при новом сообщении и после перехода: например, после Save Changes
-    // снова открывается окно поста
+    // Диалог может открыться без смены маршрута или исчезнуть вместе со страницей.
+    // Переносим портал только пока видно сообщение, не перезапуская таймер.
     useEffect(() => {
-        const openDialogs = document.querySelectorAll('dialog[open]');
+        if (message === null) return;
 
-        setContainer(openDialogs[openDialogs.length - 1] ?? document.body);
-    }, [message, pathname]);
+        const updateContainer = (): void => {
+            const dialogs = document.querySelectorAll('dialog:modal');
+
+            setContainer(dialogs[dialogs.length - 1] ?? document.body);
+        };
+
+        updateContainer();
+        const observer = new MutationObserver(updateContainer);
+
+        observer.observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributeFilter: ['open'],
+        });
+
+        return () => observer.disconnect();
+    }, [message]);
 
     // container равен null только до первого эффекта: на сервере document нет
     if (!container) return null;

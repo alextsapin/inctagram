@@ -22,14 +22,13 @@ const TermsAlert = ({ visible }: { visible: boolean }): React.JSX.Element | null
     if (!visible || dismissed) return null;
 
     return (
-        <div className={styles.warning}>
-            <Alert
-                open
-                type="error"
-                message="Payment conditions differ from the confirmed plan. Review the amount and auto-renewal before continuing. If you don't agree, close this window without paying."
-                onClose={() => setDismissed(true)}
-            />
-        </div>
+        <Alert
+            open
+            position="inline"
+            type="error"
+            message="Payment conditions differ from the confirmed plan. Review the amount and auto-renewal before continuing. If you don't agree, close this window without paying."
+            onClose={() => setDismissed(true)}
+        />
     );
 };
 

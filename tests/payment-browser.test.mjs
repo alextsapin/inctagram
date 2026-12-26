@@ -1866,6 +1866,9 @@ test(
                 const rect = alert.getBoundingClientRect();
                 const close = alert.querySelector('button').getBoundingClientRect();
                 const bounds = dialog.getBoundingClientRect();
+                for (let node = alert; node !== dialog; node = node.parentElement) {
+                    if (['absolute', 'fixed'].includes(getComputedStyle(node).position)) return false;
+                }
                 return dialog.scrollWidth <= dialog.clientWidth &&
                     [...dialog.querySelectorAll('button')].every(el => el.scrollHeight <= el.clientHeight) &&
                     rect.left >= bounds.left && rect.right <= bounds.right &&
@@ -1889,8 +1892,11 @@ test(
                 await release(revised);
                 await review(revised);
                 try {
-                    await checkWarningLayout(1280);
-                    await checkWarningLayout(320);
+                    await [1920, 1440, 1280, 1024, 768, 640, 375, 320].reduce(
+                        (previous, width) =>
+                            previous.then(() => checkWarningLayout(width)),
+                        Promise.resolve(),
+                    );
                     await click(dismiss);
                     await check(
                         `!${dialogText}?.includes('${warning}')`,
