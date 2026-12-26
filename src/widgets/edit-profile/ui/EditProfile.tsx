@@ -19,7 +19,6 @@ export const EditProfile = (): React.JSX.Element => {
     if (!profile) {
         return (
             <Alert
-                global
                 open
                 onClose={() => router.replace('/')}
                 type="error"

@@ -14,7 +14,7 @@ const LABELS: Record<AlertType, string> = {
 };
 
 type AlertProps = {
-    global?: boolean;
+    position?: 'fixed' | 'inline';
     open: boolean;
     onClose: () => void;
     type?: AlertType;
@@ -22,7 +22,7 @@ type AlertProps = {
 };
 
 export const Alert = ({
-    global = false,
+    position = 'fixed',
     open,
     onClose,
     type = 'error',
@@ -31,7 +31,10 @@ export const Alert = ({
     if (!open) return null;
 
     const alert = (
-        <div className={`${styles.alert} ${styles[type]}`} role="alert">
+        <div
+            className={`${styles.alert} ${styles[type]} ${styles[position]}`}
+            role="alert"
+        >
             <strong className={styles.label}>{LABELS[type]}</strong>
             <span className={styles.message}>{message}</span>
 
@@ -46,10 +49,10 @@ export const Alert = ({
         </div>
     );
 
-    if (!global) return <div className={styles.local}>{alert}</div>;
+    if (position === 'inline') return alert;
 
     return (
-        <Container className={styles.global} mobilePadding={false}>
+        <Container className={styles.position} mobilePadding={false}>
             {alert}
         </Container>
     );

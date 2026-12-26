@@ -124,15 +124,7 @@ export const EditPostPage = ({ postId, isModal }: Props): React.JSX.Element | nu
                 ? 'Failed to load user data'
                 : errorPost?.message || 'Failed to load post';
 
-        return (
-            <Alert
-                global
-                open
-                onClose={navigateToPost}
-                type="error"
-                message={errorText}
-            />
-        );
+        return <Alert open onClose={navigateToPost} type="error" message={errorText} />;
     }
 
     //  // Блокируем отображение формы для пользователей, которые не могут редактировать пост. (пока срабатывает useEffect)

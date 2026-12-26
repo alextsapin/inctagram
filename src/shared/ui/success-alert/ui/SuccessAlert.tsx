@@ -58,7 +58,6 @@ export const SuccessAlert = (): React.JSX.Element | null => {
 
     return createPortal(
         <Alert
-            global
             open={message !== null}
             onClose={() => dispatch(hideSuccess())}
             type="success"

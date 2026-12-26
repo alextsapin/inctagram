@@ -89,7 +89,6 @@ export const ProfileSettings = ({
     if (status === 'api-error' && !user) {
         return (
             <Alert
-                global
                 open
                 onClose={() => router.replace('/')}
                 type="error"

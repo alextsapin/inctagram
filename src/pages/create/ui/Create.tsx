@@ -39,7 +39,6 @@ export const Create = ({ isModal }: CreateProps): React.JSX.Element | null => {
         if (status === 'api-error') {
             return (
                 <Alert
-                    global
                     open
                     onClose={handleClose}
                     message={session.error.message || 'Failed to load user'}
