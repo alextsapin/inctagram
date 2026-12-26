@@ -221,7 +221,10 @@ export const PaymentResult = ({
                                     {checkout.requestId}
                                 </p>
                                 {!payment.termsReady && (
-                                    <Button onClick={payment.confirmTerms}>
+                                    <Button
+                                        className={styles.confirm}
+                                        onClick={payment.confirmTerms}
+                                    >
                                         Confirm payment conditions
                                     </Button>
                                 )}

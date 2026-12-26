@@ -22,3 +22,10 @@
     overflow-wrap: anywhere;
     margin-bottom: 12px;
 }
+
+button.confirm {
+    max-width: 100%;
+    min-height: 36px;
+    height: auto;
+    padding: 5px 12px;
+}
