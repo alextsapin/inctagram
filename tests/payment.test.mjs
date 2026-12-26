@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
     canAutoOpenCheckout,
     checkoutTermsDiffer,
+    isExpectedYookassaRubleCharge,
     compareCheckoutAmount,
     usdPriceToCents,
 } from '../src/features/manage-subscription/model/checkoutTerms.ts';
@@ -170,6 +171,34 @@ test('checkout amount comparison uses integer cents and rejects currency convers
         canAutoOpenCheckout(
             { autoRenew: true },
             { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        isExpectedYookassaRubleCharge(
+            { provider: 'yookassa', autoRenew: true },
+            { provider: 'yookassa', currency: 'RUB', autoRenew: true },
+        ),
+        true,
+    );
+    assert.equal(
+        isExpectedYookassaRubleCharge(
+            { provider: 'yookassa', autoRenew: true },
+            { provider: 'yookassa', currency: 'RUB', autoRenew: false },
+        ),
+        false,
+    );
+    assert.equal(
+        isExpectedYookassaRubleCharge(
+            { provider: 'stripe', autoRenew: true },
+            { provider: 'stripe', currency: 'RUB', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        isExpectedYookassaRubleCharge(
+            { provider: 'yookassa', autoRenew: true },
+            { provider: 'yookassa', currency: 'USD', autoRenew: true },
         ),
         false,
     );

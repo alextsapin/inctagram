@@ -6,6 +6,7 @@ import { after, test } from 'node:test';
 import { createElement } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError } from 'axios';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
@@ -947,4 +948,204 @@ test('a conflict during SSE reconnect is checked after the in-flight GET', async
     await reply(linkA);
     await reply(linkC);
     verify(linkC, 3);
+});
+
+const unauthorized = () =>
+    new AxiosError('Unauthorized', AxiosError.ERR_BAD_REQUEST, undefined, undefined, {
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: {},
+        config: {},
+        data: {},
+    });
+
+async function restoredMonitor(t, attempt = { ...pending, confirmedPrice: 10 }) {
+    const streams = streamFixture(t);
+
+    globalThis.localStorage.getItem = key =>
+        key.startsWith('inctagram:payment:v4:') ? JSON.stringify(attempt) : null;
+    const session = new AbortController();
+    const verification = [];
+    const updates = [];
+    const errors = [];
+    const pendingGets = [];
+    let active = 0;
+    let peak = 0;
+    const get = t.mock.method(subscriptionApi, 'getCheckout', async () => {
+        const work = Promise.withResolvers();
+
+        pendingGets.push(work);
+        active += 1;
+        peak = Math.max(peak, active);
+        try {
+            return await work.promise;
+        } finally {
+            active -= 1;
+        }
+    });
+
+    const watch = monitorCheckout(
+        attempt,
+        session.signal,
+        null,
+        value => updates.push(value),
+        err => errors.push(err),
+        state => verification.push(state),
+    );
+    const reply = async value => {
+        const next = pendingGets.shift();
+
+        assert.ok(next, 'expected a checkout GET');
+        if (value instanceof Error) next.reject(value);
+        else next.resolve(value);
+        await flush();
+    };
+    const emit = async event => {
+        streams.at(-1).emit(event);
+        await flush();
+    };
+
+    t.after(() => session.abort());
+    await flush();
+
+    return {
+        watch,
+        streams,
+        updates,
+        errors,
+        reply,
+        emit,
+        get,
+        verification,
+        peak,
+        session,
+    };
+}
+
+const restoredPay = 'https://checkout.example/pay';
+const restoredEvent = patch => ({
+    ...snapshot,
+    checkoutUrl: restoredPay,
+    ...patch,
+});
+
+test('a restored order accepts a matching first SSE without extra verification', async t => {
+    const { watch, emit, reply, get, verification, updates, peak } =
+        await restoredMonitor(t);
+    const event = restoredEvent();
+
+    assert.equal(get.mock.callCount(), 1);
+    await emit(event);
+    assert.deepEqual(verification, []);
+    assert.deepEqual(updates, [event]);
+    assert.equal(watch.canUse(updates[0]), true);
+    await reply(event);
+    assert.equal(get.mock.callCount(), 1);
+    assert.equal(peak, 1);
+    assert.equal(watch.canUse(updates[0]), true);
+});
+
+[
+    ['amount', { amount: 12500 }],
+    ['autoRenew', { autoRenew: true }],
+    ['currency', { currency: 'RUB' }],
+].forEach(([field, patch]) => {
+    test(`a restored order verifies the first SSE ${field} mismatch before payment`, async t => {
+        const { watch, emit, reply, get, verification, updates, peak } =
+            await restoredMonitor(t);
+        const event = restoredEvent(patch);
+
+        assert.equal(get.mock.callCount(), 1);
+        await emit(event);
+        assert.deepEqual(verification, ['checking']);
+        assert.deepEqual(updates, []);
+        assert.equal(watch.canUse(event), false);
+        assert.equal(get.mock.callCount(), 1);
+        await reply(event);
+        assert.deepEqual(updates, [event]);
+        assert.deepEqual(verification, ['checking', 'idle']);
+        assert.equal(watch.canUse(updates[0]), true);
+        assert.equal(get.mock.callCount(), 1);
+        assert.equal(peak, 1);
+    });
+});
+
+test('a restored order keeps payment blocked after a GET error until a manual retry', async t => {
+    const { watch, emit, reply, get, verification, updates, peak } =
+        await restoredMonitor(t);
+    const event = restoredEvent({ amount: 12500 });
+
+    await emit(event);
+    await reply(new Error('offline'));
+    assert.equal(verification.at(-1), 'checking');
+    assert.equal(get.mock.callCount(), 2);
+    await reply(new Error('offline'));
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(event), false);
+    assert.deepEqual(updates, []);
+    watch.read();
+    assert.equal(verification.at(-1), 'checking');
+    await reply(event);
+    assert.deepEqual(verification, ['checking', 'failed', 'checking', 'idle']);
+    assert.equal(watch.canUse(updates[0]), true);
+    assert.equal(peak, 1);
+});
+
+test('terminal SSE during restored verification is accepted without another GET', async t => {
+    const { emit, reply, get, verification, updates, streams } = await restoredMonitor(t);
+    const event = restoredEvent({ amount: 12500 });
+    const done = { ...snapshot, status: 'succeeded' };
+
+    await emit(event);
+    assert.deepEqual(verification, ['checking']);
+    streams[0].emit(done);
+    await flush();
+    assert.deepEqual(
+        updates.map(value => value.status),
+        ['succeeded'],
+    );
+    assert.equal(verification.at(-1), 'idle');
+    assert.equal(get.mock.callCount(), 1);
+    assert.equal(streams[0].signal.aborted, true);
+    await reply(event);
+    assert.equal(get.mock.callCount(), 1);
+    assert.deepEqual(
+        updates.map(value => value.status),
+        ['succeeded'],
+    );
+});
+
+test('repeated unauthorized verification failures recover after a successful GET', async t => {
+    const { watch, emit, reply, get, verification, updates, streams, peak } =
+        await restoredMonitor(t);
+    const event = restoredEvent({ amount: 12500, autoRenew: true });
+
+    await emit(event);
+    await reply(unauthorized());
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(event), false);
+    assert.equal(streams[0].signal.aborted, true);
+    watch.read();
+    assert.equal(verification.at(-1), 'checking');
+    assert.equal(streams.filter(stream => !stream.signal.aborted).length, 0);
+    await reply(unauthorized());
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(event), false);
+    assert.equal(streams.filter(stream => !stream.signal.aborted).length, 0);
+    watch.read();
+    assert.equal(verification.at(-1), 'checking');
+    await reply(event);
+    assert.deepEqual(verification, [
+        'checking',
+        'failed',
+        'checking',
+        'failed',
+        'checking',
+        'idle',
+    ]);
+    assert.deepEqual(updates, [event]);
+    assert.equal(watch.canUse(updates[0]), true);
+    assert.equal(get.mock.callCount(), 3);
+    assert.equal(peak, 1);
+    assert.equal(streams.filter(stream => !stream.signal.aborted).length, 1);
 });

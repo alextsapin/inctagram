@@ -1738,6 +1738,42 @@ test(
             mismatchedPost({ ...original, amount: 5000 }),
         );
         await t.test(
+            'restored order with a first conflicting SSE stays blocked until GET',
+            async () => {
+                const order = {
+                    ...original,
+                    amount: 12500,
+                    autoRenew: true,
+                };
+
+                checkoutNavigations.length = 0;
+                await go(
+                    {
+                        checkout: order,
+                        holdReads: true,
+                        liveEvents: true,
+                    },
+                    '',
+                    { ...pending, confirmedPrice: 10, autoRenew: false },
+                );
+                await modal('Processing');
+                await waitFor(() => eventStream, 'live SSE connection');
+                await heldRead();
+                emit(order);
+                await contains(verifying);
+                await absent(warning);
+                await absent(confirm);
+                await absent(proceed);
+                assert.equal(state.heldReads.length, 1);
+                await release(order);
+                await review(order);
+                assert.equal(checkoutNavigations.length, 0);
+                await button(confirm);
+                await contains(proceed);
+                assert.equal(checkoutNavigations.length, 0);
+            },
+        );
+        await t.test(
             'failed verification keeps the order locked until a successful retry',
             async () => {
                 await openLive();
@@ -1942,6 +1978,7 @@ test(
                 await button('OK');
                 await modal('Processing');
                 await contains('Payment conditions differ');
+                await contains("If you don't agree, close this window without paying.");
                 assert.equal(
                     await evaluate(
                         'document.body.textContent.includes("Continue payment")',
@@ -1982,7 +2019,69 @@ test(
                 await click('dialog[open] input');
                 await button('OK');
                 await modal('Processing');
+                await contains(
+                    'You will be charged in rubles. Please check the amount before continuing.',
+                );
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Payment conditions differ")',
+                    ),
+                    false,
+                );
+                assert.equal(
+                    await evaluate('document.body.textContent.includes("Error!")'),
+                    false,
+                );
+                await check(
+                    `${dialogText}?.includes(new Intl.NumberFormat(undefined, {style:'currency', currency:'RUB'}).format(5000))`,
+                    'actual ruble amount',
+                );
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment")',
+                    ),
+                    false,
+                );
+                assert.equal(checkoutNavigations.length, 0);
+                await button('Confirm payment conditions');
+                await contains('Continue payment');
+                assert.equal(checkoutNavigations.length, 0);
+            },
+        );
+        await t.test(
+            'YooKassa RUB with changed autoRenew keeps the red terms warning',
+            async () => {
+                const order = {
+                    ...snapshot,
+                    provider: 'yookassa',
+                    autoRenew: false,
+                    currency: 'RUB',
+                    amount: 500000,
+                    checkoutUrl: 'https://yoo.example/approved',
+                };
+
+                checkoutNavigations.length = 0;
+                await go({
+                    creation: order,
+                    checkout: order,
+                    keepCheckoutTerms: true,
+                });
+                await business();
+                await plus();
+                await click('button[aria-label="Pay with YooKassa"]');
+                await modal('Create payment');
+                await click('dialog[open] input');
+                await button('OK');
+                await modal('Processing');
                 await contains('Payment conditions differ');
+                await contains("If you don't agree, close this window without paying.");
+                await contains('Auto-renewal: off');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("You will be charged in rubles")',
+                    ),
+                    false,
+                );
                 assert.equal(checkoutNavigations.length, 0);
                 await button('Confirm payment conditions');
                 await contains('Continue payment');
