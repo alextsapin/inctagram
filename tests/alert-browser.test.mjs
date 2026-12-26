@@ -13,7 +13,7 @@ import { runNavigationInChromium, waitFor } from './run-navigation-in-chromium.m
 
 const chromium = process.env.LAYOUT_CHROMIUM_PATH;
 const images = process.env.ALERT_SCREENSHOT_DIR;
-const widths = [1920, 1440, 1280, 1024, 768, 375, 320];
+const widths = [1920, 1440, 1280, 1024, 768, 640, 375, 320];
 const profile = {
     userId: 'qa-1',
     username: 'tester',
@@ -55,10 +55,15 @@ const measure = selector => {
     const node = document.querySelector(selector);
     const rect = node.getBoundingClientRect();
     const header = document.querySelector('header > div');
+    const body = getComputedStyle(document.body);
     const logo = header.querySelector('img').getBoundingClientRect();
     const container = node.parentElement;
     const button = node.querySelector('button');
     const message = node.querySelector('span');
+    const label = node.querySelector('strong');
+    const logout = document.querySelector(
+        'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
+    );
     const nav = [...document.querySelectorAll('nav')].find(
         item => item.offsetHeight && getComputedStyle(item).position === 'fixed',
     );
@@ -75,15 +80,28 @@ const measure = selector => {
         right: rect.right,
         top: rect.top,
         bottom: rect.bottom,
-        start: logo.left,
+        start: header.getBoundingClientRect().left,
+        mobileStart: logo.left,
         end:
             header.getBoundingClientRect().right -
             parseFloat(getComputedStyle(header.firstElementChild).paddingRight),
         width: container.offsetWidth,
-        viewport: document.documentElement.clientWidth,
+        viewport:
+            document.body.clientWidth -
+            parseFloat(body.paddingLeft) -
+            parseFloat(body.paddingRight),
         position: getComputedStyle(container).position,
         navTop: nav?.getBoundingClientRect().top,
-        visible: hit(button) && hit(message) && hit(node.querySelector('strong')),
+        logoutRight: logout?.getBoundingClientRect().right,
+        visible: hit(button) && hit(message) && hit(label),
+        aligned: [label, button, button.querySelector('svg')].every(el => {
+            const box = el.getBoundingClientRect();
+
+            return (
+                box.top === message.getBoundingClientRect().top &&
+                box.height === parseFloat(getComputedStyle(message).lineHeight)
+            );
+        }),
         fits:
             document.documentElement.scrollWidth <=
                 document.documentElement.clientWidth &&
@@ -191,7 +209,8 @@ test(
 
             assert.equal(m.position, 'fixed');
             assert.equal(m.width, Math.min(1280, m.viewport));
-            assert.equal(m.left, m.start);
+            assert.equal(m.left, width >= 768 ? m.start + 173 : m.mobileStart);
+            assert.ok(m.aligned, JSON.stringify(m));
             assert.ok(
                 m.right <= m.end + 1 && m.top >= 0 && m.fits && m.visible,
                 JSON.stringify(m),
@@ -201,6 +220,12 @@ test(
                 assert.equal(m.bottom, m.navTop - 24);
             } else {
                 assert.equal(m.bottom, 850 - safe - 24);
+                if (signedIn) {
+                    assert.ok(
+                        m.logoutRight > 0 && m.logoutRight <= m.left,
+                        JSON.stringify(m),
+                    );
+                }
             }
 
             return m;
@@ -232,13 +257,20 @@ test(
             await check(`${notice}?.textContent.includes('Success!')`, 'saved settings');
         };
         const { css } = sass.compileString(
-            '@use "@/shared/styles/vars" as *; .sample {color:$color-danger-300}',
+            '@use "@/shared/styles/vars" as *; .sample {color:$color-danger-900}',
             sassOptions,
         );
         const danger = css.match(/color: ([^;]+)/)[1];
         const expected = await evaluate(
             `(()=>{const el=document.createElement('div');el.style.color='${danger}';return el.style.color})()`,
         );
+        const checkErrorColors = m => {
+            assert.equal(m.background, expected);
+            assert.equal(m.border, 'rgb(204, 20, 57)');
+            assert.equal(m.text, 'rgb(255, 255, 255)');
+            assert.equal(m.button, m.text);
+            assert.ok(contrast(luminance(m.text), luminance(m.background)) >= 4.5);
+        };
 
         const errors = async (group, authenticated) => {
             signedIn = authenticated;
@@ -261,14 +293,8 @@ test(
                     await evaluate('window.scrollTo(0,0)');
                     const m = await geometry(width);
 
-                    assert.equal(m.background, expected);
-                    [m.text, m.button].forEach(color =>
-                        assert.ok(
-                            contrast(luminance(color), luminance(m.background)) >= 4.5,
-                        ),
-                    );
-                    if (width === 1920 || width === 375)
-                        await screenshot(`${mode}-error-${width}`);
+                    checkErrorColors(m);
+                    await screenshot(`${mode}-error-${width}`);
                     await evaluate('window.scrollTo(0,300)');
                     await check('scrollY===300', 'scroll');
                     assert.deepEqual(await geometry(width), m);
@@ -292,12 +318,28 @@ test(
                     );
                 });
             }, Promise.resolve());
-            await send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } });
+            await send('Emulation.setSafeAreaInsetsOverride', {
+                insets: { top: 20, bottom: 34, left: 12, right: 8 },
+            });
             try {
-                await geometry(320, 34);
+                await evaluate(
+                    `${notice}.querySelector('span').textContent='Long message\\n'.repeat(100)`,
+                );
+                const tall = await geometry(320, 34);
+
+                assert.equal(tall.top, 20);
+                const message = `${notice}.querySelector('span')`;
+
+                await evaluate(`${message}.scrollTop = 100`);
+                assert.equal(await evaluate(`${message}.scrollTop`), 100);
             } finally {
+                await evaluate(
+                    `${notice}.querySelector('span').textContent=${JSON.stringify(
+                        original,
+                    )}`,
+                );
                 await send('Emulation.setSafeAreaInsetsOverride', {
-                    insets: { bottom: 0 },
+                    insets: { top: 0, bottom: 0, left: 0, right: 0 },
                 });
             }
             await pointer(close);
@@ -348,11 +390,14 @@ test(
 
             await openPhoto();
             await check(inside, 'alert in dialog');
-            await geometry(1440);
-            await screenshot('dialog-desktop');
+            await widths.reduce(async (previous, width) => {
+                await previous;
+                await resize(width);
+                await geometry(width);
+                if (width === 1440) await screenshot('dialog-desktop');
+                if (width === 375) await screenshot('dialog-mobile');
+            }, Promise.resolve());
             await resize(375);
-            await geometry(375);
-            await screenshot('dialog-mobile');
             await click(`${dialog}.querySelector('[aria-label="Close"]')`);
             await check(
                 `!${dialog} && !!document.querySelector('body > div > ${alertSelector}')`,
@@ -401,7 +446,7 @@ test(
             },
         );
         await t.test(
-            'local form error keeps its original colors and offsets',
+            'form errors use the same positioning and colors as page errors',
             async () => {
                 await send('Page.navigate', { url: `${origin}/profile/settings` });
                 await check('!!document.querySelector("#firstName")', 'profile');
@@ -410,19 +455,15 @@ test(
                 await click('document.querySelector("form button[type=submit]")');
                 await check(
                     `!!document.querySelector('form ${alertSelector}')`,
-                    'local error',
+                    'form error',
                 );
-                const m = await read();
-
-                assert.equal(m.left, 173);
-                assert.equal(m.background, 'rgb(102, 10, 29)');
-                assert.equal(m.border, 'rgb(204, 20, 57)');
-                assert.equal(m.text, 'rgb(255, 255, 255)');
-                assert.equal(m.button, m.text);
-                await resize(320);
-                assert.equal((await read()).left, 15);
+                await widths.reduce(async (previous, width) => {
+                    await previous;
+                    await resize(width);
+                    checkErrorColors(await geometry(width));
+                }, Promise.resolve());
                 await pointer(close);
-                await check(`!${notice}`, 'local dismissal');
+                await check(`!${notice}`, 'form error dismissal');
             },
         );
     },
