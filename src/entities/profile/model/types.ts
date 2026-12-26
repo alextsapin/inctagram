@@ -22,19 +22,7 @@ export type UpdateProfileDto = {
 // настроек, нужен токен. Дата рождения есть только здесь, в публичном профиле
 // её нет. Незаполненные поля приходят null. Описаны только поля, которые нужны
 // форме.
-export type OwnProfile = {
-    uid: string;
-    username: string;
-    firstName: string | null;
-    lastName: string | null;
-    // Дата без времени в формате 'dd.mm.yyyy', например '31.12.1995'
-    dateOfBirth: string | null;
-    country: string | null;
-    city: string | null;
-    // «About me»
-    aboutMe: string | null;
-    avatar: string | null;
-};
+export type OwnProfile = Profile & { dateOfBirth: string | null };
 
 // Ответ PUT /api/v1/profile/avatar. Форма подтверждена бэкендом 27-28.11.2026:
 // других полей нет.
@@ -56,4 +44,10 @@ export type Profile = {
     publications: number;
     // «About me».
     description: string | null;
+    accountType: 'personal' | 'business';
+    firstName: string | null;
+    lastName: string | null;
+    country: string | null;
+    city: string | null;
+    aboutMe: string | null;
 };

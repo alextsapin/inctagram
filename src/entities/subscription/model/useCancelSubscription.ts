@@ -3,22 +3,43 @@
 import {
     useMutation,
     useQueryClient,
+    type MutationKey,
     type UseMutationResult,
 } from '@tanstack/react-query';
 
 import { subscriptionQueryKeys } from '../api/queryKeys';
 import { subscriptionApi } from '../api/subscriptionApi';
 
-// Отмена подписки (POST /api/v1/billing/subscription/cancel).
-// ПОДТВЕРЖДЕНО: путь и сигнатура без id — мутация без аргументов.
-export const useCancelSubscription = (): UseMutationResult<void, Error, void> => {
+import { getCheckoutSessionSignal } from './checkoutContext';
+
+type Options = {
+    mutationKey?: MutationKey;
+    onSuccess?: (session: AbortSignal) => Promise<void>;
+};
+
+export const useCancelSubscription = ({
+    mutationKey,
+    onSuccess,
+}: Options = {}): UseMutationResult<void, Error, void, AbortSignal> => {
     const queryClient = useQueryClient();
+    const signal = getCheckoutSessionSignal();
 
     return useMutation({
-        mutationFn: () => subscriptionApi.cancelSubscription(),
-        onSuccess: () =>
-            queryClient.invalidateQueries({
-                queryKey: subscriptionQueryKeys.current(),
-            }),
+        mutationKey,
+        retry: false,
+        networkMode: 'always',
+        onMutate: () => signal,
+        mutationFn: () => subscriptionApi.cancelSubscription(signal),
+        onSuccess: async (_, __, session) => {
+            if (session.aborted) return;
+
+            await Promise.allSettled([
+                queryClient.invalidateQueries({
+                    queryKey: subscriptionQueryKeys.current(),
+                    refetchType: 'all',
+                }),
+                onSuccess?.(session),
+            ]);
+        },
     });
 };

@@ -1,0 +1,81 @@
+@use '@/shared/styles/vars' as *;
+@use '@/shared/styles/scroll' as *;
+
+.wrapper {
+    width: 100%;
+    overflow-x: auto;
+
+    @include contextual-scrollbar;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    border-spacing: 0;
+    background-color: $color-dark-700;
+    color: $color-light-100;
+    font-size: 14px;
+    line-height: 20px;
+
+    thead {
+        background-color: $color-dark-500;
+
+        th {
+            padding: 12px 20px;
+            color: $color-light-100;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        th:first-child {
+            border-top-left-radius: 2px;
+        }
+
+        th:last-child {
+            border-top-right-radius: 2px;
+        }
+    }
+
+    tbody {
+        tr {
+            border-bottom: 1px solid $color-dark-300;
+            transition: background-color 0.2s ease;
+
+            &:hover:not(.skeleton-row) {
+                background-color: $color-dark-500;
+            }
+
+            &:last-child {
+                border-bottom: none;
+            }
+        }
+
+        td {
+            padding: 14px 20px;
+            color: $color-light-100;
+            font-weight: 400;
+            white-space: nowrap;
+        }
+    }
+}
+
+// Skeleton
+.skeleton-row {
+    td {
+        height: 52px;
+    }
+}
+
+.skeleton-cell {
+    display: inline-block;
+    width: 100%;
+    max-width: 140px;
+    vertical-align: middle;
+}
+
+// Empty state
+.empty-cell {
+    height: 120px;
+    text-align: center;
+    vertical-align: middle;
+}

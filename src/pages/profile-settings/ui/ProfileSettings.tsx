@@ -10,6 +10,7 @@ import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, type TabOption } from '@/shared/ui/tabs';
 import { AccountManagement } from '@/widgets/account-management';
 import { EditProfile } from '@/widgets/edit-profile';
+import { MyPayments } from '@/widgets/my-payments';
 
 import css from './profile-settings.module.scss';
 
@@ -109,7 +110,7 @@ export const ProfileSettings = ({
             >
                 {activeTab === 'info' && user && <EditProfile />}
                 {activeTab === 'account' && <AccountManagement key={user?.userId} />}
-
+                {activeTab === 'payments' && <MyPayments key={user?.userId} />}
                 {/* остальные вкладки */}
             </Tabs>
         </div>

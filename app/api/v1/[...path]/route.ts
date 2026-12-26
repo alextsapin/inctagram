@@ -1,5 +1,25 @@
+import { HttpStatusCode } from 'axios';
+
 import { requestServerApi } from '@/shared/api/server';
 
+function safeReceipt(raw: string | null): string | null {
+    if (!raw) return null;
+    try {
+        const url = new URL(raw);
+        const origins = (process.env.BILLING_RECEIPT_ORIGINS ?? '')
+            .split(',')
+            .map(origin => origin.trim());
+
+        return url.protocol === 'https:' &&
+            !url.username &&
+            !url.password &&
+            origins.some(origin => !/\*/.test(origin) && origin === url.origin)
+            ? url.href
+            : null;
+    } catch {
+        return null;
+    }
+}
 const UPSTREAM_TIMEOUT_MS = 30_000;
 const METHODS_WITHOUT_BODY = new Set(['GET', 'HEAD']);
 const FORWARDED_REQUEST_HEADERS = [
@@ -79,6 +99,41 @@ const proxyApiRequest = async (
         const body = METHODS_WITHOUT_BODY.has(request.method)
             ? undefined
             : Buffer.from(await request.arrayBuffer());
+
+        const receipt =
+            request.method === 'GET' &&
+            /^\/api\/v1\/billing\/receipts\/[^/]+$/.test(upstreamUrl.pathname);
+
+        if (
+            receipt &&
+            (!request.headers.has('x-receipt-link') ||
+                !request.headers.get('authorization')?.startsWith('Bearer '))
+        )
+            return new Response(null, {
+                status: 401,
+                headers: { 'Cache-Control': 'no-store' },
+            });
+        if (
+            request.method === 'GET' &&
+            upstreamUrl.pathname === '/api/v1/billing/events'
+        ) {
+            const stream = await fetch(upstreamUrl, {
+                headers: createUpstreamHeaders(request),
+                signal: request.signal,
+                redirect: 'error',
+                cache: 'no-store',
+            });
+
+            return new Response(stream.body, {
+                status: stream.status,
+                headers: {
+                    'Content-Type':
+                        stream.headers.get('content-type') ?? 'application/octet-stream',
+                    'Cache-Control': 'private, no-store, no-transform',
+                    'X-Accel-Buffering': 'no',
+                },
+            });
+        }
         const signal = AbortSignal.any([
             request.signal,
             AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -90,11 +145,39 @@ const proxyApiRequest = async (
             signal,
         });
 
+        if (receipt) {
+            const location =
+                upstream.status === HttpStatusCode.Found
+                    ? safeReceipt(upstream.headers.get('location'))
+                    : null;
+
+            if (!location)
+                return new Response(null, {
+                    status:
+                        upstream.status >= HttpStatusCode.BadRequest
+                            ? upstream.status
+                            : HttpStatusCode.BadGateway,
+                    headers: { 'Cache-Control': 'private, no-store' },
+                });
+
+            return new Response(null, {
+                status: 204,
+                headers: {
+                    'X-Receipt-Link': location,
+                    'Cache-Control': 'private, no-store',
+                },
+            });
+        }
         const responseBody =
             upstream.body.byteLength > 0 ? Uint8Array.from(upstream.body).buffer : null;
 
+        const headers = createClientHeaders(upstream.headers, upstream.setCookies);
+
+        if (upstreamUrl.pathname.startsWith('/api/v1/billing/'))
+            headers.set('Cache-Control', 'private, no-store');
+
         return new Response(responseBody, {
-            headers: createClientHeaders(upstream.headers, upstream.setCookies),
+            headers,
             status: upstream.status,
             statusText: upstream.statusText,
         });

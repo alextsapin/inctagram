@@ -199,6 +199,8 @@ pipeline {
                         --sbom=false \
                         --build-arg "SITE_URL=$SITE_URL" \
                         --build-arg "SERVER_API_URL=${SERVER_API_URL:-}" \
+                        --build-arg "NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN=${NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN:-}" \
+                        --build-arg "NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN=${NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN:-}" \
                         --build-arg "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-}" \
                         --build-arg "NEXT_PUBLIC_CLIENT_IP_ENABLED=$NEXT_PUBLIC_CLIENT_IP_ENABLED" \
                         --build-arg "NEXT_PUBLIC_CLIENT_IP_HEADER=$NEXT_PUBLIC_CLIENT_IP_HEADER" \

@@ -608,6 +608,232 @@
         ]
       }
     },
+    "/api/v1/profile": {
+      "get": {
+        "operationId": "ProfileController_findOwn",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnProfileResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid access token and active account required"
+          },
+          "404": {
+            "description": "Profile not found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Own profile",
+        "tags": [
+          "profile"
+        ]
+      },
+      "put": {
+        "description": "Omitted fields are unchanged. Send null to clear avatar, aboutMe, country or city. A null username is ignored.",
+        "operationId": "ProfileController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Profile updated"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token is missing, invalid or expired"
+          },
+          "403": {
+            "description": "Email is not confirmed. After confirming, call POST /api/v1/auth/refresh to get a new access token"
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "409": {
+            "description": "Username is already taken"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update own profile",
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/api/v1/{username}/profile": {
+      "get": {
+        "description": "Public. Stub: subscriptions contain only the user themselves, followers is always 1.",
+        "operationId": "ProfileController_findOne",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "description": "Username, case-insensitive",
+            "schema": {
+              "example": "ivan_petrov",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found"
+          }
+        },
+        "summary": "User profile",
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/api/v1/profile/avatar": {
+      "delete": {
+        "description": "Removes the uploaded avatar from the profile. Both profile endpoints return null for avatar.",
+        "operationId": "ProfileController_deleteAvatar",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Avatar removed"
+          },
+          "401": {
+            "description": "Access token is missing, invalid or expired"
+          },
+          "403": {
+            "description": "Email is not confirmed. After confirming, call POST /api/v1/auth/refresh to get a new access token"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete own avatar",
+        "tags": [
+          "profile"
+        ]
+      },
+      "put": {
+        "description": "Stored as WebP: full size (profile page) and a small preview up to 256 px (comments, likes, post author). Replaces the previous avatar. Files are uploaded in the background: the URLs may return 404 for the first seconds.",
+        "operationId": "ProfileController_uploadAvatar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "avatar"
+                ],
+                "properties": {
+                  "avatar": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "image/jpeg, image/png or image/webp, up to 1 MB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file in the avatar field, or not a supported image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token is missing, invalid or expired"
+          },
+          "403": {
+            "description": "Email is not confirmed. After confirming, call POST /api/v1/auth/refresh to get a new access token"
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "413": {
+            "description": "Image is larger than 1 MB"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload own avatar",
+        "tags": [
+          "profile"
+        ]
+      }
+    },
     "/api/v1/auth/google": {
       "get": {
         "description": "Open via window.location, not fetch. The result comes back through the callback redirect.",
@@ -1021,18 +1247,136 @@
         ]
       }
     },
-    "/api/v1/{username}/profile": {
+    "/api/v1/billing/checkout": {
+      "post": {
+        "description": "Send provider or paymentMethodId. Set autoRenew to consent to recurring charges. The checkoutUrl may be null. Use GET /billing/events?orderId={orderId} to receive it.",
+        "operationId": "createCheckout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSubscriptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionCheckoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active account required"
+          },
+          "403": {
+            "description": "Confirmed email required"
+          },
+          "404": {
+            "description": "Business plan not found"
+          },
+          "409": {
+            "description": "Request expired or already used"
+          },
+          "429": {
+            "description": "Too many requests from this IP"
+          },
+          "503": {
+            "description": "Checkout unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start a Business subscription payment with Stripe or YooKassa",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/subscription": {
       "get": {
-        "description": "Public. Stub: subscriptions contain only the user themselves, followers is always 1.",
-        "operationId": "ProfileController_findOne",
+        "operationId": "getCurrentSubscription",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionStateDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active account required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My subscription",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/subscription/cancel": {
+      "post": {
+        "operationId": "cancelSubscription",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Automatic renewal disabled"
+          },
+          "401": {
+            "description": "Active account required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop automatic renewal and keep paid access",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/checkout/{orderId}": {
+      "get": {
+        "description": "During reconciliation_required keep polling this order. Do not start another payment.",
+        "operationId": "getCheckout",
         "parameters": [
           {
-            "name": "username",
+            "name": "orderId",
             "required": true,
             "in": "path",
-            "description": "Username, case-insensitive",
             "schema": {
-              "example": "ivan_petrov",
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -1043,52 +1387,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProfileResponseDto"
+                  "$ref": "#/components/schemas/SubscriptionCheckoutDto"
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid username",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorsMessagesDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "User not found"
-          }
-        },
-        "summary": "User profile",
-        "tags": [
-          "profile"
-        ]
-      }
-    },
-    "/api/v1/profile": {
-      "put": {
-        "description": "All fields are optional: absent ones are not changed. null clears avatar and description; null username is ignored.",
-        "operationId": "ProfileController_update",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateProfileDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Profile updated"
-          },
-          "400": {
-            "description": "Validation failed",
+            "description": "Invalid order ID",
             "content": {
               "application/json": {
                 "schema": {
@@ -1098,16 +1403,10 @@
             }
           },
           "401": {
-            "description": "Access token is missing, invalid or expired"
-          },
-          "403": {
-            "description": "Email is not confirmed. After confirming, call POST /api/v1/auth/refresh to get a new access token"
+            "description": "Access required"
           },
           "404": {
-            "description": "User not found"
-          },
-          "409": {
-            "description": "Username is already taken"
+            "description": "Order not found"
           }
         },
         "security": [
@@ -1115,9 +1414,551 @@
             "bearer": []
           }
         ],
-        "summary": "Update own profile",
+        "summary": "Get my checkout status",
         "tags": [
-          "profile"
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/events": {
+      "get": {
+        "description": "Bearer token required. Each data frame contains a checkout snapshot. Reconnect after 60 seconds while queued, pending or reconciliation_required.",
+        "operationId": "getPaymentEvents",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "JSON data frames: SubscriptionCheckoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid order ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access required"
+          },
+          "404": {
+            "description": "Order not found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stream my order updates (SSE)",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/webhooks/yookassa": {
+      "post": {
+        "description": "For YooKassa only. The payment is verified with the provider.",
+        "operationId": "YooKassaWebhookController_handle",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YooKassaWebhookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAcknowledgementDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid notification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this IP"
+          },
+          "503": {
+            "description": "Payment verification or processing failed"
+          }
+        },
+        "summary": "YooKassa payment.succeeded or payment.canceled notification",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/payments": {
+      "get": {
+        "operationId": "getMyPayments",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentHistoryDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active account required"
+          },
+          "503": {
+            "description": "Billing history unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My payment attempts, newest first",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/purchases": {
+      "get": {
+        "operationId": "BillingHistoryController_purchases",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentHistoryDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active account required"
+          },
+          "503": {
+            "description": "Billing history unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My paid subscriptions, newest first",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/receipts": {
+      "get": {
+        "description": "Use orderId to open GET /billing/receipts/{orderId}.",
+        "operationId": "BillingHistoryController_paymentReceipts",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentReceiptDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active account required"
+          },
+          "503": {
+            "description": "Billing history unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My payment receipts, newest first",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/receipts/{orderId}": {
+      "get": {
+        "operationId": "BillingHistoryController_paymentReceipt",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Location contains the payment page URL"
+          },
+          "400": {
+            "description": "Invalid order ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active account required"
+          },
+          "404": {
+            "description": "Paid order or receipt not found"
+          },
+          "503": {
+            "description": "Receipt unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open my payment receipt",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/fiscal-receipts": {
+      "get": {
+        "operationId": "BillingHistoryController_receipts",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptReferenceDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active account required"
+          },
+          "503": {
+            "description": "Billing history unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My registered fiscal receipts, newest first",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/fiscal-receipts/{receiptId}": {
+      "get": {
+        "operationId": "BillingHistoryController_receipt",
+        "parameters": [
+          {
+            "name": "receiptId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "rt-1da5c87d-0984-50e8-a7f3-8de646dd9ec9",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalReceiptDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid receipt ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsMessagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active account required"
+          },
+          "404": {
+            "description": "Receipt not found"
+          },
+          "503": {
+            "description": "Receipt unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get my fiscal receipt from YooKassa",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/plans": {
+      "get": {
+        "operationId": "getPlans",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlanResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog unavailable"
+          }
+        },
+        "summary": "List available subscription plans",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/payment-methods": {
+      "get": {
+        "operationId": "getPaymentMethods",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentMethodResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog unavailable"
+          }
+        },
+        "summary": "List available payment methods",
+        "tags": [
+          "Billing"
         ]
       }
     }
@@ -1166,6 +2007,18 @@
       "MeResponseDto": {
         "type": "object",
         "properties": {
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "business"
+            ]
+          },
+          "businessUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "userId": {
             "type": "string",
             "format": "uuid"
@@ -1183,6 +2036,8 @@
           }
         },
         "required": [
+          "accountType",
+          "businessUntil",
           "userId",
           "username",
           "email"
@@ -1439,6 +2294,262 @@
           "current"
         ]
       },
+      "OwnProfileResponseDto": {
+        "type": "object",
+        "properties": {
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "business"
+            ]
+          },
+          "uid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string",
+            "example": "ivan_petrov"
+          },
+          "avatar": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "description": "Full-size uploaded avatar URL or null if no avatar is uploaded"
+          },
+          "subscriptions": {
+            "description": "Ids of followed users. Stub: only the user themselves",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "followers": {
+            "type": "number",
+            "description": "Stub: always 1 (the user themselves)"
+          },
+          "publications": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 0,
+            "description": "Number of created posts"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "deprecated": true
+          },
+          "aboutMe": {
+            "type": "string",
+            "nullable": true,
+            "description": "About me"
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "country": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}$",
+            "example": "29.02.2000",
+            "description": "Date of birth in dd.mm.yyyy format"
+          }
+        },
+        "required": [
+          "accountType",
+          "uid",
+          "username",
+          "avatar",
+          "subscriptions",
+          "followers",
+          "publications",
+          "description",
+          "aboutMe",
+          "firstName",
+          "lastName",
+          "country",
+          "city",
+          "dateOfBirth"
+        ]
+      },
+      "ProfileResponseDto": {
+        "type": "object",
+        "properties": {
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "business"
+            ]
+          },
+          "uid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string",
+            "example": "ivan_petrov"
+          },
+          "avatar": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "description": "Full-size uploaded avatar URL or null if no avatar is uploaded"
+          },
+          "subscriptions": {
+            "description": "Ids of followed users. Stub: only the user themselves",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "followers": {
+            "type": "number",
+            "description": "Stub: always 1 (the user themselves)"
+          },
+          "publications": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 0,
+            "description": "Number of created posts"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "deprecated": true
+          },
+          "aboutMe": {
+            "type": "string",
+            "nullable": true,
+            "description": "About me"
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "country": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "accountType",
+          "uid",
+          "username",
+          "avatar",
+          "subscriptions",
+          "followers",
+          "publications",
+          "description",
+          "aboutMe",
+          "firstName",
+          "lastName",
+          "country",
+          "city"
+        ]
+      },
+      "UpdateProfileDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 6,
+            "maxLength": 30,
+            "pattern": "^[0-9A-Za-z_-]+$",
+            "description": "Unique case-insensitively. null or absent — not changed",
+            "example": "ivan_petrov"
+          },
+          "avatar": {
+            "type": "string",
+            "nullable": true,
+            "description": "Send null to remove the avatar. To upload one, use PUT /api/v1/profile/avatar"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "About me. null — clear, absent — not changed"
+          },
+          "aboutMe": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "About me. null clears it. Takes precedence over description."
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[A-Za-zА-Яа-яЁё]+$"
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[A-Za-zА-Яа-яЁё]+$"
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "pattern": "^[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}$",
+            "example": "29.02.2000",
+            "description": "Date of birth in dd.mm.yyyy format. Minimum age: 13."
+          }
+        }
+      },
+      "AvatarResponseDto": {
+        "type": "object",
+        "properties": {
+          "avatarUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Full-size avatar for the profile page"
+          },
+          "avatarPreviewUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Small avatar (up to 256 px) for comments, likes, post author"
+          }
+        },
+        "required": [
+          "avatarUrl",
+          "avatarPreviewUrl"
+        ]
+      },
       "PostPhotoResponseDto": {
         "type": "object",
         "properties": {
@@ -1654,82 +2765,439 @@
           "updatedAt"
         ]
       },
-      "ProfileResponseDto": {
+      "StartSubscriptionDto": {
         "type": "object",
         "properties": {
-          "uid": {
+          "provider": {
             "type": "string",
-            "format": "uuid"
+            "enum": [
+              "yookassa",
+              "stripe"
+            ],
+            "description": "Required unless paymentMethodId is supplied"
           },
-          "username": {
-            "type": "string",
-            "example": "ivan_petrov"
-          },
-          "avatar": {
-            "type": "string",
-            "nullable": true,
-            "description": "Avatar URL"
-          },
-          "subscriptions": {
-            "description": "Ids of followed users. Stub: only the user themselves",
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          "followers": {
+          "paymentMethodId": {
             "type": "number",
-            "description": "Stub: always 1 (the user themselves)"
+            "example": 2,
+            "description": "Legacy payment method ID"
           },
-          "publications": {
-            "type": "integer",
-            "minimum": 0,
-            "example": 0,
-            "description": "Number of created posts"
+          "autoRenew": {
+            "type": "boolean",
+            "default": false,
+            "description": "Consent to saving the payment method and renewing the plan."
           },
-          "description": {
+          "planId": {
+            "type": "number",
+            "example": 2,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "requestId": {
             "type": "string",
-            "nullable": true,
-            "description": "About me"
+            "format": "uuid",
+            "description": "One UUID per checkout attempt. Reuse on retry."
           }
         },
         "required": [
-          "uid",
-          "username",
-          "avatar",
-          "subscriptions",
-          "followers",
-          "publications",
-          "description"
+          "planId",
+          "requestId"
         ]
       },
-      "UpdateProfileDto": {
+      "SubscriptionCheckoutDto": {
         "type": "object",
         "properties": {
-          "username": {
+          "orderId": {
             "type": "string",
-            "nullable": true,
-            "minLength": 6,
-            "maxLength": 30,
-            "pattern": "^[0-9A-Za-z_-]+$",
-            "description": "Unique case-insensitively. null or absent — not changed",
-            "example": "ivan_petrov"
+            "format": "uuid"
           },
-          "avatar": {
+          "paymentId": {
             "type": "string",
-            "nullable": true,
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "reconciliation_required",
+              "pending",
+              "succeeded",
+              "canceled",
+              "failed"
+            ]
+          },
+          "autoRenew": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "yookassa",
+              "stripe"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "RUB",
+              "USD"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "description": "Minor currency units"
+          },
+          "checkoutUrl": {
+            "type": "string",
             "format": "uri",
-            "maxLength": 2048,
-            "description": "Avatar URL. null — remove, absent — not changed"
+            "nullable": true
+          }
+        },
+        "required": [
+          "orderId",
+          "paymentId",
+          "status",
+          "autoRenew",
+          "provider",
+          "currency",
+          "amount",
+          "checkoutUrl"
+        ]
+      },
+      "SubscriptionStateDto": {
+        "type": "object",
+        "properties": {
+          "autoRenew": {
+            "type": "boolean"
           },
-          "description": {
+          "businessUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "autoRenew",
+          "businessUntil"
+        ]
+      },
+      "YooKassaNotificationPayment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "22a1a2b3-000f-5000-9000-000000000001"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "YooKassaWebhookDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "notification"
+            ]
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "payment.canceled",
+              "payment.succeeded"
+            ]
+          },
+          "object": {
+            "$ref": "#/components/schemas/YooKassaNotificationPayment"
+          }
+        },
+        "required": [
+          "type",
+          "event",
+          "object"
+        ]
+      },
+      "WebhookAcknowledgementDto": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "accepted"
+        ]
+      },
+      "PaymentHistoryDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "yookassa",
+              "stripe"
+            ]
+          },
+          "paymentMethodId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Payment method ID from the current catalog"
+          },
+          "paymentId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 200,
-            "description": "About me. null — clear, absent — not changed"
+            "description": "Provider payment ID, when available"
+          },
+          "planId": {
+            "type": "number"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "description": "Minor currency units (RUB kopecks or USD cents)"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "RUB",
+              "USD"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "failed",
+              "reconciliation_required",
+              "unpaid",
+              "canceled",
+              "succeeded"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "test": {
+            "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "orderId",
+          "provider",
+          "paymentMethodId",
+          "paymentId",
+          "planId",
+          "planName",
+          "amount",
+          "currency",
+          "status",
+          "createdAt",
+          "paidAt",
+          "test"
+        ]
+      },
+      "PaymentReceiptDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "yookassa",
+              "stripe"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "description": "Minor currency units"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "RUB",
+              "USD"
+            ]
+          }
+        },
+        "required": [
+          "orderId",
+          "paidAt",
+          "provider",
+          "amount",
+          "currency"
+        ]
+      },
+      "ReceiptReferenceDto": {
+        "type": "object",
+        "properties": {
+          "receiptId": {
+            "type": "string"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "receiptId",
+          "registeredAt"
+        ]
+      },
+      "ReceiptItemDto": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "834.00"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "RUB"
+            ]
+          }
+        },
+        "required": [
+          "description",
+          "quantity",
+          "unitPrice",
+          "currency"
+        ]
+      },
+      "FiscalReceiptDto": {
+        "type": "object",
+        "properties": {
+          "receiptId": {
+            "type": "string"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "fiscalDocumentNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "fiscalStorageNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "fiscalAttribute": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptItemDto"
+            }
+          }
+        },
+        "required": [
+          "receiptId",
+          "registeredAt",
+          "paymentId",
+          "fiscalDocumentNumber",
+          "fiscalStorageNumber",
+          "fiscalAttribute",
+          "items"
+        ]
+      },
+      "PlanResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "Plus"
+          },
+          "price": {
+            "type": "number",
+            "example": 10,
+            "description": "Price in USD"
+          },
+          "expTime": {
+            "type": "string",
+            "enum": [
+              "PT5M",
+              "P1M",
+              "P3M",
+              "P1Y"
+            ],
+            "example": "P1M",
+            "description": "ISO 8601 duration from subscription start (UTC)"
+          },
+          "type": {
+            "type": "string",
+            "example": "business"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "price",
+          "expTime",
+          "type",
+          "createdAt"
+        ]
+      },
+      "PaymentMethodResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "method": {
+            "type": "string",
+            "example": "Stripe"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "method",
+          "createdAt"
+        ]
       }
     }
   }

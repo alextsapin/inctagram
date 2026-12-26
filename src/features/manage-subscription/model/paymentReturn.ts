@@ -1,10 +1,15 @@
 import type { PaymentMethod } from '@/entities/subscription';
 
-// Empty until the backend confirms provider-specific checkout origins.
 const providerOrigins: Record<PaymentMethod['provider'], readonly string[]> = {
-    STRIPE: [],
-    YOOKASSA: [],
+    stripe: [process.env.NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN ?? ''],
+    yookassa: [process.env.NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN ?? ''],
 };
+
+export function providerConfigured(provider: PaymentMethod['provider']): boolean {
+    const [origin] = providerOrigins[provider];
+
+    return !!origin && !/\*/.test(origin) && validateCheckoutUrl(origin, [origin]);
+}
 
 export function validateCheckoutUrl(raw: string, origins: readonly string[]): boolean {
     try {
@@ -14,39 +19,25 @@ export function validateCheckoutUrl(raw: string, origins: readonly string[]): bo
             url.protocol === 'https:' &&
             !url.username &&
             !url.password &&
-            origins.includes(url.origin)
+            origins.some(origin => origin === url.origin)
         );
     } catch {
         return false;
     }
 }
 
-export function redirectToCheckout(
-    raw: string,
+export function checkoutLink(
+    raw: string | null,
     provider: PaymentMethod['provider'],
-): boolean {
-    if (!validateCheckoutUrl(raw, providerOrigins[provider])) return false;
-    window.location.assign(raw);
-
-    return true;
+): string | null {
+    return raw &&
+        providerConfigured(provider) &&
+        validateCheckoutUrl(raw, providerOrigins[provider])
+        ? raw
+        : null;
 }
 
-export function consumePaymentReturn(
-    url: URL,
-    checkoutId?: string | null,
-): { href: string; cancelled: boolean; matched: boolean } | null {
-    if (
-        url.pathname !== '/profile/settings' ||
-        (!url.searchParams.has('payment') && !url.searchParams.has('checkoutId'))
-    )
-        return null;
-    const matched = Boolean(
-        checkoutId && url.searchParams.get('checkoutId') === checkoutId,
-    );
-    const cancelled = matched && url.searchParams.get('payment') === 'cancel';
-
-    url.searchParams.delete('payment');
-    url.searchParams.delete('checkoutId');
-
-    return { href: url.pathname + url.search + url.hash, cancelled, matched };
+// OpenAPI defines no callback parameters. Only the stored order can be reconciled.
+export function consumePaymentReturn(url: URL, orderId?: string | null): boolean {
+    return url.pathname === '/profile/settings' && !!orderId;
 }

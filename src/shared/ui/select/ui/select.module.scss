@@ -1,4 +1,5 @@
 @use 'sass:color';
+@use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
 .root {
@@ -93,6 +94,8 @@
         -1px -1px 2px color.change($color-dark-900, $alpha: 0.1),
         1px 1px 2px color.change($color-dark-900, $alpha: 0.1);
     list-style: none;
+
+    @include contextual-scrollbar;
 }
 
 .option {

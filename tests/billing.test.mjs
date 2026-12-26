@@ -1,19 +1,18 @@
 import assert from 'node:assert/strict';
-import { getEventListeners } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { after, afterEach, beforeEach, test } from 'node:test';
+import { after, test } from 'node:test';
 
+import { createElement } from 'react';
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError } from 'axios';
+import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
-const src = new URL('../src/', import.meta.url);
-const offlineApi = new URL(
-    'data:text/javascript,export const instance = new Proxy({}, { get() { throw Error("Unexpected HTTP call"); } });',
-);
-const queryOptions = new URL(
-    'data:text/javascript,export const useQuery = options => options;',
-);
+import { snapshot, pending, plan, methods, historyItem } from './fixtures/billing.mjs';
 
+const src = new URL('../src/', import.meta.url);
 // Load the real entity entry points with the app's TypeScript paths.
 const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -21,17 +20,13 @@ const hooks = registerHooks({
 
         if (!parent.href.startsWith(src.href)) return nextResolve(specifier, context);
 
-        if (specifier === '@/shared/api') {
-            return { url: offlineApi.href, shortCircuit: true };
-        }
-
-        if (
-            specifier === '@tanstack/react-query' &&
-            parent.pathname.endsWith('/useCheckoutStatus.ts')
-        ) {
-            return { url: queryOptions.href, shortCircuit: true };
-        }
-
+        if (specifier === '@/entities/subscription')
+            return {
+                url: new URL('entities/subscription/index.ts', src).href,
+                shortCircuit: true,
+            };
+        if (specifier === '@/shared/api')
+            return { url: new URL('shared/api/index.ts', src).href, shortCircuit: true };
         const target = specifier.startsWith('@/')
             ? new URL(specifier.slice(2), src)
             : new URL(specifier, parent);
@@ -64,819 +59,1093 @@ const hooks = registerHooks({
     },
 });
 
-const loadBilling = version => {
-    const search = version ? `?version=${version}` : '';
-
+const loadBilling = () => {
     return Promise.all([
-        import(new URL(`entities/subscription/index.ts${search}`, src)),
-        import(new URL(`entities/payment/index.ts${search}`, src)),
-        import(new URL(`shared/api/mocks/billing.ts${search}`, src)),
+        import(new URL(`entities/subscription/index.ts`, src)),
+        import(new URL(`entities/payment/index.ts`, src)),
     ]);
 };
 
 const [
     {
         subscriptionApi,
-        CheckoutCreationRejected,
+        parseCheckout,
+        checkoutDecision,
+        isTerminal,
         clearPaymentSession,
         enterBillingSession,
         getCheckoutSessionSignal,
         plansApi,
         paymentMethodsApi,
-        isMockCheckoutUrl,
-        subscribeToMockBillingEvents,
         subscriptionQueryKeys,
         planQueryKeys,
         paymentMethodQueryKeys,
-        useCheckoutStatus: readCheckoutQueryOptions,
+        useCancelSubscription,
     },
-    { paymentApi, paymentQueryKeys },
-    billing,
+    { paymentApi, paymentQueryKeys, formatPaymentType },
 ] = await loadBilling();
 
-const billingPrefix = 'inctagram:billing:';
-const stateKey = `${billingPrefix}state`;
-const now = Date.parse('2026-01-05T12:00:00Z');
-const networkDelay = 400;
-const day = 24 * 60 * 60 * 1000;
-const dto = { planId: 'weekly', paymentMethodId: 'stripe' };
-const page = { page: 1, pageSize: 10 };
-let storage;
-let storageBlocked;
-
-beforeEach(t => {
-    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now });
-    storage = new Map();
-    storageBlocked = false;
-
-    Object.defineProperty(globalThis, 'sessionStorage', {
-        configurable: true,
-        get() {
-            if (storageBlocked) throw new DOMException('Blocked', 'SecurityError');
-
-            return {
-                getItem: key => storage.get(key) ?? null,
-                setItem: (key, value) => storage.set(key, value),
-                removeItem: key => storage.delete(key),
-            };
-        },
+test('payment type labels map known providers and keep historical values', () => {
+    assert.equal(formatPaymentType('stripe'), 'Stripe');
+    assert.equal(formatPaymentType('yookassa'), 'YooKassa');
+    ['paypal', ' Legacy Gateway ', 'constructor'].forEach(value => {
+        assert.equal(formatPaymentType(value), value);
     });
 });
 
-afterEach(() => {
-    storageBlocked = false;
-    billing.clearBillingMocks();
-    Reflect.deleteProperty(globalThis, 'sessionStorage');
+test('missing, blank and malformed payment types have a safe label', () => {
+    assert.equal(formatPaymentType(), '—');
+    [null, '', '  ', 42, false, [], {}, Symbol('pay')].forEach(value => {
+        assert.equal(formatPaymentType(value), '—');
+    });
 });
 
-const seed = (key, value) => storage.set(`${billingPrefix}${key}`, JSON.stringify(value));
-const readState = () => JSON.parse(storage.get(stateKey));
-const seedNoSubscription = () =>
-    seed('state', { checkouts: {}, subscription: { subscription: null }, payments: [] });
-const subscription = (endsAt, changes = {}) => ({
-    id: 'subscription-fixture',
-    planId: 'weekly',
-    status: 'ACTIVE',
-    startsAt: new Date(now - day).toISOString(),
-    endsAt: new Date(endsAt).toISOString(),
-    nextPaymentAt: new Date(endsAt).toISOString(),
-    canCancel: true,
-    ...changes,
-});
+// Exercise the real mutation after its component has gone away.
+const cancellation = (client, onSuccess) => {
+    let mutation;
 
-const respond = (t, response) => {
-    t.mock.timers.tick(networkDelay);
+    const Probe = () => {
+        mutation = useCancelSubscription({ onSuccess });
 
-    return response;
+        return null;
+    };
+
+    renderToStaticMarkup(
+        createElement(QueryClientProvider, { client }, createElement(Probe)),
+    );
+
+    return mutation.mutateAsync;
 };
-const settle = async t => {
-    t.mock.timers.tick(billing.MOCK_PAYMENT_PROCESSING_MS);
-    await Promise.resolve();
-};
-const create = t => respond(t, subscriptionApi.createCheckout(dto));
-const status = (t, id) => respond(t, subscriptionApi.getCheckoutStatus(id));
-const current = t => respond(t, subscriptionApi.getCurrentSubscription());
-const payments = t => respond(t, paymentApi.getMyPayments(page));
-const cancel = t => respond(t, subscriptionApi.cancelSubscription());
 
-const testWithoutAbortSignalAny = (name, run) =>
-    test(name, async t => {
-        const any = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
-
-        Reflect.deleteProperty(AbortSignal, 'any');
-        t.after(() => {
-            if (any) Object.defineProperty(AbortSignal, 'any', any);
-        });
-        assert.equal(typeof AbortSignal.any, 'undefined');
-        await run(t);
+test('a rejected refresh cannot turn a successful cancellation into a failed POST', async t => {
+    const client = new QueryClient();
+    const currentKey = subscriptionQueryKeys.current();
+    const post = t.mock.method(subscriptionApi, 'cancelSubscription', async () => {});
+    const refresh = t.mock.fn(async () => {
+        throw new Error('Profile update failed');
     });
 
-testWithoutAbortSignalAny(
-    'an already aborted request cannot start checkout',
-    async () => {
-        const controller = new AbortController();
-
-        controller.abort();
-        await assert.rejects(
-            subscriptionApi.createCheckout(dto, 'aborted', controller.signal),
-            {
-                name: 'AbortError',
-            },
-        );
-        assert.equal(storage.has(stateKey), false);
-        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
-    },
-);
-
-testWithoutAbortSignalAny(
-    'request abort removes the listener and cancels the delayed write',
-    async sub => {
-        const controller = new AbortController();
-        const pending = subscriptionApi.createCheckout(
-            dto,
-            'request-abort',
-            controller.signal,
-        );
-        const rejected = assert.rejects(pending, { name: 'AbortError' });
-
-        assert.equal(getEventListeners(controller.signal, 'abort').length, 1);
-        controller.abort();
-        await rejected;
-        sub.mock.timers.tick(networkDelay);
-        assert.equal(storage.has(stateKey), false);
-        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
-    },
-);
-
-testWithoutAbortSignalAny(
-    'session abort cancels a request whose own signal is still active',
-    async sub => {
-        const controller = new AbortController();
-        const pending = subscriptionApi.createCheckout(
-            dto,
-            'session-abort',
-            controller.signal,
-        );
-        const rejected = assert.rejects(pending, { name: 'AbortError' });
-
-        clearPaymentSession();
-        await rejected;
-        sub.mock.timers.tick(networkDelay);
-        assert.equal(controller.signal.aborted, false);
-        assert.equal(storage.has(stateKey), false);
-        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
-    },
-);
-
-testWithoutAbortSignalAny(
-    'abort between timer completion and the write still rejects',
-    async sub => {
-        const controller = new AbortController();
-        const pending = subscriptionApi.createCheckout(
-            dto,
-            'late-abort',
-            controller.signal,
-        );
-        const rejected = assert.rejects(pending, { name: 'AbortError' });
-
-        sub.mock.timers.tick(networkDelay);
-        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
-        controller.abort();
-        await rejected;
-        assert.equal(storage.has(stateKey), false);
-    },
-);
-
-testWithoutAbortSignalAny(
-    'aborting after completion leaves the completed checkout intact',
-    async sub => {
-        seedNoSubscription();
-        const controller = new AbortController();
-        const result = await respond(
-            sub,
-            subscriptionApi.createCheckout(dto, 'completed', controller.signal),
-        );
-
-        assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
-        controller.abort();
-        assert.deepEqual(Object.keys(readState().checkouts), [result.checkoutId]);
-    },
-);
-
-testWithoutAbortSignalAny(
-    'repeated cleanup cancels old work and leaves the new session usable',
-    async sub => {
-        const oldSignal = getCheckoutSessionSignal();
-        const pending = subscriptionApi.createCheckout(dto, 'old-session', oldSignal);
-        const rejected = assert.rejects(pending, { name: 'AbortError' });
-
-        clearPaymentSession();
-        clearPaymentSession();
-        await rejected;
-        assert.equal(oldSignal.aborted, true);
-        assert.equal(getCheckoutSessionSignal().aborted, false);
-        seedNoSubscription();
-        const fresh = await respond(
-            sub,
-            subscriptionApi.createCheckout(
-                dto,
-                'fresh-session',
-                getCheckoutSessionSignal(),
-            ),
-        );
-
-        assert.deepEqual(Object.keys(readState().checkouts), [fresh.checkoutId]);
-    },
-);
-
-test('returns no subscription and allows purchase', async t => {
-    seedNoSubscription();
-
-    assert.deepEqual(await current(t), { subscription: null, canPurchase: true });
+    client.setQueryData(currentKey, { subscription: null });
+    client.setQueryData(paymentQueryKeys.all, []);
+    await cancellation(client, refresh)();
+    assert.equal(post.mock.callCount(), 1);
+    assert.equal(refresh.mock.callCount(), 1);
+    assert.ok(client.getQueryState(currentKey).isInvalidated);
+    assert.equal(client.getQueryState(paymentQueryKeys.all).isInvalidated, false);
 });
 
-test('returns the default active subscription and disables purchase', async t => {
-    const result = await current(t);
+test('a late POST success cannot invalidate a new session for the same user', async t => {
+    const client = new QueryClient();
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    const refresh = t.mock.fn();
 
-    assert.equal(result.subscription.status, 'ACTIVE');
-    assert.equal(result.canPurchase, false);
-});
+    t.mock.method(subscriptionApi, 'cancelSubscription', () => {
+        started.resolve();
 
-test('rejects checkout when the account already has an active subscription', async t => {
-    await assert.rejects(create(t), /Subscription purchase is not available/);
-    assert.deepEqual(readState().checkouts, {});
-});
+        return response.promise;
+    });
+    enterBillingSession('owner');
+    const pending = cancellation(client, refresh)();
 
-test('only one of two concurrent checkout requests succeeds', async t => {
-    seedNoSubscription();
-
-    const outcomes = await respond(
-        t,
-        Promise.allSettled([
-            subscriptionApi.createCheckout(dto),
-            subscriptionApi.createCheckout(dto),
-        ]),
-    );
-
-    assert.equal(outcomes[0].status, 'fulfilled');
-    assert.equal(outcomes[1].status, 'rejected');
-    assert.match(outcomes[1].reason.message, /already pending/);
-    assert.equal(Object.keys(readState().checkouts).length, 1);
-});
-
-test('checkout IDs are unique even when purchase attempts begin at the same time', async t => {
-    seedNoSubscription();
-
-    const plan = billing.MOCK_PLANS[0];
-    const method = billing.MOCK_PAYMENT_METHODS[0];
-    const startedAt = Date.now();
-    const first = billing.createBillingCheckout(plan, method, false);
-
-    await settle(t);
-    assert.equal(readState().checkouts[first].status, 'FAILED');
-
-    t.mock.timers.setTime(startedAt);
-    const second = billing.createBillingCheckout(plan, method, true);
-
-    assert.equal(Date.now(), startedAt);
-    assert.notEqual(first, second);
-    assert.deepEqual(Object.keys(readState().checkouts), [first, second]);
-});
-
-test('creates a checkoutUrl and reports initial PENDING', async t => {
-    seedNoSubscription();
-
-    const { checkoutId, checkoutUrl } = await create(t);
-
-    assert.equal(checkoutUrl, `/mock-checkout/${checkoutId}`);
-    assert.equal(isMockCheckoutUrl(checkoutUrl), true);
-    assert.deepEqual(await status(t, checkoutId), { status: 'PENDING' });
-});
-
-test('creates an active subscription and one payment without querying checkout status', async t => {
-    seedNoSubscription();
-
-    const { checkoutId } = await create(t);
-
-    await settle(t);
-
-    assert.equal((await current(t)).subscription.planId, 'weekly');
-    assert.equal((await payments(t)).totalCount, 1);
-    assert.deepEqual(await status(t, checkoutId), { status: 'PAID' });
-});
-
-test('failed payment leaves subscription and history empty and allows a successful retry', async t => {
-    seedNoSubscription();
-
-    const [plan] = billing.MOCK_PLANS;
-    const [method] = billing.MOCK_PAYMENT_METHODS;
-    const failed = billing.createBillingCheckout(plan, method, false);
-    const received = [];
-
-    subscribeToMockBillingEvents(event => received.push(event));
-
-    await settle(t);
-
-    assert.deepEqual(received, [
-        { type: 'payment.status.changed', checkoutId: failed, status: 'FAILED' },
-    ]);
-    assert.deepEqual(await status(t, failed), { status: 'FAILED' });
-    assert.deepEqual(await current(t), { subscription: null, canPurchase: true });
-    assert.equal((await payments(t)).totalCount, 0);
-
-    const retry = await create(t);
-
-    await settle(t);
-    assert.deepEqual(await status(t, retry.checkoutId), { status: 'PAID' });
-    assert.equal((await payments(t)).totalCount, 1);
-});
-
-test('a checkout can stay PENDING beyond 20 seconds while processing continues', async t => {
-    seedNoSubscription();
-
-    const { checkoutId } = await create(t);
-    const state = readState();
-
-    state.checkouts[checkoutId].settlesAt += 60_000;
-    seed('state', state);
-
-    t.mock.timers.tick(25_000);
-    assert.deepEqual(await status(t, checkoutId), { status: 'PENDING' });
-    assert.equal((await payments(t)).totalCount, 0);
-
-    t.mock.timers.tick(60_000);
-    assert.deepEqual(await status(t, checkoutId), { status: 'PAID' });
-});
-
-test('timer and repeated status requests share one settled subscription and payment', async t => {
-    seedNoSubscription();
-
-    const { checkoutId } = await create(t);
-
-    t.mock.timers.tick(billing.MOCK_PAYMENT_PROCESSING_MS - networkDelay);
-    const statuses = await respond(
-        t,
-        Promise.all([
-            subscriptionApi.getCheckoutStatus(checkoutId),
-            subscriptionApi.getCheckoutStatus(checkoutId),
-        ]),
-    );
-    const settled = await current(t);
-
-    assert.deepEqual(statuses, [{ status: 'PAID' }, { status: 'PAID' }]);
-    assert.deepEqual(await status(t, checkoutId), { status: 'PAID' });
-    assert.deepEqual(await current(t), settled);
-    assert.equal((await payments(t)).totalCount, 1);
-});
-
-test('completion cannot replace an existing subscription', async t => {
-    seedNoSubscription();
-
-    const { checkoutId } = await create(t);
-    const active = subscription(now + day);
-
-    billing.writeSubscriptionState({ subscription: active });
-    await settle(t);
-
-    assert.deepEqual(await status(t, checkoutId), { status: 'FAILED' });
-    assert.deepEqual(await current(t), { subscription: active, canPurchase: false });
-    assert.equal((await payments(t)).totalCount, 0);
-});
-
-test('captures price, currency, category, duration and provider before catalog changes', async t => {
-    seedNoSubscription();
-
-    const plan = { ...billing.MOCK_PLANS[1], price: 49.95, currency: 'EUR' };
-
-    billing.writePlans([plan]);
-    await create(t);
-
-    billing.writePlans([
-        {
-            ...plan,
-            subscriptionType: 'DAILY',
-            price: 7,
-            currency: 'RUB',
-            durationDays: 1,
-        },
-    ]);
-    billing.writePaymentMethods([
-        { id: 'stripe', provider: 'YOOKASSA', name: 'Changed' },
-    ]);
-    await settle(t);
-
-    const { subscription: active } = await current(t);
-    const [record] = (await payments(t)).items;
-
-    assert.equal(active.planId, plan.id);
+    await started.promise;
+    clearPaymentSession();
+    enterBillingSession('owner');
+    client.setQueryData(subscriptionQueryKeys.current(), { subscription: null });
+    response.resolve();
+    await pending;
+    assert.equal(refresh.mock.callCount(), 0);
     assert.equal(
-        Date.parse(active.endsAt) - Date.parse(active.startsAt),
-        plan.durationDays * day,
+        client.getQueryState(subscriptionQueryKeys.current()).isInvalidated,
+        false,
     );
-    assert.equal(record.subscriptionEndsAt, active.endsAt);
-    assert.equal(record.price, plan.price);
-    assert.equal(record.currency, plan.currency);
-    assert.equal(record.subscriptionType, plan.subscriptionType);
-    assert.equal(record.paymentType, 'STRIPE');
 });
 
-test('checkout completes after plan and payment method are removed', async t => {
-    seedNoSubscription();
+const { instance, setAccessToken } = await import(new URL('shared/api/index.ts', src));
+const { readEvents, observeCheckout } = await import(
+    new URL('features/manage-subscription/model/billingEvents.ts', src)
+);
 
-    const { checkoutId } = await create(t);
+const { monitorCheckout } = await import(
+    new URL('features/manage-subscription/model/checkoutMonitor.ts', src)
+);
 
-    billing.writePlans([]);
-    billing.writePaymentMethods([]);
-    await settle(t);
+after(() => hooks.deregister());
 
-    assert.deepEqual(await status(t, checkoutId), { status: 'PAID' });
-    assert.equal((await payments(t)).items[0].price, 50);
-});
+const response = (t, data, status = 200) => {
+    const calls = [];
+    const original = instance.defaults.adapter;
 
-test('cancels current subscription without ID and retains access until expiry', async t => {
-    const before = (await current(t)).subscription;
-
-    await cancel(t);
-    const after = await current(t);
-
-    assert.deepEqual(after, {
-        subscription: {
-            ...before,
-            status: 'CANCELLED',
-            nextPaymentAt: null,
-            canCancel: false,
-        },
-        canPurchase: false,
+    t.after(() => {
+        instance.defaults.adapter = original;
     });
-    await cancel(t);
-    assert.deepEqual(await current(t), after);
-    await assert.rejects(create(t), /Subscription purchase is not available/);
+    instance.defaults.adapter = async config => {
+        calls.push(config);
+
+        return { data, status, headers: {}, config };
+    };
+
+    return calls;
+};
+
+test('separate query keys for server resources', () => {
+    const keys = [
+        planQueryKeys.list(),
+        paymentMethodQueryKeys.list(),
+        subscriptionQueryKeys.current(),
+        paymentQueryKeys.purchases(),
+        paymentQueryKeys.receipts(),
+    ];
+
+    assert.equal(new Set(keys.map(JSON.stringify)).size, 5);
 });
+test('catalog accepts new periods, preserves units, drops unavailable plans', async t => {
+    const periods = ['PT5M', 'P1M', 'P3M', 'P1Y'];
+    const calls = response(t, [
+        ...periods.map((expTime, i) => ({ ...plan, id: i + 1, expTime })),
+        { ...plan, id: 8, type: 'personal' },
+    ]);
+    const { items } = await plansApi.getPlans();
 
-test('cancel without a subscription fails without creating demo data', async t => {
-    await assert.rejects(cancel(t), /Subscription cannot be cancelled/);
-    assert.equal(storage.has(stateKey), false);
+    assert.deepEqual(
+        items.map(item => item.expTime),
+        periods,
+    );
+    assert.equal(items[0].price, plan.price);
+    assert.equal(calls[0].url, '/api/v1/billing/plans');
 });
+test('providers have no plan filter and reject unsupported or disabled entries', async t => {
+    const calls = response(t, [...methods, { id: 5, method: 'stripe.exe' }]);
 
-test('cancel fails if the subscription cannot be cancelled', async t => {
-    const active = subscription(now + day, { canCancel: false });
-
-    seed('subscription', { subscription: active });
-
-    await assert.rejects(cancel(t), /Subscription cannot be cancelled/);
-    assert.deepEqual((await current(t)).subscription, active);
+    assert.deepEqual(
+        (await paymentMethodsApi.getPaymentMethods()).items.map(item => item.provider),
+        ['stripe', 'yookassa'],
+    );
+    assert.equal(calls[0].url, '/api/v1/billing/payment-methods');
+    assert.equal(calls[0].params, undefined);
 });
-
-test('expired subscription returns null and allows a fresh purchase', async t => {
-    seed('subscription', { subscription: subscription(now) });
-
-    assert.deepEqual(await current(t), { subscription: null, canPurchase: true });
-    assert.ok((await create(t)).checkoutId);
+test('the Russian catalog name maps to the YooKassa payment button', async t => {
+    response(t, [{ id: 2, method: 'ЮКасса' }]);
+    assert.deepEqual((await paymentMethodsApi.getPaymentMethods()).items, [
+        { id: 2, provider: 'yookassa', name: 'YooKassa' },
+    ]);
 });
+test('unknown account capabilities never authorize purchases', async t => {
+    response(t, { userId: 'owner' });
+    await assert.rejects(subscriptionApi.getCurrentSubscription());
+});
+test('creation sends exactly four fields and never interprets request ID as order ID', async t => {
+    const dto = {
+        planId: 2,
+        provider: 'stripe',
+        autoRenew: true,
+        requestId: crypto.randomUUID(),
+    };
+    const calls = response(t, snapshot, 202);
 
-['ACTIVE', 'CANCELLED'].forEach(subscriptionStatus => {
-    test(`cannot cancel an expired ${subscriptionStatus} subscription before reading it`, async t => {
-        seed('subscription', {
-            subscription: subscription(now, { status: subscriptionStatus }),
+    assert.equal(
+        (
+            await subscriptionApi.createCheckout(
+                { ...dto, test: true, paymentMethodId: 2 },
+                getCheckoutSessionSignal(),
+            )
+        ).orderId,
+        snapshot.orderId,
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, '/api/v1/billing/checkout');
+    assert.deepEqual(JSON.parse(calls[0].data), dto);
+});
+test('POST uses no ID or body and accepts empty success', async t => {
+    const calls = response(t, '', 204);
+
+    await subscriptionApi.cancelSubscription(getCheckoutSessionSignal());
+    assert.equal(calls[0].url, '/api/v1/billing/subscription/cancel');
+    assert.equal(calls[0].method, 'post');
+    assert.equal(calls[0].data, undefined);
+});
+const options = { signal: new AbortController().signal };
+
+test('purchases use paidAt only and preserve historical currency, amount and plan', async t => {
+    const row = {
+        ...historyItem,
+        provider: 'stripe',
+        amount: 1000,
+        planName: 'Retired',
+        currency: 'USD',
+        createdAt: '2099-12-01',
+    };
+    const calls = response(t, [
+        { ...row, orderId: 'a', paidAt: null },
+        { ...row, orderId: 'b', paidAt: '2026-01-01' },
+        { ...row, orderId: 'c', paidAt: '2026-02-01' },
+    ]);
+    const rows = await paymentApi.getPurchases(options);
+
+    assert.deepEqual(
+        rows.map(item => item.orderId),
+        ['c', 'b', 'a'],
+    );
+    assert.equal(rows[2].paidAt, null);
+    assert.equal(rows[0].amount, 1000);
+    assert.equal(rows[0].planName, 'Retired');
+    assert.equal(calls[0].url, '/api/v1/billing/purchases');
+    assert.equal(calls[0].params, undefined);
+});
+test('aborted billing reads never reach transport', async t => {
+    const calls = response(t, []);
+    const signal = AbortSignal.abort();
+
+    await Promise.all(
+        [
+            plansApi.getPlans,
+            paymentMethodsApi.getPaymentMethods,
+            paymentApi.getPurchases,
+            paymentApi.getReceipts,
+        ].map(fn => assert.rejects(fn({ signal }))),
+    );
+    assert.equal(calls.length, 0);
+});
+test('unknown historical providers and currencies do not hide valid purchases', async t => {
+    response(t, [
+        { ...historyItem, orderId: 'ok', provider: 'stripe', currency: 'USD' },
+        {
+            ...historyItem,
+            orderId: 'odd',
+            provider: 'paypal',
+            currency: 'EUR',
+            amount: 42,
+        },
+        { ...historyItem, orderId: '', provider: 'stripe', currency: 'USD' },
+        { ...historyItem, orderId: 'blank', provider: '', planName: '', amount: 'x' },
+        {
+            ...historyItem,
+            orderId: 'nodate',
+            planName: undefined,
+            paidAt: 'not-a-date',
+        },
+    ]);
+    const rows = await paymentApi.getPurchases(options);
+
+    assert.deepEqual(
+        rows.map(item => [
+            item.orderId,
+            item.provider,
+            item.currency,
+            item.amount,
+            item.planName,
+            item.paidAt,
+        ]),
+        [
+            ['ok', 'stripe', 'USD', 1000, 'Retired', historyItem.paidAt],
+            ['odd', 'paypal', 'EUR', 42, 'Retired', historyItem.paidAt],
+            ['blank', '', 'USD', null, '', historyItem.paidAt],
+            ['nodate', 'stripe', 'USD', 1000, '', null],
+        ],
+    );
+});
+test('hasMorePurchases probes without requiring a normalized payment row', async t => {
+    const calls = response(t, [{ broken: true }]);
+
+    assert.equal(await paymentApi.hasMorePurchases({ ...options, offset: 10 }), true);
+    assert.deepEqual(calls[0].params, { limit: 1, offset: 10 });
+});
+test('SSE handles split CRLF, multiple data lines, comments and other orders', async () => {
+    const events = [
+        ':heartbeat\n\nevent: update\r',
+        '\ndata: {"orderId":\r\ndata: "a"}\r\n\r\n',
+        'data: {"orderId":"foreign"}\n\ndata: ok\n\ndata: partial',
+    ];
+    const stream = new ReadableStream({
+        start(controller) {
+            events.forEach(value => controller.enqueue(new TextEncoder().encode(value)));
+            controller.close();
+        },
+    });
+    let count = 0;
+
+    await readEvents(stream, 'a', () => {
+        count += 1;
+    });
+    assert.equal(count, 1);
+});
+test('SSE reconnects sequentially and abort cancels the next reconnect without AbortSignal.any', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    setAccessToken('test');
+    const urls = [];
+    const session = new AbortController();
+
+    t.mock.method(instance, 'get', async (url, config) => {
+        assert.equal(config.headers.Authorization, 'Bearer test');
+        urls.push(url);
+
+        return {
+            headers: { 'content-type': 'text/event-stream' },
+            data: new ReadableStream({
+                start(controller) {
+                    controller.close();
+                },
+            }),
+        };
+    });
+    let reads = 0;
+    const stop = observeCheckout(
+        'id/x',
+        () => {},
+        () => {
+            reads += 1;
+        },
+        session.signal,
+    );
+    const flush = () =>
+        new Promise(resolve => {
+            setImmediate(resolve);
         });
 
-        await assert.rejects(cancel(t), /Subscription cannot be cancelled/);
-        assert.equal(storage.has(stateKey), false);
+    await flush();
+    assert.deepEqual(urls, ['/api/v1/billing/events?orderId=id%2Fx']);
+    t.mock.timers.tick(2000);
+    await flush();
+    assert.equal(reads, 1);
+    t.mock.timers.tick(2000);
+    assert.equal(urls.length, 2);
+    session.abort();
+    t.mock.timers.tick(60000);
+    stop();
+    assert.equal(urls.length, 2);
+});
+
+test('checkout validates all fields, provider and six statuses independently of history', () => {
+    [
+        'queued',
+        'pending',
+        'reconciliation_required',
+        'succeeded',
+        'failed',
+        'canceled',
+    ].forEach(status => {
+        assert.equal(parseCheckout({ ...snapshot, status }, pending).status, status);
+        assert.equal(
+            isTerminal(status),
+            ['succeeded', 'failed', 'canceled'].includes(status),
+        );
     });
-});
-
-test('empty plans are preserved and checkout rejects an unavailable plan', async t => {
-    seed('plans', []);
-    assert.deepEqual(await respond(t, plansApi.getPlans()), { items: [] });
-    await assert.rejects(create(t), /Unknown plan/);
-});
-
-test('empty payment methods are preserved and checkout rejects an unavailable method', async t => {
-    seed('payment-methods', []);
-    assert.deepEqual(await respond(t, paymentMethodsApi.getPaymentMethods()), {
-        items: [],
+    [
+        { orderId: crypto.randomUUID() },
+        { provider: 'yookassa' },
+        { status: 'processing' },
+        { amount: null },
+        { amount: 10.5 },
+        { paymentId: undefined },
+        { currency: 'EUR' },
+        { autoRenew: 'yes' },
+        { checkoutUrl: undefined },
+    ].forEach(change => {
+        assert.equal(parseCheckout({ ...snapshot, ...change }, pending), null);
     });
-    await assert.rejects(create(t), /Unknown payment method/);
-});
-
-test('empty payment history preserves pagination DTO', async t => {
-    seed('payments', []);
-    assert.deepEqual(await payments(t), {
-        items: [],
-        page: 1,
-        pageSize: 10,
-        pagesCount: 0,
-        totalCount: 0,
-    });
-});
-
-test('checkout status handles AbortSignal before and during the request', async t => {
-    seedNoSubscription();
-
-    const { checkoutId } = await create(t);
-    const controller = new AbortController();
-    const request = subscriptionApi.getCheckoutStatus(checkoutId, controller.signal);
-
-    controller.abort();
-
-    await assert.rejects(request, { name: 'AbortError' });
-    await assert.rejects(
-        subscriptionApi.getCheckoutStatus(checkoutId, controller.signal),
-        { name: 'AbortError' },
+    assert.equal(
+        parseCheckout({ ...snapshot, autoRenew: true }, pending)?.autoRenew,
+        true,
     );
-    assert.equal(readState().checkouts[checkoutId].status, 'PENDING');
-
-    await settle(t);
-    assert.deepEqual(await status(t, checkoutId), { status: 'PAID' });
 });
+test('history and receipt pagination have separate limit and offset keys', async t => {
+    const params = { limit: 100, offset: 200 };
+    const calls = response(t, []);
 
-test('logout aborts pending billing reads and writes and preserves unrelated keys', async t => {
-    seedNoSubscription();
-
-    const { checkoutId } = await create(t);
-    const operations = Promise.allSettled([
-        subscriptionApi.getCurrentSubscription(),
-        subscriptionApi.createCheckout(dto),
-        subscriptionApi.getCheckoutStatus(checkoutId),
-        subscriptionApi.cancelSubscription(),
-        plansApi.getPlans(),
-        paymentMethodsApi.getPaymentMethods(),
-        paymentApi.getMyPayments(page),
-    ]);
-
-    storage.set('unrelated', 'keep');
-    billing.clearBillingMocks();
-    await settle(t);
-
-    const results = await operations;
-
-    assert.ok(
-        results.every(
-            result => result.status === 'rejected' && result.reason.name === 'AbortError',
+    await Promise.all(
+        [paymentApi.getPurchases, paymentApi.getReceipts].map(fn =>
+            fn({ ...options, params }),
         ),
     );
-    assert.deepEqual([...storage], [['unrelated', 'keep']]);
-});
-
-test('blocked storage supports billing in memory and logout discards pending writes', async t => {
-    seedNoSubscription();
-    await current(t);
-    storageBlocked = true;
-
-    const { checkoutId } = await create(t);
-
-    assert.deepEqual(await status(t, checkoutId), { status: 'PENDING' });
-
-    billing.clearBillingMocks();
-    await settle(t);
-    storageBlocked = false;
-
-    await assert.rejects(status(t, checkoutId), /not found/);
-    assert.equal((await current(t)).subscription.status, 'ACTIVE');
-});
-
-test('subscribers receive one final event, without manual status requests', async t => {
-    seedNoSubscription();
-
-    const received = [];
-    const listener = event => received.push(event);
-
-    subscribeToMockBillingEvents(listener);
-    subscribeToMockBillingEvents(listener);
-    const { checkoutId } = await create(t);
-
-    await settle(t);
-    assert.deepEqual(received, [
-        { type: 'payment.status.changed', checkoutId, status: 'PAID' },
-    ]);
-
-    await status(t, checkoutId);
-    await settle(t);
-    assert.equal(received.length, 1);
-});
-
-test('unsubscribe releases the listener while payment still completes', async t => {
-    seedNoSubscription();
-
-    const received = [];
-    const unsubscribe = subscribeToMockBillingEvents(event => received.push(event));
-    const { checkoutId } = await create(t);
-
-    unsubscribe();
-    unsubscribe();
-
-    await settle(t);
-    assert.deepEqual(received, []);
-    assert.deepEqual(await status(t, checkoutId), { status: 'PAID' });
-});
-
-test('logout clears checkout timers and listeners from the old session', async t => {
-    seedNoSubscription();
-
-    const received = [];
-
-    subscribeToMockBillingEvents(event => received.push(event));
-    await create(t);
-
-    const clearTimer = t.mock.method(globalThis, 'clearTimeout');
-
-    billing.clearBillingMocks();
-    assert.equal(clearTimer.mock.callCount(), 1);
-
-    await settle(t);
-    assert.equal(storage.has(stateKey), false);
-    seedNoSubscription();
-
-    await create(t);
-    await settle(t);
-    assert.deepEqual(received, []);
-    assert.equal((await payments(t)).totalCount, 1);
-});
-
-test('a pending checkout resumes on subscribe after a page reload', async t => {
-    seedNoSubscription();
-
-    const { checkoutId } = await create(t);
-    const reloadTime = Date.now();
-
-    t.mock.timers.reset();
-    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: reloadTime });
-
-    const [reloaded, , reloadedBilling] = await loadBilling('reload');
-
-    t.after(() => reloadedBilling.clearBillingMocks());
-
-    const received = [];
-
-    reloaded.subscribeToMockBillingEvents(event => received.push(event));
-
-    await settle(t);
-    assert.deepEqual(received, [
-        { type: 'payment.status.changed', checkoutId, status: 'PAID' },
-    ]);
-    assert.deepEqual(
-        await respond(t, reloaded.subscriptionApi.getCheckoutStatus(checkoutId)),
-        { status: 'PAID' },
-    );
-    assert.equal(readState().payments.length, 1);
-});
-
-test('manual status recovers an overdue checkout after a page reload without subscribers', async t => {
-    seedNoSubscription();
-
-    const { checkoutId } = await create(t);
-    const reloadTime = Date.now() + billing.MOCK_PAYMENT_PROCESSING_MS;
-
-    t.mock.timers.reset();
-    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: reloadTime });
-
-    const [reloaded, , reloadedBilling] = await loadBilling('overdue');
-
-    t.after(() => reloadedBilling.clearBillingMocks());
-
-    assert.deepEqual(
-        await respond(t, reloaded.subscriptionApi.getCheckoutStatus(checkoutId)),
-        { status: 'PAID' },
-    );
-
-    const received = [];
-
-    reloaded.subscribeToMockBillingEvents(event => received.push(event));
-    await settle(t);
-    assert.deepEqual(received, []);
-    assert.equal(readState().payments.length, 1);
-});
-
-test('legacy paid checkouts retain status and records, legacy incomplete checkouts fail safely', async t => {
-    const payment = { id: 'historic-payment' };
-
-    seed('checkouts', {
-        paid: { paid: true, createdAt: now - day },
-        pending: { createdAt: now - day },
-    });
-    seed('payments', [payment]);
-
-    assert.deepEqual(await status(t, 'paid'), { status: 'PAID' });
-    assert.deepEqual(await status(t, 'pending'), { status: 'FAILED' });
-    assert.deepEqual((await payments(t)).items, [payment]);
-    await assert.rejects(status(t, 'constructor'), /not found/);
-});
-
-test('public Query Keys identify the corresponding subscription and payment data', () => {
-    assert.deepEqual(subscriptionQueryKeys.current(), ['subscriptions', 'current']);
-    assert.deepEqual(subscriptionQueryKeys.checkout('first'), [
-        'subscriptions',
-        'checkout',
-        'first',
-    ]);
+    calls.forEach(call => assert.deepEqual(call.params, params));
     assert.notDeepEqual(
-        subscriptionQueryKeys.checkout('first'),
-        subscriptionQueryKeys.checkout('second'),
+        paymentQueryKeys.purchases(params),
+        paymentQueryKeys.purchases({ limit: 100, offset: 0 }),
     );
-    assert.deepEqual(planQueryKeys.list(), ['plans', 'list']);
-    assert.notDeepEqual(
-        paymentMethodQueryKeys.byPlan('daily'),
-        paymentMethodQueryKeys.byPlan('weekly'),
-    );
-    assert.deepEqual(paymentQueryKeys.list(2, 10), ['payments', 'list', 2, 10]);
 });
-
-test('checkout hook opts out of the shared stale time and refreshes on return or reconnect', async t => {
-    assert.equal(readCheckoutQueryOptions(null).enabled, false);
-    assert.equal(readCheckoutQueryOptions('').enabled, false);
-
-    seedNoSubscription();
-    const { checkoutId } = await create(t);
-    const options = readCheckoutQueryOptions(checkoutId);
-    const controller = new AbortController();
-
-    assert.equal(options.enabled, true);
-    assert.equal(options.staleTime, 0);
-    assert.equal(options.refetchOnMount, true);
-    assert.equal(options.refetchOnWindowFocus, true);
-    assert.equal(options.refetchOnReconnect, true);
-    assert.equal(options.refetchInterval, false);
-    assert.deepEqual(options.queryKey, subscriptionQueryKeys.checkout(checkoutId));
-    assert.deepEqual(await respond(t, options.queryFn({ signal: controller.signal })), {
-        status: 'PENDING',
+const flush = () =>
+    new Promise(resolve => {
+        setImmediate(resolve);
     });
-    controller.abort();
-    await assert.rejects(options.queryFn({ signal: controller.signal }), {
-        name: 'AbortError',
+
+function streamFixture(t) {
+    setAccessToken('fixture');
+    const connections = [];
+
+    t.mock.method(instance, 'get', async (url, { signal }) => {
+        const stream = new ReadableStream({
+            start(controller) {
+                connections.push({
+                    signal,
+                    emit: value =>
+                        controller.enqueue(
+                            new TextEncoder().encode(
+                                `data: ${JSON.stringify(value)}\n\n`,
+                            ),
+                        ),
+                });
+                signal.addEventListener('abort', () => controller.close(), {
+                    once: true,
+                });
+            },
+        });
+
+        return { headers: { 'content-type': 'text/event-stream' }, data: stream };
     });
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+            getItem: key =>
+                key.startsWith('inctagram:payment:v4:') ? JSON.stringify(pending) : null,
+        },
+    });
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
+
+    return connections;
+}
+test('SSE rotates after 60 seconds and reconciles on reconnect', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const streams = streamFixture(t);
+    const session = new AbortController();
+    const check = t.mock.fn();
+
+    observeCheckout(pending.orderId, () => {}, check, session.signal);
+    await flush();
+    t.mock.timers.tick(59999);
+    assert.equal(streams.length, 1);
+    t.mock.timers.tick(1);
+    await flush();
+    t.mock.timers.tick(1);
+    await flush();
+    assert.equal(streams[0].signal.aborted, true);
+    assert.equal(streams.length, 2);
+    assert.equal(check.mock.callCount(), 1);
+    session.abort();
+    assert.equal(streams[1].signal.aborted, true);
 });
+test('reconciliation polls one order, survives errors and stops on terminal SSE, ignoring late GET', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const streams = streamFixture(t);
+    const session = new AbortController();
+    const pendingRead = Promise.withResolvers();
+    let count = 0;
 
-test('confirmed create rejection records nothing and a fresh attempt can succeed', async t => {
-    seedNoSubscription();
-    const attemptId = 'rejected-attempt';
+    t.mock.method(subscriptionApi, 'getCheckout', async id => {
+        assert.equal(id, pending.orderId);
+        count += 1;
+        if (count === 1) return { ...snapshot, status: 'reconciliation_required' };
+        if (count === 2) throw new Error('offline');
 
-    await assert.rejects(
-        respond(
-            t,
-            subscriptionApi.createCheckout({ ...dto, planId: 'missing' }, attemptId),
-        ),
-        CheckoutCreationRejected,
-    );
-    assert.deepEqual(await respond(t, subscriptionApi.recoverCheckout(attemptId)), {
-        kind: 'absent',
+        return pendingRead.promise;
     });
-    assert.ok((await create(t)).checkoutId);
-});
-
-test('recovery finds the exact checkout even after completion and never creates another', async t => {
-    seedNoSubscription();
-    assert.deepEqual(await subscriptionApi.recoverCheckout(), { kind: 'unavailable' });
-    const { checkoutId } = await respond(
-        t,
-        subscriptionApi.createCheckout(dto, 'lost-answer'),
+    const updates = [];
+    const errors = [];
+    const watcher = monitorCheckout(
+        pending,
+        session.signal,
+        null,
+        value => updates.push(value),
+        error => errors.push(error),
+        undefined,
+        5000,
     );
 
+    await flush();
+    t.mock.timers.tick(5000);
+    await flush();
+    assert.equal(errors.length, 1);
+    t.mock.timers.tick(5000);
+    await flush();
+    watcher.read();
+    assert.equal(count, 3);
+    streams[0].emit({ ...snapshot, orderId: crypto.randomUUID(), status: 'succeeded' });
+    streams[0].emit({ ...snapshot, status: 'processing' });
+    streams[0].emit({ ...snapshot, checkoutUrl: 'https://checkout.example/pay' });
+    streams[0].emit({ ...snapshot, status: 'succeeded' });
+    streams[0].emit({ ...snapshot, status: 'failed' });
+    await flush();
+    pendingRead.resolve(snapshot);
+    await flush();
+    t.mock.timers.tick(60000);
+    await flush();
+    assert.equal(count, 3);
+    assert.equal(streams.length, 1);
     assert.deepEqual(
-        await respond(t, subscriptionApi.recoverCheckout('another-attempt')),
-        { kind: 'unavailable' },
+        updates.map(value => value.status),
+        ['reconciliation_required', 'succeeded'],
     );
-    assert.deepEqual(await respond(t, subscriptionApi.recoverCheckout('lost-answer')), {
-        kind: 'found',
-        checkoutId,
-    });
-    await settle(t);
-    assert.deepEqual(await respond(t, subscriptionApi.recoverCheckout('lost-answer')), {
-        kind: 'found',
-        checkoutId,
-    });
-    assert.equal(Object.keys(readState().checkouts).length, 1);
+    assert.equal(updates[1].checkoutUrl, null);
+    assert.equal(streams[0].signal.aborted, true);
 });
 
-test('repeated payment session cleanup cancels timers, listeners and writes before same-user re-entry', async t => {
-    enterBillingSession('owner');
-    seedNoSubscription();
-    const events = [];
+test('snapshot rules protect links, terminal results and separate reconciliation from checkout progress', () => {
+    const linked = { ...snapshot, checkoutUrl: 'https://checkout.example/pay' };
+    const queued = { ...snapshot, status: 'queued' };
+    const verifying = { ...snapshot, status: 'reconciliation_required' };
 
-    subscribeToMockBillingEvents(event => events.push(event));
-    const { checkoutId } = await create(t);
-    const signal = getCheckoutSessionSignal();
-    const oldOperations = Promise.allSettled([
-        subscriptionApi.createCheckout(dto, 'stale-write'),
-        subscriptionApi.recoverCheckout('stale-recovery', signal),
-        subscriptionApi.getCheckoutStatus(checkoutId),
+    ['event', 'read', 'late'].forEach(source => {
+        assert.equal(checkoutDecision(linked, queued, source), 'ignore');
+        assert.equal(checkoutDecision(linked, snapshot, source), 'verify');
+        assert.equal(checkoutDecision(linked, { ...linked }, source), 'ignore');
+    });
+    assert.equal(checkoutDecision(linked, snapshot, 'verification'), 'accept');
+    assert.equal(checkoutDecision(linked, verifying, 'event'), 'accept');
+    assert.equal(checkoutDecision(verifying, linked, 'event'), 'verify');
+    assert.equal(checkoutDecision(verifying, linked, 'read'), 'accept');
+    assert.equal(checkoutDecision(queued, linked, 'event'), 'accept');
+    assert.equal(checkoutDecision(snapshot, linked, 'read'), 'accept');
+    assert.equal(
+        checkoutDecision(snapshot, { ...snapshot, autoRenew: true }, 'event'),
+        'verify',
+    );
+    assert.equal(
+        checkoutDecision(snapshot, { ...snapshot, amount: 12500 }, 'event'),
+        'verify',
+    );
+    assert.equal(
+        checkoutDecision(snapshot, { ...snapshot, autoRenew: true }, 'verification'),
+        'accept',
+    );
+    assert.equal(
+        checkoutDecision(queued, { ...linked, orderId: crypto.randomUUID() }, 'event'),
+        'ignore',
+    );
+    ['succeeded', 'canceled', 'failed'].forEach(status => {
+        const terminal = { ...snapshot, status };
+
+        assert.equal(checkoutDecision(linked, terminal, 'late'), 'accept');
+        [
+            snapshot,
+            queued,
+            verifying,
+            terminal,
+            { ...snapshot, status: 'succeeded' },
+        ].forEach(next => {
+            assert.equal(checkoutDecision(terminal, next, 'event'), 'ignore');
+        });
+    });
+});
+
+test('overlapping GET and SSE keep the link, verify ambiguous loss once and deliver success once', async t => {
+    const streams = streamFixture(t);
+    const session = new AbortController();
+    const linked = { ...snapshot, checkoutUrl: 'https://checkout.example/pay' };
+    const queued = { ...snapshot, status: 'queued' };
+    const first = Promise.withResolvers();
+    const confirm = Promise.withResolvers();
+    const reads = [first.promise, confirm.promise, snapshot, snapshot, snapshot];
+    const get = t.mock.method(subscriptionApi, 'getCheckout', async () => reads.shift());
+    const updates = [];
+    const watch = monitorCheckout(
+        pending,
+        session.signal,
+        null,
+        value => updates.push(value),
+        assert.fail,
+    );
+    const [stream] = streams;
+
+    stream.emit(linked);
+    stream.emit({ ...linked });
+    await flush();
+    first.resolve(queued);
+    await flush();
+    stream.emit(queued);
+    stream.emit(snapshot);
+    stream.emit(snapshot);
+    await flush();
+    assert.deepEqual(updates, [linked]);
+    assert.equal(get.mock.callCount(), 2);
+    confirm.resolve(linked);
+    await flush();
+    assert.deepEqual(updates, [linked]);
+    await watch.read();
+    await flush();
+    assert.equal(updates.at(-1).checkoutUrl, null);
+    assert.equal(get.mock.callCount(), 4);
+    stream.emit(linked);
+    stream.emit(linked);
+    await flush();
+    assert.equal(get.mock.callCount(), 5);
+    assert.deepEqual(updates, [linked, snapshot]);
+    const done = { ...snapshot, status: 'succeeded' };
+
+    stream.emit(done);
+    stream.emit(done);
+    stream.emit(queued);
+    await flush();
+    assert.deepEqual(updates, [linked, snapshot, done]);
+    assert.equal(stream.signal.aborted, true);
+});
+
+test('a replaced attempt and a stopped session both ignore late HTTP responses', async t => {
+    const streams = streamFixture(t);
+    const response = Promise.withResolvers();
+    const session = new AbortController();
+    const get = t.mock.method(subscriptionApi, 'getCheckout', () => response.promise);
+    const update = t.mock.fn();
+
+    monitorCheckout(pending, session.signal, null, update, assert.fail);
+    const [stream] = streams;
+
+    const replacement = JSON.stringify({
+        ...pending,
+        requestId: crypto.randomUUID(),
+        orderId: crypto.randomUUID(),
+    });
+
+    localStorage.getItem = key =>
+        key.startsWith('inctagram:payment:v4:') ? replacement : null;
+    stream.emit({ ...snapshot, status: 'succeeded' });
+    await flush();
+    assert.equal(update.mock.callCount(), 0);
+    session.abort();
+    assert.equal(get.mock.calls[0].arguments[1].aborted, true);
+    assert.equal(stream.signal.aborted, true);
+    response.resolve({ ...snapshot, status: 'succeeded' });
+    await flush();
+    assert.equal(update.mock.callCount(), 0);
+});
+
+const linkA = 'https://checkout.example/A';
+const linkB = 'https://checkout.example/B';
+const linkC = 'https://checkout.example/C';
+const linked = checkoutUrl => ({ ...snapshot, checkoutUrl });
+
+async function linkMonitor(t) {
+    const streams = streamFixture(t);
+    const session = new AbortController();
+    const initial = linked(linkA);
+    const verification = [];
+    const usableAtRead = [];
+    let watch;
+    const updates = [];
+    const errors = [];
+    const pendingGets = [];
+    let active = 0;
+    let peak = 0;
+    const get = t.mock.method(subscriptionApi, 'getCheckout', async () => {
+        const work = Promise.withResolvers();
+
+        if (watch) usableAtRead.push(watch.canUse(initial));
+        pendingGets.push(work);
+        active += 1;
+        peak = Math.max(peak, active);
+        try {
+            return await work.promise;
+        } finally {
+            active -= 1;
+        }
+    });
+
+    watch = monitorCheckout(
+        pending,
+        session.signal,
+        initial,
+        value => updates.push(value),
+        err => errors.push(err),
+        state => verification.push(state),
+    );
+    const reply = async value => {
+        const next = pendingGets.shift();
+
+        assert.ok(next, 'expected a checkout GET');
+        if (value instanceof Error) next.reject(value);
+        else next.resolve(value && typeof value === 'object' ? value : linked(value));
+        await flush();
+    };
+    const emit = async (...links) => {
+        links.forEach(url => streams.at(-1).emit(linked(url)));
+        await flush();
+    };
+    const verify = (url, count) => {
+        assert.equal(get.mock.callCount(), count);
+        assert.equal(peak, 1);
+        assert.equal(active, 0);
+        assert.equal((updates.at(-1) ?? linked(linkA)).checkoutUrl, url);
+    };
+
+    t.after(() => session.abort());
+    await reply(linkA);
+
+    return {
+        watch,
+        streams,
+        updates,
+        errors,
+        reply,
+        emit,
+        verify,
+        get,
+        initial,
+        verification,
+        usableAtRead,
+        session,
+    };
+}
+
+test('a live guard rejects stale handlers before GET starts and throughout sequential term checks', async t => {
+    const {
+        initial,
+        streams,
+        watch,
+        updates,
+        reply,
+        verify,
+        get,
+        verification,
+        usableAtRead,
+    } = await linkMonitor(t);
+    const b = { ...initial, amount: 12500 };
+    const c = { ...b, autoRenew: true, checkoutUrl: linkC };
+
+    assert.equal(watch.canUse(initial), true);
+    streams[0].emit(b);
+    await flush();
+    streams[0].emit(c);
+    streams[0].emit(c);
+    await flush();
+    assert.equal(watch.read(), watch.read());
+    assert.equal(get.mock.callCount(), 2);
+    await reply(b);
+    assert.deepEqual(usableAtRead, [false, false]);
+    assert.deepEqual(updates, []);
+    assert.deepEqual(verification, ['checking']);
+    assert.equal(watch.canUse(initial), false);
+    await reply(c);
+    verify(linkC, 3);
+    assert.deepEqual(updates, [c]);
+    assert.deepEqual(verification, ['checking', 'idle']);
+    assert.equal(watch.canUse(initial), false);
+    assert.equal(watch.canUse(updates[0]), true);
+});
+
+test('invalid, stale and timed out checks stay blocked until a valid manual response', async t => {
+    const { initial, watch, reply, emit, verification, errors, verify } =
+        await linkMonitor(t);
+
+    await emit(linkB);
+    await reply({ ...initial, amount: -1 });
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(initial), false);
+    watch.read();
+    assert.equal(verification.at(-1), 'checking');
+    await reply({ ...initial, status: 'queued' });
+    assert.equal(verification.at(-1), 'failed');
+    watch.read();
+    await reply(new Error('timeout'));
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(initial), false);
+    assert.equal(errors.length, 3);
+    watch.read();
+    await reply(linkA);
+    assert.equal(verification.at(-1), 'idle');
+    assert.equal(watch.canUse(initial), true);
+    assert.equal(errors.at(-1), null);
+    verify(linkA, 5);
+});
+
+test('ending a session aborts verification and discards the queued candidate', async t => {
+    const { initial, watch, session, get, emit, reply, updates, verify } =
+        await linkMonitor(t);
+
+    await emit(linkB, linkC);
+    session.abort();
+    assert.equal(get.mock.calls[1].arguments[1].aborted, true);
+    await reply(linkB);
+    assert.equal(watch.canUse(initial), false);
+    assert.deepEqual(updates, []);
+    verify(linkA, 2);
+});
+
+[null, linkB].forEach(first => {
+    test(`verification confirming A must not suppress a later B after ${first}`, async t => {
+        const { emit, reply, verify } = await linkMonitor(t);
+
+        await emit(first, first, first);
+        await reply(linkA);
+        verify(linkA, 2);
+        await emit(linkB);
+        await reply(linkB);
+        verify(linkB, 3);
+    });
+});
+test('C supersedes B during verification and queues just one follow-up GET', async t => {
+    const { emit, reply, updates, verify } = await linkMonitor(t);
+
+    await emit(linkB);
+    await emit(linkC, linkC, linkC);
+    await reply(linkB);
+    assert.deepEqual(updates, []);
+    await reply(linkC);
+    verify(linkC, 3);
+});
+test('a verification already matching C consumes the queued conflict', async t => {
+    const { emit, reply, verify } = await linkMonitor(t);
+
+    await emit(linkB);
+    await emit(linkC, linkC);
+    await reply(linkC);
+    verify(linkC, 2);
+});
+test('confirmed withdrawal resists replay of A and accepts a verified new URL', async t => {
+    const { emit, reply, verify } = await linkMonitor(t);
+
+    await emit(null);
+    await reply(null);
+    verify(null, 2);
+    await emit(linkA);
+    await reply(null);
+    verify(null, 3);
+    await emit(linkC);
+    await reply(linkC);
+    verify(linkC, 4);
+});
+test('verification error allows later SSE conflicts and successful manual checks', async t => {
+    const { emit, reply, verify, watch, errors } = await linkMonitor(t);
+
+    await emit(linkB);
+    await reply(new Error('offline'));
+    verify(linkA, 2);
+    await emit(linkC);
+    await reply(linkC);
+    verify(linkC, 3);
+    await emit(null);
+    await reply(new Error('offline'));
+    const manual = watch.read();
+
+    await reply(linkC);
+    await manual;
+    verify(linkC, 5);
+    assert.equal(errors.at(-1), null);
+});
+test('terminal SSE cancels queued verification and rejects late responses', async t => {
+    const { emit, reply, updates, verify, streams } = await linkMonitor(t);
+
+    await emit(linkB);
+    await emit(linkC);
+    streams[0].emit({ ...snapshot, status: 'succeeded' });
+    streams[0].emit({ ...snapshot, status: 'succeeded' });
+    await flush();
+    await reply(linkB);
+    verify(null, 2);
+    assert.deepEqual(
+        updates.map(value => value.status),
+        ['succeeded'],
+    );
+    assert.equal(streams[0].signal.aborted, true);
+});
+test('a conflict during SSE reconnect is checked after the in-flight GET', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { emit, reply, verify, streams } = await linkMonitor(t);
+
+    t.mock.timers.tick(60000);
+    await flush();
+    t.mock.timers.tick(1);
+    await flush();
+    assert.equal(streams.length, 2);
+    await emit(linkC);
+    await reply(linkA);
+    await reply(linkC);
+    verify(linkC, 3);
+});
+
+const unauthorized = () =>
+    new AxiosError('Unauthorized', AxiosError.ERR_BAD_REQUEST, undefined, undefined, {
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: {},
+        config: {},
+        data: {},
+    });
+
+async function restoredMonitor(t, attempt = { ...pending, confirmedPrice: 10 }) {
+    const streams = streamFixture(t);
+
+    globalThis.localStorage.getItem = key =>
+        key.startsWith('inctagram:payment:v4:') ? JSON.stringify(attempt) : null;
+    const session = new AbortController();
+    const verification = [];
+    const updates = [];
+    const errors = [];
+    const pendingGets = [];
+    let active = 0;
+    let peak = 0;
+    const get = t.mock.method(subscriptionApi, 'getCheckout', async () => {
+        const work = Promise.withResolvers();
+
+        pendingGets.push(work);
+        active += 1;
+        peak = Math.max(peak, active);
+        try {
+            return await work.promise;
+        } finally {
+            active -= 1;
+        }
+    });
+
+    const watch = monitorCheckout(
+        attempt,
+        session.signal,
+        null,
+        value => updates.push(value),
+        err => errors.push(err),
+        state => verification.push(state),
+    );
+    const reply = async value => {
+        const next = pendingGets.shift();
+
+        assert.ok(next, 'expected a checkout GET');
+        if (value instanceof Error) next.reject(value);
+        else next.resolve(value);
+        await flush();
+    };
+    const emit = async event => {
+        streams.at(-1).emit(event);
+        await flush();
+    };
+
+    t.after(() => session.abort());
+    await flush();
+
+    return {
+        watch,
+        streams,
+        updates,
+        errors,
+        reply,
+        emit,
+        get,
+        verification,
+        peak,
+        session,
+    };
+}
+
+const restoredPay = 'https://checkout.example/pay';
+const restoredEvent = patch => ({
+    ...snapshot,
+    checkoutUrl: restoredPay,
+    ...patch,
+});
+
+test('a restored order accepts a matching first SSE without extra verification', async t => {
+    const { watch, emit, reply, get, verification, updates, peak } =
+        await restoredMonitor(t);
+    const event = restoredEvent();
+
+    assert.equal(get.mock.callCount(), 1);
+    await emit(event);
+    assert.deepEqual(verification, []);
+    assert.deepEqual(updates, [event]);
+    assert.equal(watch.canUse(updates[0]), true);
+    await reply(event);
+    assert.equal(get.mock.callCount(), 1);
+    assert.equal(peak, 1);
+    assert.equal(watch.canUse(updates[0]), true);
+});
+
+[
+    ['amount', { amount: 12500 }],
+    ['autoRenew', { autoRenew: true }],
+    ['currency', { currency: 'RUB' }],
+].forEach(([field, patch]) => {
+    test(`a restored order verifies the first SSE ${field} mismatch before payment`, async t => {
+        const { watch, emit, reply, get, verification, updates, peak } =
+            await restoredMonitor(t);
+        const event = restoredEvent(patch);
+
+        assert.equal(get.mock.callCount(), 1);
+        await emit(event);
+        assert.deepEqual(verification, ['checking']);
+        assert.deepEqual(updates, []);
+        assert.equal(watch.canUse(event), false);
+        assert.equal(get.mock.callCount(), 1);
+        await reply(event);
+        assert.deepEqual(updates, [event]);
+        assert.deepEqual(verification, ['checking', 'idle']);
+        assert.equal(watch.canUse(updates[0]), true);
+        assert.equal(get.mock.callCount(), 1);
+        assert.equal(peak, 1);
+    });
+});
+
+test('a restored order keeps payment blocked after a GET error until a manual retry', async t => {
+    const { watch, emit, reply, get, verification, updates, peak } =
+        await restoredMonitor(t);
+    const event = restoredEvent({ amount: 12500 });
+
+    await emit(event);
+    await reply(new Error('offline'));
+    assert.equal(verification.at(-1), 'checking');
+    assert.equal(get.mock.callCount(), 2);
+    await reply(new Error('offline'));
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(event), false);
+    assert.deepEqual(updates, []);
+    watch.read();
+    assert.equal(verification.at(-1), 'checking');
+    await reply(event);
+    assert.deepEqual(verification, ['checking', 'failed', 'checking', 'idle']);
+    assert.equal(watch.canUse(updates[0]), true);
+    assert.equal(peak, 1);
+});
+
+test('terminal SSE during restored verification is accepted without another GET', async t => {
+    const { emit, reply, get, verification, updates, streams } = await restoredMonitor(t);
+    const event = restoredEvent({ amount: 12500 });
+    const done = { ...snapshot, status: 'succeeded' };
+
+    await emit(event);
+    assert.deepEqual(verification, ['checking']);
+    streams[0].emit(done);
+    await flush();
+    assert.deepEqual(
+        updates.map(value => value.status),
+        ['succeeded'],
+    );
+    assert.equal(verification.at(-1), 'idle');
+    assert.equal(get.mock.callCount(), 1);
+    assert.equal(streams[0].signal.aborted, true);
+    await reply(event);
+    assert.equal(get.mock.callCount(), 1);
+    assert.deepEqual(
+        updates.map(value => value.status),
+        ['succeeded'],
+    );
+});
+
+test('repeated unauthorized verification failures recover after a successful GET', async t => {
+    const { watch, emit, reply, get, verification, updates, streams, peak } =
+        await restoredMonitor(t);
+    const event = restoredEvent({ amount: 12500, autoRenew: true });
+
+    await emit(event);
+    await reply(unauthorized());
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(event), false);
+    assert.equal(streams[0].signal.aborted, true);
+    watch.read();
+    assert.equal(verification.at(-1), 'checking');
+    assert.equal(streams.filter(stream => !stream.signal.aborted).length, 0);
+    await reply(unauthorized());
+    assert.equal(verification.at(-1), 'failed');
+    assert.equal(watch.canUse(event), false);
+    assert.equal(streams.filter(stream => !stream.signal.aborted).length, 0);
+    watch.read();
+    assert.equal(verification.at(-1), 'checking');
+    await reply(event);
+    assert.deepEqual(verification, [
+        'checking',
+        'failed',
+        'checking',
+        'failed',
+        'checking',
+        'idle',
     ]);
-
-    storage.set('unrelated', 'keep');
-    clearPaymentSession();
-    clearPaymentSession();
-    assert.equal(signal.aborted, true);
-    enterBillingSession('owner');
-    seedNoSubscription();
-    const { checkoutId: freshId } = await create(t);
-
-    await settle(t);
-    assert.ok(
-        (await oldOperations).every(
-            result => result.status === 'rejected' && result.reason.name === 'AbortError',
-        ),
-    );
-    assert.deepEqual(events, []);
-    assert.deepEqual(Object.keys(readState().checkouts), [freshId]);
-    assert.equal(storage.get('unrelated'), 'keep');
+    assert.deepEqual(updates, [event]);
+    assert.equal(watch.canUse(updates[0]), true);
+    assert.equal(get.mock.callCount(), 3);
+    assert.equal(peak, 1);
+    assert.equal(streams.filter(stream => !stream.signal.aborted).length, 1);
 });
-after(() => hooks.deregister());

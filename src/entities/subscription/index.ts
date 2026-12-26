@@ -1,11 +1,16 @@
+export type {
+    CheckoutStatus,
+    PaymentProviderType,
+    SubscriptionCheckoutDto,
+} from './api/dto';
 export {
-    clearPaymentSession,
-    createMockCheckoutAttemptId,
-    enterBillingSession,
-    isMockCheckoutUrl,
-    subscribeToMockBillingEvents,
-    subscriptionApi,
-} from './api/subscriptionApi';
+    type SnapshotSource,
+    checkoutDecision,
+    sameSnapshot,
+    parseCheckout,
+    isTerminal,
+} from './model/checkoutSnapshot';
+export { subscriptionApi } from './api/subscriptionApi';
 export { plansApi } from './api/plansApi';
 export { paymentMethodsApi } from './api/paymentMethodsApi';
 export {
@@ -13,27 +18,28 @@ export {
     planQueryKeys,
     subscriptionQueryKeys,
 } from './api/queryKeys';
-export type { BillingEvent } from './model/events';
 export type {
     CheckoutResponse,
-    CheckoutStatus,
-    CheckoutStatusResponse,
     CreateCheckoutDto,
     CurrentSubscription,
-    CurrentSubscriptionResponse,
     PaymentMethod,
     Plan,
 } from './model/types';
 export { useCancelSubscription } from './model/useCancelSubscription';
-export { useCheckoutStatus } from './model/useCheckoutStatus';
 export { useCreateCheckout } from './model/useCreateCheckout';
 export { useCurrentSubscription } from './model/useCurrentSubscription';
 export { usePaymentMethods } from './model/usePaymentMethods';
 export { usePlans } from './model/usePlans';
 export {
     getCheckoutSessionSignal,
+    hasLegacyCheckout,
+    clearPaymentSession,
+    enterBillingSession,
+    checkoutKey,
+    isOrderId,
     readCheckoutContext,
     saveCheckoutContext,
+    removeCheckoutContext,
     type CheckoutContext,
 } from './model/checkoutContext';
-export { CheckoutCreationRejected } from './model/checkoutCreation';
+export { withCheckoutLock, checkoutBusy } from './model/checkoutLock';

@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -20,7 +21,12 @@ import { useSuccessAlert } from '@/shared/ui/success-alert';
 import { Textarea } from '@/shared/ui/textarea';
 
 import { isValidDraft } from '../model/isValidDraft';
-import { CITY_OPTIONS, COUNTRY_OPTIONS } from '../model/options';
+import {
+    COUNTRY_OPTIONS,
+    getCityOptions,
+    getCountryCode,
+    withSavedValue,
+} from '../model/options';
 import {
     toFormField,
     toFormValues,
@@ -60,6 +66,7 @@ export const EditProfileForm = ({
         reset,
         trigger,
         getValues,
+        getFieldState,
         setError,
         formState: { errors, isValid },
     } = useForm<EditProfileValues>({
@@ -85,12 +92,22 @@ export const EditProfileForm = ({
     // Этот эффект стоит до восстановления черновика: при первом показе формы
     // сначала профиль, потом черновик поверх него
     useEffect(() => {
+        // Сохраняем пару целиком: сброшенный город может совпадать с исходным.
+        const keepLocation =
+            getFieldState('country').isDirty || getFieldState('city').isDirty;
+        const [countryValue, cityValue] = getValues(['country', 'city']);
+
         reset(toFormValues(profile), {
             keepDirtyValues: true,
             keepErrors: true,
             keepTouched: true,
         });
-    }, [profile, reset]);
+
+        if (keepLocation) {
+            setValue('country', countryValue, { shouldDirty: true });
+            setValue('city', cityValue, { shouldDirty: true });
+        }
+    }, [profile, reset, getFieldState, getValues, setValue]);
 
     useEffect(() => {
         const shouldRestore = searchParams?.get('restore') === '1';
@@ -101,6 +118,7 @@ export const EditProfileForm = ({
 
             return;
         }
+
         try {
             const draft = sessionStorage.getItem(PROFILE_DRAFT_KEY);
 
@@ -139,6 +157,7 @@ export const EditProfileForm = ({
 
         trigger();
     }, [shouldValidate, trigger]);
+
     const saveDraft = (): void => {
         try {
             const values = getValues();
@@ -164,10 +183,21 @@ export const EditProfileForm = ({
             console.error('Ошибка удаления черновика:', error);
         }
     };
+
     // Список городов зависит от выбранной страны.
     // useWatch, а не watch: watch не дружит с React Compiler, который включён в проекте
     const country = useWatch({ control, name: 'country' });
-    const cityOptions = CITY_OPTIONS[country] ?? [];
+
+    const iso = getCountryCode(country);
+    const cities = useQuery({
+        queryKey: ['profile-cities', iso],
+        queryFn: () => (iso ? getCityOptions(iso) : []),
+        enabled: !!iso,
+        staleTime: Infinity,
+        retry: false,
+    });
+    const cityOptions = cities.data ?? [];
+    const loading = !!iso && cities.isPending;
 
     const onSubmit = (values: EditProfileValues): void => {
         setServerError(null);
@@ -316,13 +346,18 @@ export const EditProfileForm = ({
                                 render={({ field }) => (
                                     <Select
                                         id="country"
-                                        options={COUNTRY_OPTIONS}
+                                        options={withSavedValue(
+                                            COUNTRY_OPTIONS,
+                                            field.value,
+                                        )}
                                         value={field.value}
                                         placeholder="Country"
                                         onChange={value => {
+                                            if (value === field.value) return;
+
                                             field.onChange(value);
                                             // Новая страна — старый город ей не подходит, сбрасываем
-                                            setValue('city', '');
+                                            setValue('city', '', { shouldDirty: true });
                                         }}
                                     />
                                 )}
@@ -338,16 +373,42 @@ export const EditProfileForm = ({
                                 control={control}
                                 render={({ field }) => (
                                     <Select
+                                        key={country}
                                         id="city"
-                                        options={cityOptions}
+                                        options={withSavedValue(cityOptions, field.value)}
                                         value={field.value}
                                         placeholder="City"
                                         onChange={field.onChange}
-                                        // Пока страна не выбрана, городов нет
-                                        disabled={!country}
+                                        disabled={!cityOptions.length}
                                     />
                                 )}
                             />
+                            {loading && (
+                                <span role="status" className={css.label}>
+                                    Loading cities...
+                                </span>
+                            )}
+                            {country &&
+                                !loading &&
+                                !cities.isError &&
+                                !cityOptions.length && (
+                                    <span role="status" className={css.label}>
+                                        No cities available.
+                                    </span>
+                                )}
+                            {cities.isError && (
+                                <div>
+                                    <span className={css.error} role="alert">
+                                        Could not load cities.
+                                    </span>
+                                    <Button
+                                        variant="text"
+                                        onClick={() => cities.refetch()}
+                                    >
+                                        Retry
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     </div>
 

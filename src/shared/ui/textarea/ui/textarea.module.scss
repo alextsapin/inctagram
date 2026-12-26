@@ -1,3 +1,4 @@
+@use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
 .textarea {
@@ -13,6 +14,8 @@
     font-size: 16px;
     line-height: 24px;
     resize: vertical;
+
+    @include contextual-scrollbar;
 
     &::placeholder {
         color: $color-light-900;
