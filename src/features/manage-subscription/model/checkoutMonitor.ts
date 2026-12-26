@@ -109,7 +109,11 @@ export function monitorCheckout(
             (verification !== 'idle' &&
                 source === 'event' &&
                 !terminal &&
-                decision === 'accept')
+                decision === 'accept') ||
+            (!latest &&
+                source === 'event' &&
+                !terminal &&
+                checkoutTermsDiffer(attempt, snapshot))
         ) {
             if (!queued && sameSnapshot(checking, snapshot)) return true;
             verify('checking');
