@@ -24,6 +24,9 @@ pipeline {
         NEXT_PUBLIC_CLIENT_IP_HEADER = 'X-Client-IP'
         NEXT_PUBLIC_CLIENT_IP_SERVICE_URL = 'https://api.ipify.org?format=json'
         SERVER_API_URL = 'https://api.blackdragonmedia.info'
+        // Public payment checkout origins (not secrets). Empty would disable provider checkout creation.
+        NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN = 'https://checkout.stripe.com'
+        NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN = 'https://yoomoney.ru'
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY_CHECKBOX = '6Lc71AQuAAAAANehzC_S9hq6A2Hzn02YZeFtsPzN'
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY_INVISIBLE = '6LfF0wQuAAAAAPKRG6ec8X-B4m0JOsjngS4o6gyK'
     }
@@ -199,8 +202,8 @@ pipeline {
                         --sbom=false \
                         --build-arg "SITE_URL=$SITE_URL" \
                         --build-arg "SERVER_API_URL=${SERVER_API_URL:-}" \
-                        --build-arg "NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN=${NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN:-}" \
-                        --build-arg "NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN=${NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN:-}" \
+                        --build-arg "NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN=$NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN" \
+                        --build-arg "NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN=$NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN" \
                         --build-arg "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-}" \
                         --build-arg "NEXT_PUBLIC_CLIENT_IP_ENABLED=$NEXT_PUBLIC_CLIENT_IP_ENABLED" \
                         --build-arg "NEXT_PUBLIC_CLIENT_IP_HEADER=$NEXT_PUBLIC_CLIENT_IP_HEADER" \
