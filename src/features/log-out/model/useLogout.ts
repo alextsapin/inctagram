@@ -18,7 +18,7 @@ export const useLogout = (): LogoutMutationResult => {
     const queryClient = useQueryClient();
     const router = useRouter();
     const clearClientSession = (): void => {
-        // Инвалидируем операции биллинга этой сессии и очищаем её данные.
+        // Останавливаем запросы сессии. Незавершённый заказ остаётся у владельца.
         clearPaymentSession();
 
         // Возвращаем моки уведомлений в начальное состояние

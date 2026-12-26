@@ -75,7 +75,7 @@ export const Profile = ({
         return null;
     }
 
-    const isBusiness = profile.accountType === 'BUSINESS';
+    const isBusiness = profile.accountType === 'business';
     // Аватар с сервера; локальная картинка — только fallback.
     const avatar = profile.avatar ?? '/profile/avatar.png';
 

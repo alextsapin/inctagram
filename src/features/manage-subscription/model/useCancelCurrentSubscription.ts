@@ -29,7 +29,11 @@ export const useCancelCurrentSubscription = (): Cancellation => {
 
             if (!user || user.userId !== userId) return;
 
-            const keys = [profileQueryKeys.own(), profileQueryKeys.detail(user.username)];
+            const keys = [
+                currentUserQueryKey,
+                profileQueryKeys.own(),
+                profileQueryKeys.detail(user.username),
+            ];
             const stop = (): void => {
                 keys.forEach(queryKey => client.cancelQueries({ queryKey }));
             };

@@ -11,37 +11,46 @@ import {
 } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
+import { HttpStatusCode, isAxiosError } from 'axios';
 import { usePathname, useRouter } from 'next/navigation';
 
 import { paymentQueryKeys } from '@/entities/payment';
 import { profileQueryKeys } from '@/entities/profile';
 import { currentUserQueryKey, useSession, type Me } from '@/entities/session';
 import {
-    CheckoutCreationRejected,
     clearPaymentSession,
-    createMockCheckoutAttemptId,
     enterBillingSession,
+    checkoutKey,
     getCheckoutSessionSignal,
-    subscriptionApi,
+    hasLegacyCheckout,
     planQueryKeys,
     paymentMethodQueryKeys,
-    isMockCheckoutUrl,
     readCheckoutContext,
     saveCheckoutContext,
-    subscribeToMockBillingEvents,
+    removeCheckoutContext,
     subscriptionQueryKeys,
-    useCheckoutStatus,
     useCreateCheckout,
     type CheckoutContext,
+    type SubscriptionCheckoutDto,
     type CheckoutStatus,
+    isTerminal,
+    parseCheckout,
+    isOrderId,
+    withCheckoutLock,
     type PaymentMethod,
     type Plan,
 } from '@/entities/subscription';
 
-import { observeCheckout } from './billingEvents';
-import { consumePaymentReturn, redirectToCheckout } from './paymentReturn';
+import { monitorCheckout, type TermsVerification } from './checkoutMonitor';
+import {
+    canAutoOpenCheckout,
+    checkoutTermsDiffer,
+    checkoutTermsKey,
+} from './checkoutTerms';
+import { consumePaymentReturn, checkoutLink, providerConfigured } from './paymentReturn';
 
 type PaymentSession = {
+    userId?: string;
     ready: boolean;
     checkout: CheckoutContext | null;
     activity: 'creating' | 'recovering' | null;
@@ -51,20 +60,35 @@ type PaymentSession = {
     notice: string;
     returnVersion: number;
     status: CheckoutStatus | null;
+    snapshot: SubscriptionCheckoutDto | null;
+    link: string | null;
+    unsafeUrl: boolean;
     error: Error | null;
     offline: boolean;
     sync: 'idle' | 'busy' | 'error' | 'done';
     synchronize: () => Promise<void>;
     reconcile: () => Promise<void>;
+    termsDiffer: boolean;
+    termsReady: boolean;
+    verification: TermsVerification;
+    confirmTerms: () => void;
+    continuePayment: () => void;
 };
 
 type PaymentSessionScope = { userId?: string; signal: AbortSignal };
 
+const rejected = new Set<number>([
+    HttpStatusCode.BadRequest,
+    HttpStatusCode.Unauthorized,
+    HttpStatusCode.Forbidden,
+    HttpStatusCode.NotFound,
+]);
 const paymentQueryRoots = [
     subscriptionQueryKeys.all,
     planQueryKeys.all,
     paymentMethodQueryKeys.all,
     paymentQueryKeys.all,
+    profileQueryKeys.own(),
 ];
 
 function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
@@ -75,7 +99,22 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     const [scope, setScope] = useState<PaymentSessionScope>();
     const ready = Boolean(userId && scope?.userId === userId && !scope.signal.aborted);
     const [checkout, setCheckout] = useState<CheckoutContext | null>(null);
-    const [terminal, setTerminal] = useState<CheckoutStatus | null>(null);
+    const [snapshot, setSnapshot] = useState<SubscriptionCheckoutDto | null>(null);
+    const [declined, setDeclined] = useState(false);
+    const [error, setError] = useState<Error | null>(null);
+    const [offline, setOffline] = useState(false);
+    const monitor = useRef<ReturnType<typeof monitorCheckout> | null>(null);
+    const initial = useRef<SubscriptionCheckoutDto | null>(null);
+    const [verification, setVerification] = useState<TermsVerification>('idle');
+    const [acceptedTerms, setAcceptedTerms] = useState('');
+    const resetStatus = (): void => {
+        initial.current = null;
+        setVerification('idle');
+        setAcceptedTerms('');
+        setSnapshot(null);
+        setDeclined(false);
+        setError(null);
+    };
     const [notice, setNotice] = useState('');
     const [sync, setSync] = useState<'idle' | 'busy' | 'error' | 'done'>('idle');
     const [returnVersion, setReturnVersion] = useState(0);
@@ -83,11 +122,46 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     const busy = useRef(false);
     const [activity, setActivity] = useState<PaymentSession['activity']>(null);
     const synced = useRef<string | null>(null);
+    const autoRedirected = useRef<string | null>(null);
     const { mutateAsync } = useCreateCheckout();
-    const id = ready ? checkout?.checkoutId : null;
-    const { data, error, refetch, isPaused } = useCheckoutStatus(
-        id && !terminal ? id : null,
+    const id = ready ? checkout?.orderId : null;
+    const status: CheckoutStatus | null = declined
+        ? 'failed'
+        : snapshot?.status ?? (id ? 'queued' : null);
+    const terminal = isTerminal(status);
+    const termsDiffer = Boolean(
+        checkout && snapshot && checkoutTermsDiffer(checkout, snapshot),
     );
+    const termsReady =
+        !termsDiffer ||
+        (!!checkout?.orderId &&
+            !!snapshot &&
+            acceptedTerms === checkoutTermsKey(checkout.orderId, snapshot));
+    const canReview =
+        ready &&
+        !terminal &&
+        !error &&
+        verification === 'idle' &&
+        snapshot?.status !== 'reconciliation_required';
+    const verifiedLink =
+        canReview && snapshot
+            ? checkoutLink(snapshot.checkoutUrl, snapshot.provider)
+            : null;
+    const link = verifiedLink && termsReady ? verifiedLink : null;
+    const unsafeUrl = Boolean(canReview && snapshot?.checkoutUrl && !verifiedLink);
+    const confirmTerms = (): void => {
+        if (
+            canReview &&
+            checkout?.orderId &&
+            snapshot &&
+            monitor.current?.canUse(snapshot)
+        )
+            setAcceptedTerms(checkoutTermsKey(checkout.orderId, snapshot));
+    };
+    const continuePayment = (): void => {
+        if (link && snapshot && monitor.current?.canUse(snapshot))
+            window.location.assign(link);
+    };
 
     useEffect(() => {
         if (signedOut) {
@@ -111,11 +185,33 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         if (sessionSignal.aborted) abort();
         else sessionSignal.addEventListener('abort', abort, { once: true });
 
-        setScope({ userId, signal: controller.signal });
+        const restore = (): void => {
+            if (controller.signal.aborted) return;
+            setCheckout(userId ? readCheckoutContext(userId) : null);
+            setScope({ userId, signal: controller.signal });
+        };
+
         busy.current = false;
         synced.current = null;
-        setCheckout(userId ? readCheckoutContext(userId) : null);
-        setTerminal(null);
+        autoRedirected.current = null;
+        if (userId && hasLegacyCheckout()) {
+            withCheckoutLock(userId, guard =>
+                guard(() => {
+                    if (controller.signal.aborted) return false;
+                    readCheckoutContext(userId, true);
+
+                    return true;
+                }),
+            )
+                .catch(() => {
+                    if (!controller.signal.aborted)
+                        setNotice(
+                            'Could not migrate the saved payment. Check browser storage.',
+                        );
+                })
+                .then(restore);
+        } else restore();
+        resetStatus();
         setNotice('');
         setActivity(null);
         setSync('idle');
@@ -127,56 +223,84 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     }, [userId, signedOut, client]);
 
     const reconcile = useCallback(async () => {
-        if (
-            !id ||
-            !userId ||
-            terminal ||
-            scope?.userId !== userId ||
-            scope.signal.aborted
-        )
-            return;
-        await client.cancelQueries({
-            queryKey: subscriptionQueryKeys.checkout(id),
-            exact: true,
-        });
-        if (!scope.signal.aborted && readCheckoutContext(scope.userId)?.checkoutId === id)
-            await refetch();
-    }, [id, userId, terminal, client, refetch, scope]);
+        await monitor.current?.read();
+    }, []);
 
     useEffect(() => {
-        if (!id || terminal) return undefined;
+        if (!ready || !checkout?.orderId || terminal || !scope) return undefined;
+        const watch = monitorCheckout(
+            checkout,
+            scope.signal,
+            initial.current,
+            value => {
+                const key = checkoutTermsKey(value.orderId, value);
 
-        return observeCheckout(id, subscribeToMockBillingEvents, reconcile);
-    }, [id, terminal, reconcile]);
+                setAcceptedTerms(previous => (previous === key ? previous : ''));
+                initial.current = value;
+                setSnapshot(value);
+                setError(null);
+            },
+            setError,
+            setVerification,
+        );
 
+        monitor.current = watch;
+
+        return () => {
+            monitor.current = null;
+            watch.stop();
+        };
+    }, [ready, checkout, scope, terminal]);
     useEffect(() => {
-        if (!ready) return undefined;
-        const restore = (): void => {
-            const result = consumePaymentReturn(new URL(window.location.href), id);
+        if (!ready || !userId) return undefined;
+        const online = (): void => {
+            setOffline(false);
+            reconcile();
+        };
+        const disconnected = (): void => setOffline(true);
 
-            if (result) {
-                window.history.replaceState(window.history.state, '', result.href);
-                if (!result.matched)
-                    setNotice(
-                        'This payment return does not match your current checkout.',
-                    );
-                if (result.cancelled)
-                    setNotice(
-                        'You left the payment page. Check the current payment status.',
-                    );
+        setOffline(!navigator.onLine);
+        const reload = (): void => {
+            if (!userId || scope?.signal.aborted) return;
+            const saved = readCheckoutContext(userId);
+
+            if (
+                saved?.requestId !== checkout?.requestId ||
+                saved?.orderId !== checkout?.orderId ||
+                saved?.conflict !== checkout?.conflict
+            ) {
+                setCheckout(saved);
+                resetStatus();
+                synced.current = null;
+                setSync('idle');
+                setNotice('');
             }
         };
+        const storage = (event: StorageEvent): void => {
+            if (event.key === checkoutKey(userId)) reload();
+        };
         const pageshow = (): void => {
-            restore();
+            reload();
+
             setReturnVersion(value => value + 1);
             reconcile();
         };
 
-        restore();
+        if (consumePaymentReturn(new URL(window.location.href), id)) reconcile();
+        window.addEventListener('online', online);
+        window.addEventListener('offline', disconnected);
         window.addEventListener('pageshow', pageshow);
+        window.addEventListener('focus', reconcile);
+        window.addEventListener('storage', storage);
 
-        return () => window.removeEventListener('pageshow', pageshow);
-    }, [ready, pathname, id, reconcile]);
+        return () => {
+            window.removeEventListener('pageshow', pageshow);
+            window.removeEventListener('online', online);
+            window.removeEventListener('offline', disconnected);
+            window.removeEventListener('focus', reconcile);
+            window.removeEventListener('storage', storage);
+        };
+    }, [ready, pathname, id, reconcile, userId, scope, checkout]);
 
     const synchronize = useCallback(async () => {
         if (
@@ -203,7 +327,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             );
             if (
                 !scope.signal.aborted &&
-                readCheckoutContext(scope.userId)?.checkoutId === id
+                readCheckoutContext(scope.userId)?.orderId === id
             ) {
                 router.refresh();
                 setSync('done');
@@ -211,7 +335,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         } catch {
             if (
                 !scope.signal.aborted &&
-                readCheckoutContext(scope.userId)?.checkoutId === id
+                readCheckoutContext(scope.userId)?.orderId === id
             ) {
                 synced.current = null;
                 setSync('error');
@@ -220,13 +344,10 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     }, [client, id, router, user, scope]);
 
     useEffect(() => {
-        if (terminal || !id || (data?.status !== 'PAID' && data?.status !== 'FAILED'))
-            return;
-        setTerminal(data.status);
-        if (data.status === 'PAID') synchronize();
-    }, [id, data, terminal, synchronize]);
+        if (status === 'succeeded') synchronize();
+    }, [status, synchronize]);
 
-    const begin = async (plan: Plan, method: PaymentMethod): Promise<void> => {
+    const submit = async (attempt: CheckoutContext, retry: boolean): Promise<void> => {
         const signal = scope?.signal;
 
         if (
@@ -235,107 +356,137 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             !signal ||
             signal.aborted ||
             busy.current ||
-            client.getQueryData<Me>(currentUserQueryKey)?.userId !== userId ||
-            readCheckoutContext(userId)
+            attempt.userId !== userId
         )
             return;
+        if (!providerConfigured(attempt.provider)) {
+            setNotice(
+                'Payment provider unavailable. Contact support with the request ID.',
+            );
 
+            return;
+        }
         busy.current = true;
-        const attempt: CheckoutContext = {
-            userId,
-            planId: plan.id,
-            paymentMethodId: method.id,
-            checkoutId: null,
-            attemptId: createMockCheckoutAttemptId(),
-        };
-
-        saveCheckoutContext(attempt);
-        setCheckout(attempt);
-        setActivity('creating');
+        setActivity(retry ? 'recovering' : 'creating');
         setNotice('');
-        try {
-            const response = await mutateAsync({
-                planId: plan.id,
-                paymentMethodId: method.id,
-                attemptId: attempt.attemptId,
-                signal,
-            });
+        const currentSession = (): boolean =>
+            !signal.aborted &&
+            client.getQueryData<Me>(currentUserQueryKey)?.userId === userId;
+        const { planId, provider, requestId, autoRenew } = attempt;
+        const reserved = (): boolean => {
+            const saved = readCheckoutContext(userId);
 
-            if (signal.aborted || readCheckoutContext(userId) !== attempt) return;
-            if (typeof response?.checkoutId !== 'string' || !response.checkoutId.trim())
-                return;
+            return (
+                currentSession() &&
+                saved?.requestId === requestId &&
+                saved.orderId === null &&
+                !saved.conflict &&
+                saved.provider === provider &&
+                saved.planId === planId &&
+                saved.autoRenew === autoRenew &&
+                saved.confirmedPrice === attempt.confirmedPrice &&
+                saved.paymentMethodId === attempt.paymentMethodId
+            );
+        };
+        const reserve = (): boolean => {
+            if (!currentSession()) return false;
+            if (retry) return reserved();
 
-            const saved = { ...attempt, checkoutId: response.checkoutId };
+            return !readCheckoutContext(userId) && saveCheckoutContext(attempt);
+        };
+        const accept = (
+            response: SubscriptionCheckoutDto,
+            allowAutoRedirect: boolean,
+        ): boolean => {
+            if (!reserved() || !isOrderId(response?.orderId)) return false;
+            const saved = { ...attempt, orderId: response.orderId };
 
-            saveCheckoutContext(saved);
+            if (!saveCheckoutContext(saved)) {
+                setNotice(
+                    'Unable to save the order. Contact support before trying again.',
+                );
+
+                return true;
+            }
+            const value = parseCheckout(response, saved);
+
+            initial.current = value;
+            if (value && !isTerminal(value.status) && checkoutTermsDiffer(attempt, value))
+                setVerification('checking');
+            setSnapshot(value);
             setCheckout(saved);
             if (
-                typeof response.checkoutUrl !== 'string' ||
-                (!isMockCheckoutUrl(response.checkoutUrl) &&
-                    !redirectToCheckout(response.checkoutUrl, method.provider))
+                allowAutoRedirect &&
+                value &&
+                canAutoOpenCheckout(attempt, value) &&
+                !isTerminal(value.status) &&
+                value.status !== 'reconciliation_required' &&
+                autoRedirected.current !== value.orderId
             ) {
-                setNotice(
-                    'The payment page could not be opened. You can still check your payment status.',
-                );
+                const href = checkoutLink(value.checkoutUrl, value.provider);
+
+                if (href) {
+                    autoRedirected.current = value.orderId;
+                    window.location.assign(href);
+                }
             }
-        } catch (error) {
-            if (
-                !signal.aborted &&
-                readCheckoutContext(userId) === attempt &&
-                error instanceof CheckoutCreationRejected
-            ) {
-                saveCheckoutContext(null);
-                setCheckout(null);
+
+            return true;
+        };
+        const reject = (reason: unknown): boolean => {
+            if (!reserved()) return false;
+            const code = isAxiosError(reason) ? reason.response?.status : undefined;
+
+            if (code === HttpStatusCode.Conflict) {
+                const blocked = { ...attempt, conflict: true };
+
+                saveCheckoutContext(blocked);
+                setCheckout(blocked);
+            } else if (!retry && code && rejected.has(code)) {
+                if (!removeCheckoutContext(userId)) return false;
+                setDeclined(true);
                 setNotice(
                     'Checkout was not created. Review the payment options and try again.',
                 );
-            }
-        } finally {
-            if (!signal.aborted) {
-                busy.current = false;
-                setActivity(null);
-            }
-        }
-    };
-
-    const recover = async (): Promise<void> => {
-        const signal = scope?.signal;
-
-        if (!userId || !ready || !signal || signal.aborted || busy.current) return;
-        const saved = readCheckoutContext(userId);
-
-        if (!saved || saved.checkoutId) return;
-
-        busy.current = true;
-        setActivity('recovering');
-        setNotice('');
-        // Refresh account data as useful context. Only the checkout lookup can unlock a new attempt.
-        [subscriptionQueryKeys.current(), currentUserQueryKey].forEach(queryKey => {
-            client.invalidateQueries({ queryKey });
-        });
-        try {
-            const result = await subscriptionApi.recoverCheckout(saved.attemptId, signal);
-
-            if (signal.aborted || readCheckoutContext(userId) !== saved) return;
-            if (result.kind === 'found') {
-                const restored = { ...saved, checkoutId: result.checkoutId };
-
-                saveCheckoutContext(restored);
-                setCheckout(restored);
-            } else if (result.kind === 'absent') {
-                saveCheckoutContext(null);
-                setCheckout(null);
+            } else if (code === HttpStatusCode.TooManyRequests)
+                setNotice('Too many requests. Wait before retrying this payment.');
+            else
                 setNotice(
-                    'No checkout was created. You can review the payment options again.',
+                    'Could not verify the order. Retry the same request or contact support.',
                 );
-            } else {
+
+            return true;
+        };
+
+        try {
+            const completed = await withCheckoutLock(userId, async guard => {
+                if (!(await guard(reserve)) || !reserved()) return false;
+                setCheckout(attempt);
+                let response: SubscriptionCheckoutDto;
+
+                try {
+                    response = await mutateAsync({
+                        planId,
+                        provider,
+                        requestId,
+                        autoRenew,
+                        signal,
+                    });
+                } catch (reason) {
+                    return guard(() => reject(reason));
+                }
+
+                return guard(() => accept(response, !retry));
+            });
+
+            if (!completed && currentSession() && !readCheckoutContext(userId)) {
                 setNotice(
-                    'A previous checkout could not be verified. New payments are still blocked.',
+                    'Cannot reserve this payment. Check other tabs and browser storage.',
                 );
             }
         } catch {
-            if (!signal.aborted)
-                setNotice('Could not check checkout creation. Try checking again.');
+            if (currentSession())
+                setNotice('Could not reserve this payment. Check your browser storage.');
         } finally {
             if (!signal.aborted) {
                 busy.current = false;
@@ -344,20 +495,80 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         }
     };
 
-    const acknowledge = (): void => {
+    const begin = async (plan: Plan, method: PaymentMethod): Promise<void> => {
+        if (
+            !userId ||
+            !providerConfigured(method.provider) ||
+            busy.current ||
+            readCheckoutContext(userId)
+        )
+            return;
+        if (!crypto.randomUUID) {
+            setNotice('A secure browser is required for payments.');
+
+            return;
+        }
+        await submit(
+            {
+                userId,
+                planId: plan.id,
+                provider: method.provider,
+                paymentMethodId: method.id,
+                requestId: crypto.randomUUID(),
+                autoRenew: true,
+                confirmedPrice: plan.price,
+                orderId: null,
+            },
+            false,
+        );
+    };
+    const recover = async (): Promise<void> => {
+        if (!checkout || checkout.conflict || checkout.orderId || declined) return;
+        await submit(checkout, true);
+    };
+
+    const acknowledge = async (): Promise<void> => {
+        if (declined && !checkout?.orderId) {
+            setCheckout(null);
+            resetStatus();
+            setNotice('');
+
+            return;
+        }
         if (
             !userId ||
             !id ||
             !terminal ||
             !ready ||
-            scope?.signal.aborted ||
-            readCheckoutContext(userId)?.checkoutId !== id ||
-            (terminal === 'PAID' && sync !== 'done')
+            !checkout ||
+            !scope ||
+            scope.signal.aborted ||
+            (status === 'succeeded' && sync !== 'done')
         )
             return;
-        saveCheckoutContext(null);
+        try {
+            const removed = await withCheckoutLock(userId, guard =>
+                guard(() => {
+                    if (scope.signal.aborted) return false;
+                    const saved = readCheckoutContext(userId, true);
+
+                    return (
+                        saved?.requestId === checkout.requestId &&
+                        saved.orderId === id &&
+                        removeCheckoutContext(userId)
+                    );
+                }),
+            );
+
+            if (!removed || scope.signal.aborted) return;
+        } catch {
+            if (!scope.signal.aborted)
+                setNotice('Could not clear this payment. Check your browser storage.');
+
+            return;
+        }
         setCheckout(null);
-        setTerminal(null);
+        resetStatus();
         synced.current = null;
         setSync('idle');
         setNotice('');
@@ -365,19 +576,28 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
 
     return {
         ready,
+        userId,
         checkout: ready ? checkout : null,
         activity: ready ? activity : null,
         begin,
         acknowledge,
         recover,
-        notice,
+        notice: ready ? notice : '',
         returnVersion,
-        status: id ? terminal ?? 'PENDING' : null,
-        error,
-        offline: isPaused,
+        status: ready ? status : null,
+        snapshot: ready ? snapshot : null,
+        link,
+        unsafeUrl: ready ? unsafeUrl : false,
+        error: ready ? error : null,
+        offline,
         sync,
         synchronize,
         reconcile,
+        termsDiffer: canReview && termsDiffer,
+        termsReady,
+        verification: ready ? verification : 'idle',
+        confirmTerms,
+        continuePayment,
     };
 }
 

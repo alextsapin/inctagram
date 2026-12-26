@@ -11,5 +11,6 @@ import type { Plan } from './types';
 export const usePlans = (): UseQueryResult<{ items: Plan[] }, Error> =>
     useQuery({
         queryKey: planQueryKeys.list(),
-        queryFn: () => plansApi.getPlans(),
+        queryFn: plansApi.getPlans,
+        retry: false,
     });
