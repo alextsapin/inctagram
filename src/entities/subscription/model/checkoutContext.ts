@@ -5,6 +5,7 @@ export type CheckoutContext = {
     planId: number;
     provider: PaymentProviderType;
     autoRenew: boolean;
+    confirmedPrice?: number;
     conflict?: boolean;
     paymentMethodId: number;
     orderId: string | null;
@@ -57,8 +58,16 @@ function positiveId(value: unknown): value is number {
 function parseAttempt(userId: string, value: unknown): CheckoutContext | null {
     if (!userId || !value || typeof value !== 'object') return null;
     const row: Partial<CheckoutContext> = value;
-    const { planId, provider, requestId, orderId, autoRenew, paymentMethodId, conflict } =
-        row;
+    const {
+        planId,
+        provider,
+        requestId,
+        orderId,
+        autoRenew,
+        paymentMethodId,
+        conflict,
+        confirmedPrice,
+    } = row;
 
     if (
         (row.userId !== undefined && row.userId !== userId) ||
@@ -66,6 +75,10 @@ function parseAttempt(userId: string, value: unknown): CheckoutContext | null {
         !positiveId(paymentMethodId) ||
         (provider !== 'stripe' && provider !== 'yookassa') ||
         typeof autoRenew !== 'boolean' ||
+        (confirmedPrice !== undefined &&
+            (typeof confirmedPrice !== 'number' ||
+                !Number.isFinite(confirmedPrice) ||
+                confirmedPrice < 0)) ||
         (conflict !== undefined && typeof conflict !== 'boolean') ||
         (conflict && orderId !== null) ||
         (orderId !== null && !isOrderId(orderId)) ||
@@ -84,6 +97,7 @@ function parseAttempt(userId: string, value: unknown): CheckoutContext | null {
         orderId,
         autoRenew,
         paymentMethodId,
+        ...(confirmedPrice !== undefined ? { confirmedPrice } : {}),
         ...(conflict ? { conflict: true } : {}),
     };
 }

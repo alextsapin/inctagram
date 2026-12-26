@@ -42,6 +42,11 @@ import {
 } from '@/entities/subscription';
 
 import { monitorCheckout } from './checkoutMonitor';
+import {
+    canAutoOpenCheckout,
+    checkoutTermsDiffer,
+    checkoutTermsKey,
+} from './checkoutTerms';
 import { consumePaymentReturn, checkoutLink, providerConfigured } from './paymentReturn';
 
 type PaymentSession = {
@@ -57,11 +62,14 @@ type PaymentSession = {
     status: CheckoutStatus | null;
     snapshot: SubscriptionCheckoutDto | null;
     link: string | null;
+    unsafeUrl: boolean;
     error: Error | null;
     offline: boolean;
     sync: 'idle' | 'busy' | 'error' | 'done';
     synchronize: () => Promise<void>;
     reconcile: () => Promise<void>;
+    termsDiffer: boolean;
+    confirmTerms: () => void;
 };
 
 type PaymentSessionScope = { userId?: string; signal: AbortSignal };
@@ -108,13 +116,22 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     const [activity, setActivity] = useState<PaymentSession['activity']>(null);
     const synced = useRef<string | null>(null);
     const autoRedirected = useRef<string | null>(null);
+    const [acceptedTerms, setAcceptedTerms] = useState('');
     const { mutateAsync } = useCreateCheckout();
     const id = ready ? checkout?.orderId : null;
     const status: CheckoutStatus | null = declined
         ? 'failed'
         : snapshot?.status ?? (id ? 'queued' : null);
     const terminal = isTerminal(status);
-    const link =
+    const termsDiffer = Boolean(
+        checkout && snapshot && checkoutTermsDiffer(checkout, snapshot),
+    );
+    const termsReady =
+        !termsDiffer ||
+        (!!checkout?.orderId &&
+            !!snapshot &&
+            acceptedTerms === checkoutTermsKey(checkout.orderId, snapshot));
+    const verifiedLink =
         ready &&
         snapshot &&
         !terminal &&
@@ -122,6 +139,16 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         snapshot.status !== 'reconciliation_required'
             ? checkoutLink(snapshot.checkoutUrl, snapshot.provider)
             : null;
+    const link = verifiedLink && termsReady ? verifiedLink : null;
+    const unsafeUrl = Boolean(
+        snapshot?.checkoutUrl &&
+            !verifiedLink &&
+            snapshot.status !== 'reconciliation_required',
+    );
+    const confirmTerms = (): void => {
+        if (checkout?.orderId && snapshot)
+            setAcceptedTerms(checkoutTermsKey(checkout.orderId, snapshot));
+    };
 
     useEffect(() => {
         if (signedOut) {
@@ -154,6 +181,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         busy.current = false;
         synced.current = null;
         autoRedirected.current = null;
+        setAcceptedTerms('');
         if (userId && hasLegacyCheckout()) {
             withCheckoutLock(userId, guard =>
                 guard(() => {
@@ -340,6 +368,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
                 saved.provider === provider &&
                 saved.planId === planId &&
                 saved.autoRenew === autoRenew &&
+                saved.confirmedPrice === attempt.confirmedPrice &&
                 saved.paymentMethodId === attempt.paymentMethodId
             );
         };
@@ -371,7 +400,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             if (
                 allowAutoRedirect &&
                 value &&
-                value.autoRenew === attempt.autoRenew &&
+                canAutoOpenCheckout(attempt, value) &&
                 !isTerminal(value.status) &&
                 value.status !== 'reconciliation_required' &&
                 autoRedirected.current !== value.orderId
@@ -469,6 +498,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
                 paymentMethodId: method.id,
                 requestId: crypto.randomUUID(),
                 autoRenew: true,
+                confirmedPrice: plan.price,
                 orderId: null,
             },
             false,
@@ -539,11 +569,14 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         status: ready ? status : null,
         snapshot: ready ? snapshot : null,
         link,
+        unsafeUrl: ready ? unsafeUrl : false,
         error: ready ? error : null,
         offline,
         sync,
         synchronize,
         reconcile,
+        termsDiffer: ready ? termsDiffer : false,
+        confirmTerms,
     };
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { checkoutBusy, type CheckoutContext } from '@/entities/subscription';
 import { formatBillingAmount } from '@/shared/lib';
+import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
@@ -177,6 +178,29 @@ export const PaymentResult = ({
                                 )}
                             </p>
                         )}
+                        {payment.termsDiffer && payment.snapshot && (
+                            <>
+                                <Alert
+                                    open
+                                    type="error"
+                                    message="Payment conditions differ from the confirmed plan. Review the actual amount and auto-renewal before continuing."
+                                    onClose={() => undefined}
+                                />
+                                <p>
+                                    Auto-renewal:{' '}
+                                    {payment.snapshot.autoRenew ? 'on' : 'off'}
+                                </p>
+                                <p>
+                                    Request ID: <wbr />
+                                    {checkout.requestId}
+                                </p>
+                                {!payment.link && (
+                                    <Button onClick={() => payment.confirmTerms()}>
+                                        Confirm payment conditions
+                                    </Button>
+                                )}
+                            </>
+                        )}
                         {payment.link && (
                             <Button
                                 onClick={() => {
@@ -187,15 +211,12 @@ export const PaymentResult = ({
                                 Continue payment
                             </Button>
                         )}
-                        {!payment.error &&
-                            status !== 'reconciliation_required' &&
-                            payment.snapshot?.checkoutUrl &&
-                            !payment.link && (
-                                <p role="alert">
-                                    The payment page could not be opened safely. You can
-                                    still check the status.
-                                </p>
-                            )}
+                        {!payment.error && payment.unsafeUrl && (
+                            <p role="alert">
+                                The payment page could not be opened safely. You can still
+                                check the status.
+                            </p>
+                        )}
                         {payment.offline && (
                             <p role="status">
                                 Offline. Payment status will update when you reconnect.
