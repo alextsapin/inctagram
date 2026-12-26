@@ -22,20 +22,20 @@
         "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,md}\""
     },
     "dependencies": {
-        "@daypicker/react": "^10.0.2",
-        "@reduxjs/toolkit": "^2.13.0",
-        "@tanstack/react-query": "^5.104.1",
-        "axios": "^1.20.0",
-        "cc-gram": "1.3.1",
+        "@daypicker/react": "^10.0.3",
+        "@reduxjs/toolkit": "^2.17.0",
+        "@tanstack/react-query": "^5.108.9",
+        "axios": "^1.23.0",
+        "cc-gram": "1.3.2",
         "country-state-city": "^3.2.1",
         "date-fns": "^4.4.0",
-        "next": "16.4.6",
-        "react": "19.2.8",
-        "react-dom": "19.2.8",
-        "react-easy-crop": "6.2.4",
+        "next": "16.5.3",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "react-easy-crop": "6.3.0",
         "react-google-recaptcha": "3.1.0",
-        "react-hook-form": "^7.89.0",
-        "react-redux": "^9.3.0",
+        "react-hook-form": "^7.94.0",
+        "react-redux": "^9.3.3",
         "server-only": "^0.0.1"
     },
     "devDependencies": {
@@ -43,8 +43,8 @@
         "@types/react": "^19",
         "@types/react-dom": "^19",
         "@types/react-google-recaptcha": "^2.1.9",
-        "@typescript-eslint/eslint-plugin": "^8.72.1",
-        "@typescript-eslint/parser": "^8.72.1",
+        "@typescript-eslint/eslint-plugin": "^8.77.0",
+        "@typescript-eslint/parser": "^8.77.0",
         "babel-plugin-react-compiler": "1.0.0",
         "eslint": "^8.57.1",
         "eslint-config-airbnb": "^19.0.4",
@@ -59,10 +59,10 @@
         "prettier": "^2.8.8",
         "sass": "^1.105.1",
         "stylelint": "^17.16.0",
-        "stylelint-config-css-modules": "^4.6.0",
+        "stylelint-config-css-modules": "^4.7.0",
         "stylelint-config-standard": "^40.0.0",
         "stylelint-config-standard-scss": "^17.0.0",
         "typescript": "^5"
     },
-    "packageManager": "pnpm@12.30.1"
+    "packageManager": "pnpm@12.31.0"
 }

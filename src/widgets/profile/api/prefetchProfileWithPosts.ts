@@ -42,6 +42,7 @@ export const prefetchProfileWithPosts = async (
                 queryKey: postQueryKeys.userPosts(userId),
                 queryFn: () => getUserPostsPageOnServer(userId),
                 initialPageParam: null as string | null,
+                getNextPageParam: lastPage => lastPage.nextCursor,
             })
             .catch((error: unknown): void => logServerError('posts', username, error));
     };
