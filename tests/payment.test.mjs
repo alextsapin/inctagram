@@ -1,12 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { observeCheckout } from '../src/features/manage-subscription/model/billingEvents.ts';
+import {
+    canAutoOpenCheckout,
+    checkoutTermsDiffer,
+    isExpectedYookassaRubleCharge,
+    compareCheckoutAmount,
+    usdPriceToCents,
+} from '../src/features/manage-subscription/model/checkoutTerms.ts';
 import {
     consumePaymentReturn,
     validateCheckoutUrl,
 } from '../src/features/manage-subscription/model/paymentReturn.ts';
-import { formatCurrency } from '../src/shared/lib/formatCurrency.ts';
+import {
+    purchaseAllowed,
+    sameBusinessUntil,
+} from '../src/features/manage-subscription/model/purchaseEligibility.ts';
+import {
+    formatBillingAmount,
+    formatCurrency,
+    formatPurchaseAmount,
+} from '../src/shared/lib/formatCurrency.ts';
 
 test('payment prices use the local currency format without converting the amount', () => {
     ['USD', 'RUB', 'EUR', 'JPY', 'KWD'].forEach(currency => {
@@ -46,42 +60,196 @@ const allowed = ['https://checkout.example'];
         assert.equal(validateCheckoutUrl(url, allowed), expected)),
 );
 
-test('a matching return removes only payment parameters and preserves the fragment', () => {
-    const url = new URL(
-        'https://app.test/profile/settings?part=account&payment=success&checkoutId=a&lang=en#account',
+test('subscription expiration timestamps compare by instant, not string form', () => {
+    assert.equal(
+        sameBusinessUntil('2027-01-25T10:00:00Z', '2027-01-25T10:00:00.000Z'),
+        true,
     );
-
-    assert.deepEqual(consumePaymentReturn(url, 'a'), {
-        href: '/profile/settings?part=account&lang=en#account',
-        matched: true,
-        cancelled: false,
-    });
-    assert.equal(consumePaymentReturn(url, 'a'), null);
+    assert.equal(
+        sameBusinessUntil('2027-01-25T10:00:00Z', '2027-01-25T12:00:00+02:00'),
+        true,
+    );
+    assert.equal(
+        sameBusinessUntil('2027-01-25T10:00:00Z', '2027-01-25T11:00:00Z'),
+        false,
+    );
+    assert.equal(sameBusinessUntil('not-a-date', 'also-bad'), false);
+    assert.equal(sameBusinessUntil(null, null), true);
+    assert.equal(sameBusinessUntil(null, '2027-01-25T10:00:00Z'), false);
+    assert.equal(sameBusinessUntil(undefined, undefined), false);
 });
-test('foreign and cancelled returns carry no payment verdict', () => {
-    const url = 'https://app.test/profile/settings?payment=cancel&checkoutId=a';
 
-    assert.equal(consumePaymentReturn(new URL(url), 'b').matched, false);
-    assert.equal(consumePaymentReturn(new URL(url), 'a').cancelled, true);
+test('purchase eligibility requires matching expired businessUntil values', () => {
+    const user = {
+        accountType: 'personal',
+        businessUntil: '2020-01-01T00:00:00.000Z',
+    };
+    const state = {
+        autoRenew: false,
+        businessUntil: '2020-01-01T00:00:00Z',
+    };
+
+    assert.equal(purchaseAllowed(user, state), true);
+    assert.equal(
+        purchaseAllowed(user, { ...state, businessUntil: '2020-01-02T00:00:00Z' }),
+        false,
+    );
+    assert.equal(purchaseAllowed(user, { ...state, autoRenew: true }), false);
+});
+
+test('historical purchase amounts convert only confirmed billing currencies', () => {
+    assert.equal(formatPurchaseAmount(1000, 'USD'), formatBillingAmount(1000, 'USD'));
+    assert.equal(formatPurchaseAmount(1000, 'RUB'), formatBillingAmount(1000, 'RUB'));
+    assert.equal(formatPurchaseAmount(42, 'EUR'), formatCurrency(42, 'EUR'));
+    assert.equal(formatPurchaseAmount(Number.NaN, 'USD'), '—');
+    assert.equal(formatPurchaseAmount(null, 'USD'), '—');
+    assert.equal(formatPurchaseAmount(42, ''), '—');
+});
+
+test('checkout amount comparison uses integer cents and rejects currency conversion', () => {
+    assert.equal(usdPriceToCents(50), 5000);
+    assert.equal(usdPriceToCents(19.99), 1999);
+    assert.equal(usdPriceToCents(10.5), 1050);
+    assert.equal(usdPriceToCents(Number.NaN), null);
+    assert.equal(usdPriceToCents(-1), null);
+    assert.equal(compareCheckoutAmount(50, 5000, 'USD'), 'match');
+    assert.equal(compareCheckoutAmount(50, 12500, 'USD'), 'mismatch');
+    assert.equal(compareCheckoutAmount(50, 5000, 'RUB'), 'currency');
+    assert.equal(compareCheckoutAmount(undefined, 5000, 'USD'), 'unknown');
+    assert.equal(compareCheckoutAmount(Number.NaN, 5000, 'USD'), 'unknown');
+    assert.equal(compareCheckoutAmount(50, 10.5, 'USD'), 'unknown');
+    assert.equal(
+        checkoutTermsDiffer(
+            { autoRenew: true, confirmedPrice: 50 },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        checkoutTermsDiffer(
+            { autoRenew: true, confirmedPrice: 50 },
+            { amount: 12500, currency: 'USD', autoRenew: true },
+        ),
+        true,
+    );
+    assert.equal(
+        checkoutTermsDiffer(
+            { autoRenew: false, confirmedPrice: 50 },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        true,
+    );
+    assert.equal(
+        checkoutTermsDiffer(
+            { autoRenew: true },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: true, confirmedPrice: 50 },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        true,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: true, confirmedPrice: 50 },
+            { amount: 12500, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: false, confirmedPrice: 50 },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: true },
+            { amount: 5000, currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        isExpectedYookassaRubleCharge(
+            { provider: 'yookassa', autoRenew: true },
+            { provider: 'yookassa', currency: 'RUB', autoRenew: true },
+        ),
+        true,
+    );
+    assert.equal(
+        isExpectedYookassaRubleCharge(
+            { provider: 'yookassa', autoRenew: true },
+            { provider: 'yookassa', currency: 'RUB', autoRenew: false },
+        ),
+        false,
+    );
+    assert.equal(
+        isExpectedYookassaRubleCharge(
+            { provider: 'stripe', autoRenew: true },
+            { provider: 'stripe', currency: 'RUB', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        isExpectedYookassaRubleCharge(
+            { provider: 'yookassa', autoRenew: true },
+            { provider: 'yookassa', currency: 'USD', autoRenew: true },
+        ),
+        false,
+    );
+    assert.equal(
+        canAutoOpenCheckout(
+            { autoRenew: true, confirmedPrice: 19.99 },
+            { amount: 1999, currency: 'USD', autoRenew: true },
+        ),
+        true,
+    );
+});
+
+test('minor units from checkout and history are converted exactly once', () => {
+    assert.equal(formatBillingAmount(1000, 'USD'), formatCurrency(10, 'USD'));
+    assert.equal(formatBillingAmount(100000, 'RUB'), formatCurrency(1000, 'RUB'));
+});
+test('unconfirmed callback parameters cannot identify an order or modify the query', () => {
+    const url = new URL(
+        'https://app.test/profile/settings?part=account&payment=success&orderId=other&lang=en#account',
+    );
+    const before = url.href;
+
+    assert.equal(consumePaymentReturn(url, null), false);
+    assert.equal(consumePaymentReturn(url, 'stored'), true);
+    assert.equal(url.href, before);
+});
+test('a cancel query cannot confirm cancellation', () => {
+    const url = new URL('https://app.test/profile/settings?payment=cancel');
+
+    assert.equal(consumePaymentReturn(url, null), false);
     assert.equal(validateCheckoutUrl('https://checkout.example/', []), false);
 });
-
-const storageKey = 'inctagram:payment:checkout';
+const storageKey = 'inctagram:payment:v4:u1';
 const attempt = {
     userId: 'u1',
-    planId: 'weekly',
-    paymentMethodId: 'card',
-    checkoutId: 'c1',
+    planId: 2,
+    requestId: crypto.randomUUID(),
+    paymentMethodId: 1,
+    orderId: crypto.randomUUID(),
+    provider: 'stripe',
+    autoRenew: false,
 };
 const storageModule = new URL(
     '../src/entities/subscription/model/checkoutContext.ts',
     import.meta.url,
 );
 
-test('corrupt or foreign saved checkout is discarded without touching unrelated storage', async t => {
+test('v2 and v3 migration sanitizes data, keeps other users isolated and survives logout', async t => {
     const records = new Map([['other', 'keep']]);
 
-    Object.defineProperty(globalThis, 'sessionStorage', {
+    Object.defineProperty(globalThis, 'localStorage', {
         configurable: true,
         value: {
             getItem: key => records.get(key) ?? null,
@@ -89,80 +257,156 @@ test('corrupt or foreign saved checkout is discarded without touching unrelated 
             removeItem: key => records.delete(key),
         },
     });
-    t.after(() => Reflect.deleteProperty(globalThis, 'sessionStorage'));
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
     records.set(storageKey, '{invalid');
     const first = await import(new URL(`${storageModule.href}?bad`));
 
     assert.equal(first.readCheckoutContext('u1'), null);
+    records.set(
+        'inctagram:payment:v2',
+        JSON.stringify({ ...attempt, provider: undefined, autoRenew: undefined }),
+    );
+    assert.deepEqual(first.readCheckoutContext('u1'), attempt);
+    assert.deepEqual(first.readCheckoutContext('u1', true), attempt);
     first.saveCheckoutContext(attempt);
     const reloaded = await import(new URL(`${storageModule.href}?reloaded`));
 
     assert.deepEqual(reloaded.readCheckoutContext('u1'), attempt);
+    reloaded.saveCheckoutContext({ ...attempt, confirmedPrice: 50 });
+    assert.equal(reloaded.readCheckoutContext('u1')?.confirmedPrice, 50);
+    reloaded.saveCheckoutContext(attempt);
+    assert.equal(reloaded.readCheckoutContext('u1')?.confirmedPrice, undefined);
     assert.equal(reloaded.readCheckoutContext('u2'), null);
+    const legacy = {
+        ...attempt,
+        userId: 'u2',
+        requestId: crypto.randomUUID(),
+        accessToken: 'x',
+        refreshToken: 'y',
+        checkoutUrl: 'https://example.test',
+        profile: {},
+        receiptLink: 'x',
+    };
+
+    records.set('inctagram:payment:v3', JSON.stringify(legacy));
+    reloaded.clearPaymentSession();
+    assert.deepEqual(reloaded.readCheckoutContext('u1'), attempt);
+    assert.ok(records.has('inctagram:payment:v3'));
+    const other = { ...attempt, userId: 'u2', requestId: legacy.requestId };
+
+    assert.deepEqual(reloaded.readCheckoutContext('u2'), other);
+    assert.ok(records.has('inctagram:payment:v3'));
+    assert.deepEqual(reloaded.readCheckoutContext('u2', true), other);
+    assert.equal(records.has('inctagram:payment:v3'), false);
+    assert.deepEqual(
+        JSON.parse(records.get(reloaded.checkoutKey('u2'))),
+        JSON.parse(JSON.stringify({ ...other, userId: undefined })),
+    );
+    reloaded.removeCheckoutContext('u2');
+    assert.deepEqual(reloaded.readCheckoutContext('u1'), attempt);
+    [
+        { orderId: 'mock-order' },
+        { provider: 'unknown' },
+        { planId: -1 },
+        { paymentMethodId: 0 },
+        { autoRenew: 'yes' },
+        { requestId: 'bad' },
+        { conflict: 'yes' },
+        { userId: 'other' },
+    ].forEach(change => {
+        records.set(storageKey, JSON.stringify({ ...attempt, ...change }));
+        assert.equal(reloaded.readCheckoutContext('u1'), null);
+    });
+    const renewed = { ...attempt, autoRenew: true, orderId: null };
+
+    records.set(storageKey, JSON.stringify(renewed));
+    assert.deepEqual(reloaded.readCheckoutContext('u1'), renewed);
+    const lost = { ...attempt, orderId: null, conflict: true };
+
+    reloaded.saveCheckoutContext(lost);
+    reloaded.clearPaymentSession();
+    assert.deepEqual(reloaded.readCheckoutContext('u1'), lost);
+    reloaded.removeCheckoutContext('u1');
     assert.deepEqual([...records], [['other', 'keep']]);
 });
-test('blocked storage retains current checkout in memory until logout', async t => {
-    Object.defineProperty(globalThis, 'sessionStorage', {
+test('blocked storage prevents starting an unrecoverable payment', async t => {
+    Object.defineProperty(globalThis, 'localStorage', {
         configurable: true,
         get() {
             throw Error('blocked');
         },
     });
-    t.after(() => Reflect.deleteProperty(globalThis, 'sessionStorage'));
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
     const module = await import(new URL(`${storageModule.href}?blocked`));
 
     assert.equal(module.readCheckoutContext('u1'), null);
-    module.saveCheckoutContext(attempt);
-    assert.deepEqual(module.readCheckoutContext('u1'), attempt);
-    module.saveCheckoutContext(null);
+    assert.equal(module.saveCheckoutContext(attempt), false);
+    assert.equal(module.readCheckoutContext('u1'), null);
+    module.removeCheckoutContext('u1');
     assert.equal(module.readCheckoutContext('u1'), null);
 });
 
-test('event source subscribes before reading, filters events, reconciles reconnect and releases listeners', () => {
-    const reads = [];
-    let emit;
-    let connected;
-    let closed = false;
-    const source = (listener, onReconnect) => {
-        emit = listener;
-        connected = onReconnect;
-        reads.push('subscribed');
-        listener({ type: 'payment.status.changed', checkoutId: 'a', status: 'PAID' });
+test('a resolved old Promise cannot write through the new same-user checkout session signal', async t => {
+    const records = new Map();
 
-        return () => {
-            closed = true;
-        };
-    };
-    const stop = observeCheckout('a', source, () => reads.push('read'));
-
-    assert.deepEqual(reads, ['subscribed', 'read', 'read']);
-    emit({ type: 'unknown', checkoutId: 'a', status: 'PAID' });
-    emit({ type: 'payment.status.changed', checkoutId: 'other', status: 'PAID' });
-    emit({ type: 'payment.status.changed', checkoutId: 'a', status: 'UNKNOWN' });
-    assert.equal(reads.length, 3);
-    connected();
-    assert.equal(reads.length, 4);
-    stop();
-    connected();
-    emit({ type: 'payment.status.changed', checkoutId: 'a', status: 'PENDING' });
-    assert.equal(closed, true);
-    assert.equal(reads.length, 4);
-});
-
-test('a resolved old Promise cannot write through the new same-user checkout session signal', async () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+            getItem: k => records.get(k),
+            setItem: (k, v) => records.set(k, v),
+            removeItem: k => records.delete(k),
+        },
+    });
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
     const module = await import(new URL(`${storageModule.href}?generation`));
     const signal = module.getCheckoutSessionSignal();
     const late = Promise.resolve().then(() => {
         if (!signal.aborted) module.saveCheckoutContext(attempt);
     });
 
-    module.clearCheckoutContext();
-    module.clearCheckoutContext();
-    const newAttempt = { ...attempt, checkoutId: null, attemptId: 'new-session' };
+    module.clearPaymentSession();
+    module.clearPaymentSession();
+    const newAttempt = { ...attempt, orderId: null, requestId: crypto.randomUUID() };
 
     module.saveCheckoutContext(newAttempt);
     await late;
     assert.equal(signal.aborted, true);
     assert.equal(module.getCheckoutSessionSignal().aborted, false);
-    assert.equal(module.readCheckoutContext('u1'), newAttempt);
+    assert.deepEqual(module.readCheckoutContext('u1'), newAttempt);
+    module.clearPaymentSession();
+});
+
+test('invalid build settings never enable the provider or authorize its URLs', async t => {
+    const names = [
+        'NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN',
+        'NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN',
+    ];
+    const previous = names.map(name => process.env[name]);
+
+    t.after(() =>
+        names.forEach((name, index) => {
+            if (previous[index] === undefined) Reflect.deleteProperty(process.env, name);
+            else process.env[name] = previous[index];
+        }),
+    );
+    const probe = async (stripe, yoo) => {
+        process.env[names[0]] = stripe;
+        process.env[names[1]] = yoo;
+        const { providerConfigured, checkoutLink } = await import(
+            new URL(
+                `../src/features/manage-subscription/model/paymentReturn.ts?${encodeURIComponent(
+                    stripe,
+                )}`,
+                import.meta.url,
+            )
+        );
+
+        assert.equal(providerConfigured('stripe'), false);
+        assert.equal(providerConfigured('yookassa'), false);
+        assert.equal(checkoutLink(`${stripe}/pay`, 'stripe'), null);
+    };
+
+    await probe('https://*.example', 'http://checkout.example');
+    await probe('https://user:pass@checkout.example', 'https://checkout.example/path');
+    await probe('https://checkout.example/', 'https://checkout.example?bad');
 });

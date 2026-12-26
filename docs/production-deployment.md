@@ -47,6 +47,17 @@ GitHub hook для запуска не подходит: Jenkins слушает 
 11. **Deploy Production**: только задание `inctagram-production`, ветка `main`,
     скрипт `scripts/deploy-production.sh`.
 
+## Настройки Billing
+
+В окружении задания Jenkins `inctagram-production` задайте две публичные переменные отдельно для этого стенда.
+
+- `NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN` разрешает создание заказа Stripe и переход на его платёжную страницу.
+- `NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN` выполняет ту же проверку для ЮКассы.
+
+Для каждой переменной нужен один подтверждённый backend-командой HTTPS origin в каноническом виде, включая нестандартный порт, если он необходим. Не указывайте путь, завершающий слеш, логин, пароль, query, hash или маски доменов. Jenkins передаёт значения в Docker Buildx через `--build-arg`. Next.js встраивает их в клиентский код при сборке. После изменения пересоберите и разверните образ. Пустое или некорректное значение отключает создание и повтор POST у этого провайдера. Проверка существующего заказа, история, подписка и отключение автопродления остаются доступны.
+
+На VPS в `/opt/inctagram-deploy/.env` укажите `BILLING_RECEIPT_ORIGINS` со списком подтверждённых HTTPS origins квитанций в том же формате через запятую. В `compose.yaml` передайте значение в `services.frontend.environment`, как в примере ниже. Сохраните остальные настройки. Для применения изменений пересоздайте контейнер frontend. Пересборка образа для этой серверной переменной не требуется. Пустой список блокирует открытие квитанций, история остаётся доступной.
+
 ## Однократная подготовка на VPS
 
 Выполнено 2 декабря 2026. Повторять нужно, только если production-окружение
@@ -59,6 +70,8 @@ GitHub hook для запуска не подходит: Jenkins слушает 
         frontend:
             image: '${FRONTEND_IMAGE:?Set FRONTEND_IMAGE in .env}'
             container_name: inctagram
+            environment:
+                BILLING_RECEIPT_ORIGINS: "${BILLING_RECEIPT_ORIGINS:-}"
             restart: unless-stopped
             ports:
                 - '127.0.0.1:3000:3000'

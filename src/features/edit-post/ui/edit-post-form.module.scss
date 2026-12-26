@@ -1,3 +1,4 @@
+@use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
 // src/features/edit-post/ui/EditPostForm.module.scss
@@ -30,6 +31,8 @@
     font-family: inherit;
     resize: none;
     outline: none;
+
+    @include contextual-scrollbar;
 
     &:focus {
         border-color: $color-accent-300;

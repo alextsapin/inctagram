@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 
+import { clearNotificationMocks } from '@/entities/notification';
 import { clearPaymentSession } from '@/entities/subscription';
 import { setAccessToken } from '@/shared/api/';
 
@@ -17,8 +18,11 @@ export const useLogout = (): LogoutMutationResult => {
     const queryClient = useQueryClient();
     const router = useRouter();
     const clearClientSession = (): void => {
-        // Инвалидируем операции биллинга этой сессии и очищаем её данные.
+        // Останавливаем запросы сессии. Незавершённый заказ остаётся у владельца.
         clearPaymentSession();
+
+        // Возвращаем моки уведомлений в начальное состояние
+        clearNotificationMocks();
 
         // Стираем Access Token из памяти
         setAccessToken(null);

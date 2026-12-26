@@ -176,6 +176,10 @@ test(
             const sendResponse = async () => {
                 if (request.method === 'OPTIONS') return respond(requestId, 204);
 
+                if (pathname === `/api/v1/post/${post.id}`) {
+                    return respond(requestId, 200, post);
+                }
+
                 if (pathname.endsWith('/profile')) {
                     const username = decodeURIComponent(pathname.split('/')[3]);
 
@@ -207,6 +211,7 @@ test(
         await send('Fetch.enable', {
             patterns: [
                 { urlPattern: '*/api/v1/auth/*' },
+                { urlPattern: `*/api/v1/post/${post.id}` },
                 { urlPattern: '*/api/v1/*/profile' },
                 { urlPattern: `*/api/v1/${account.userId}/posts` },
             ],
@@ -403,7 +408,7 @@ test(
                         assert.equal(layout.overflow, false, label);
                         assert.equal(layout.languageRight, layout.right, label);
                         if (width === 1280)
-                            assert.equal(layout.languageRight, 1216, label);
+                            assert.equal(layout.languageRight, layout.width - 64, label);
                         assert.deepEqual(
                             layout.language,
                             [desktop ? 163 : 44, 36],
@@ -464,7 +469,8 @@ test(
                     await resize(1280);
                     await send('Page.navigate', { url: origin });
                     await check(
-                        `getComputedStyle(document.querySelector('header')).position === 'sticky' &&
+                        `document.querySelector('header') &&
+                            getComputedStyle(document.querySelector('header')).position === 'sticky' &&
                             Boolean(${visible('header [role="status"]')})`,
                         'pending Header',
                     );
@@ -498,7 +504,7 @@ test(
                             await evaluate(
                                 `(${measureHeader.toString()})().languageRight`,
                             ),
-                            1216,
+                            pending[viewportWidths.indexOf(1280)].languageRight,
                         );
                     } finally {
                         authenticatedSession.resolve();
@@ -1213,7 +1219,7 @@ test(
 
                 assert.equal(
                     fullSidebar.main,
-                    729,
+                    729 - fullSidebar.gutter,
                     'Main at the full Sidebar breakpoint',
                 );
                 assert.ok(fullSidebar.avatarSide);
@@ -1367,11 +1373,11 @@ test(
             };
 
             await resize(1280);
-            await t.test('guest sees BUSINESS in server HTML and after hydration', () =>
-                checkPublicProfile('paid-user', { accountType: 'BUSINESS' }, true),
+            await t.test('guest sees business in server HTML and after hydration', () =>
+                checkPublicProfile('paid-user', { accountType: 'business' }, true),
             );
-            await t.test('PERSONAL has no badge in server HTML or after hydration', () =>
-                checkPublicProfile('personal-user', { accountType: 'PERSONAL' }, false),
+            await t.test('personal has no badge in server HTML or after hydration', () =>
+                checkPublicProfile('personal-user', { accountType: 'personal' }, false),
             );
             await t.test('missing accountType', () =>
                 checkPublicProfile('legacy-user', {}, false),
@@ -1390,7 +1396,7 @@ test(
                     const { username } = account;
                     const ownerAction = `${profileActions} a[href="/profile/settings"]`;
 
-                    profileOverrides.set(username, { accountType: 'BUSINESS' });
+                    profileOverrides.set(username, { accountType: 'business' });
                     await openProfile(username);
                     await loadedProfile(username);
                     await check(`Boolean(${visible(ownerAction)})`, 'owner settings');
@@ -1426,9 +1432,9 @@ test(
 
                     await evaluate('window.profileTestDateNow = Date.now');
                     try {
-                        await refresh('BUSINESS', 'Cancelled with paid access', true);
-                        await refresh('PERSONAL', 'Access expired', false);
-                        await refresh('BUSINESS', 'Access restored', true);
+                        await refresh('business', 'Cancelled with paid access', true);
+                        await refresh('personal', 'Access expired', false);
+                        await refresh('business', 'Access restored', true);
                     } finally {
                         await evaluate('Date.now = window.profileTestDateNow');
                     }
@@ -1440,7 +1446,7 @@ test(
                 async () => {
                     const username = 'long_business_username'.repeat(3);
 
-                    profileOverrides.set(username, { accountType: 'BUSINESS' });
+                    profileOverrides.set(username, { accountType: 'business' });
                     await resize(320);
                     await openProfile(username);
                     await loadedProfile(username);

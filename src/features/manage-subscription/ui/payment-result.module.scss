@@ -1,0 +1,42 @@
+@use '@/shared/styles/vars' as *;
+
+.warning [role='alert'] {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    width: 100%;
+    max-width: 100%;
+    margin-block: 12px;
+    padding: 12px;
+
+    span {
+        grid-column: 1 / -1;
+    }
+
+    button {
+        grid-area: 1 / 2;
+        margin: 0;
+    }
+}
+
+.hint {
+    margin-block: 12px;
+    color: $color-light-900;
+    font-size: 14px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+
+.request {
+    overflow-wrap: anywhere;
+    margin-bottom: 12px;
+}
+
+button.confirm {
+    max-width: 100%;
+    min-height: 36px;
+    height: auto;
+    padding: 5px 12px;
+}

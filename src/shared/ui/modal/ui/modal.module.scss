@@ -1,6 +1,7 @@
 @use 'sass:color';
 @use '@/shared/styles/breakpoints' as *;
 @use '@/shared/styles/layout' as layout;
+@use '@/shared/styles/scroll' as *;
 @use '@/shared/styles/vars' as *;
 
 /* Колонка под окно поста: окно 972px + по 64px с каждой стороны, как в макете
@@ -24,6 +25,8 @@ $safe-area-right: env(safe-area-inset-right, 0px);
     border-radius: 2px;
     background-color: $color-dark-300;
     color: $color-light-100;
+
+    @include custom-scrollbar('compact');
 
     &::backdrop {
         background-color: color.change($color-dark-900, $alpha: 0.6);
@@ -114,6 +117,8 @@ $safe-area-right: env(safe-area-inset-right, 0px);
 
 .scrollport {
     display: contents;
+
+    @include custom-scrollbar('compact');
 
     @include breakpoint(md) {
         @media (min-height: 640px) {

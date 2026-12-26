@@ -1,5 +1,6 @@
 @use '@/shared/styles/reset.css';
 @use '@/shared/styles/vars' as *;
+@use '@/shared/styles/scroll' as *;
 
 * {
     box-sizing: border-box;
@@ -7,6 +8,9 @@
 
 html {
     height: 100%;
+    scrollbar-gutter: stable;
+
+    @include custom-scrollbar('default');
 }
 
 body {

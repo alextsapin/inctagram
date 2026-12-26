@@ -47,6 +47,7 @@ const requestNewToken = async (): Promise<string | null> => {
 // держит замок 'refresh-token', другие ждут. Так две вкладки не отправят refresh
 // с одной и той же cookie: вторая дождётся первой и отправит уже новую cookie
 const requestNewTokenWithLock = async (): Promise<string | null> => {
+    if (!navigator.locks) return requestNewToken();
     const token = await navigator.locks.request('refresh-token', requestNewToken);
 
     return token;

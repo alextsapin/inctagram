@@ -6,8 +6,8 @@ import { refreshAccessToken } from './refreshToken';
 
 const UNAUTHORIZED = 401;
 
-// Вход и выход обрабатывают 401 самостоятельно.
-// Повтор POST checkout требует согласованной семантики идемпотентности.
+// Вход, выход и POST checkout обрабатывают 401 самостоятельно.
+// Сравнение по полному url: GET /billing/checkout/{orderId} сюда не попадает.
 const NO_REFRESH_URLS = [
     '/api/v1/auth/login',
     '/api/v1/auth/logout',

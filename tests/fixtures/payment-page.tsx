@@ -6,20 +6,19 @@ import type { Plan } from '@/entities/subscription';
 import { PaymentButtons, PaymentResult } from '@/features/manage-subscription';
 
 const plan: Plan = {
-    id: 'weekly',
-    subscriptionType: 'WEEKLY',
-    durationDays: 7,
+    id: 2,
+    name: 'Plus',
+    expTime: 'P1M',
     price: 50,
-    currency: 'USD',
 };
 
 const PaymentPage = (): React.JSX.Element => {
-    const [preferredMethod, setPreferredMethod] = useState<string>();
+    const [preferredMethod, setPreferredMethod] = useState<number>();
 
     return (
         <>
             <h1>Payment test fixture</h1>
-            <PaymentButtons plan={plan} preferredMethod={preferredMethod} />
+            <PaymentButtons eligible plan={plan} preferredMethod={preferredMethod} />
             <PaymentResult
                 onBack={(planId, methodId) => {
                     if (planId === plan.id) setPreferredMethod(methodId);

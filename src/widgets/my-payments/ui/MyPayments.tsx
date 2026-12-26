@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 
-import { useMyPayments } from '@/entities/payment';
+import { useMyPayments, useReceipts, type Payment } from '@/entities/payment';
 import { Alert } from '@/shared/ui/alert';
+import { Button } from '@/shared/ui/button';
 import { ErrorState } from '@/shared/ui/error-state';
 import { Pagination } from '@/shared/ui/pagination';
 import { Table } from '@/shared/ui/table';
@@ -21,6 +22,7 @@ export const MyPayments = (): React.JSX.Element => {
     const [page, setPage] = useState(DEFAULT_PAGE);
     const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
+    const receipts = useReceipts(page, pageSize);
     const [dismissedErrorAt, setDismissedErrorAt] = useState<number | null>(null);
     const {
         data,
@@ -34,22 +36,15 @@ export const MyPayments = (): React.JSX.Element => {
     } = useMyPayments(page, pageSize);
 
     useEffect(() => {
-        if (!data || isLoading || isPlaceholderData) {
-            return;
-        }
-
-        if (data.pagesCount === 0) {
-            if (page !== DEFAULT_PAGE) {
-                setPage(DEFAULT_PAGE);
-            }
-
-            return;
-        }
-
-        if (page > data.pagesCount) {
-            setPage(data.pagesCount);
-        }
-    }, [data, isLoading, isPlaceholderData, page]);
+        if (
+            data &&
+            data.rawCount === 0 &&
+            page > DEFAULT_PAGE &&
+            !isFetching &&
+            !isPlaceholderData
+        )
+            setPage(page - 1);
+    }, [data, page, isFetching, isPlaceholderData]);
 
     // При повторной попытке без данных запрос снова переходит в состояние загрузки.
     if (isLoadingError || (isLoading && errorUpdatedAt > 0)) {
@@ -64,6 +59,9 @@ export const MyPayments = (): React.JSX.Element => {
     }
 
     const payments = data?.items ?? [];
+    const rawCount = data?.rawCount ?? 0;
+    const omitted = data?.omitted ?? 0;
+    const showPagination = !isLoading && (rawCount > 0 || payments.length > 0);
 
     return (
         <div className={css.wrapper}>
@@ -73,19 +71,49 @@ export const MyPayments = (): React.JSX.Element => {
                 type="error"
                 message="Could not refresh payment history. Showing previously loaded data."
             />
+            {receipts.failed && <p role="alert">Could not open receipt.</p>}
+            {omitted > 0 && (
+                <p role="status">
+                    Some payment records could not be displayed. You can still open other
+                    pages.
+                </p>
+            )}
             <Table
-                columns={paymentColumns}
+                columns={[
+                    ...paymentColumns,
+                    {
+                        key: 'receipt',
+                        title: 'Receipt',
+                        render: (payment: Payment) => (
+                            <Button
+                                variant="text"
+                                disabled={receipts.pending || !payment.orderId}
+                                onClick={() => receipts.open(payment.orderId)}
+                            >
+                                {receipts.ids.includes(payment.orderId)
+                                    ? 'View'
+                                    : 'Check'}
+                            </Button>
+                        ),
+                    },
+                ]}
                 rows={payments}
-                getRowKey={payment => payment.id}
+                getRowKey={payment => payment.orderId}
                 isLoading={isLoading}
-                emptyText="No payment history"
+                emptyText={
+                    rawCount > 0
+                        ? 'Some payments could not be displayed'
+                        : 'No payment history'
+                }
             />
 
-            {!isLoading && payments.length > 0 && (
+            {showPagination && (
                 <Pagination
                     page={page}
-                    pagesCount={data?.pagesCount ?? 0}
-                    onPageChange={setPage}
+                    pagesCount={isPlaceholderData || !data?.hasNext ? page : page + 1}
+                    onPageChange={next => {
+                        if (!isPlaceholderData) setPage(next);
+                    }}
                     pageSize={pageSize}
                     pageSizeOptions={PAGE_SIZE_OPTIONS}
                     onPageSizeChange={size => {

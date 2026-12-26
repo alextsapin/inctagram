@@ -34,7 +34,7 @@ export const runNavigationInChromium = async (t, executable) => {
     );
     let stderr = '';
     let browserError;
-    let socket;
+    const sockets = [];
 
     browser.stderr.on('data', chunk => {
         stderr += chunk;
@@ -44,7 +44,7 @@ export const runNavigationInChromium = async (t, executable) => {
     });
 
     t.after(async () => {
-        socket?.close();
+        sockets.forEach(socket => socket.close());
         if (browser.pid && browser.exitCode === null && browser.signalCode === null) {
             const exited = once(browser, 'exit');
 
@@ -74,7 +74,33 @@ export const runNavigationInChromium = async (t, executable) => {
         return targets.find(target => target.type === 'page');
     }, 'Chromium page');
 
-    socket = new WebSocket(page.webSocketDebuggerUrl);
+    const main = await connectPage(page.webSocketDebuggerUrl, sockets);
+    const openTab = async () => {
+        const { targetId } = await main.send('Target.createTarget', {
+            url: 'about:blank',
+            background: true,
+        });
+        const peer = await waitFor(async () => {
+            const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then(
+                response => response.json(),
+            );
+
+            return targets.find(target => target.id === targetId);
+        }, 'second Chromium tab');
+        const connection = await connectPage(peer.webSocketDebuggerUrl, sockets);
+
+        return {
+            ...connection,
+            close: () => main.send('Target.closeTarget', { targetId }),
+        };
+    };
+
+    return { ...main, openTab };
+};
+async function connectPage(url, sockets) {
+    const socket = new WebSocket(url);
+
+    sockets.push(socket);
     await once(socket, 'open');
 
     let commandId = 0;
@@ -115,4 +141,4 @@ export const runNavigationInChromium = async (t, executable) => {
     };
 
     return { send, evaluate, on: (event, listener) => listeners.set(event, listener) };
-};
+}
