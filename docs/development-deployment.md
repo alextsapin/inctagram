@@ -2,18 +2,18 @@
 
 ## Автоматический запуск CI/CD
 
-| Параметр | Значение |
-| --- | --- |
-| Задание Jenkins | `inctagram-development` |
-| Исходная ветка | `develop` |
-| Development URL | <https://dev.blackdragonmedia.info> |
-| Реестр образов | `ghcr.io/alextsapin/inctagram-frontend` |
-| Тег образа | `dev-<build-number>-<commit-sha>`, где SHA берётся из `git rev-parse --short=12 HEAD` |
-| Poll SCM | `H/5 * * * *` |
+| Параметр        | Значение                                                                              |
+| --------------- | ------------------------------------------------------------------------------------- |
+| Задание Jenkins | `inctagram-development`                                                               |
+| Исходная ветка  | `develop`                                                                             |
+| Development URL | <https://dev.blackdragonmedia.info>                                                   |
+| Реестр образов  | `ghcr.io/alextsapin/inctagram-frontend`                                               |
+| Тег образа      | `dev-<build-number>-<commit-sha>`, где SHA берётся из `git rev-parse --short=12 HEAD` |
+| Poll SCM        | `H/5 * * * *`                                                                         |
 
 По расписанию Poll SCM Jenkins опрашивает исходную ветку каждые пять минут и ставит сборку в очередь при обнаружении изменений. [Документация Jenkins](https://www.jenkins.io/doc/book/pipeline/syntax/#triggers)
 
-1. Jenkins получает исходный код, готовит Node.js и pnpm, устанавливает зависимости и запускает TypeScript, ESLint и Stylelint.
+1. Jenkins получает исходный код, готовит Node.js и pnpm, проверяет платёжные origins и только затем устанавливает зависимости, TypeScript, ESLint и Stylelint.
 2. Собирает приложение Next.js, затем Docker-образ для `linux/amd64`.
 3. Публикует образ текущей сборки в GHCR.
 4. Разворачивает опубликованную версию в проекте Compose `inctagram-dev-deploy` и выполняет проверки из раздела [«Обновление и откат»](#обновление-и-откат). Для `main`, PR и рабочих веток этап деплоя пропускается.
@@ -22,14 +22,18 @@
 
 ## Настройки Billing
 
-В `Jenkinsfile` (блок `environment`) для заданий `inctagram-development` и `inctagram-production` заданы публичные origins страниц оплаты. Это не секреты; значения совпадают с `.env.example`.
+Для Development и Production используются одинаковые публичные origins страниц оплаты. Это не секреты; значения совпадают с `.env.example`. Ручная настройка Jenkins не обязательна: если переменная задания не задана, pipeline берёт значение по умолчанию.
 
-| Переменная | Значение в Jenkins | Назначение |
-| --- | --- | --- |
-| `NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN` | `https://checkout.stripe.com` | Создание заказа Stripe и переход на платёжную страницу |
-| `NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN` | `https://yoomoney.ru` | То же для ЮКассы / YooMoney |
+| Переменная                             | Значение по умолчанию         | Назначение                                             |
+| -------------------------------------- | ----------------------------- | ------------------------------------------------------ |
+| `NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN`   | `https://checkout.stripe.com` | Создание заказа Stripe и переход на платёжную страницу |
+| `NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN` | `https://yoomoney.ru`         | То же для ЮКассы / YooMoney                            |
 
-Для каждой переменной нужен один подтверждённый backend-командой HTTPS origin в каноническом виде, включая нестандартный порт, если он необходим. Не указывайте путь, завершающий слеш, логин, пароль, query, hash или маски доменов. Jenkins передаёт значения в Docker Buildx через `--build-arg`. Next.js встраивает их в клиентский код при сборке. Чтобы сменить origin, измените `Jenkinsfile` (или переопределите переменную в окружении задания) и пересоберите образ. Пустое или некорректное значение отключает создание и повтор POST у этого провайдера. Проверка существующего заказа, история, подписка и отключение автопродления остаются доступны.
+Приоритет: переменная окружения задания Jenkins, затем значение по умолчанию из `scripts/validate-payment-origins.mjs`. Чтобы переопределить адрес, задайте соответствующую переменную в окружении задания `inctagram-development` или `inctagram-production` и запустите новую сборку. Отдельные конфигурационные файлы для окружений не используются.
+
+Этап `Validate payment configuration` выполняется после проверки Node.js и до `pnpm install`. Он проверяет оба origin встроенным `URL` API Node.js: HTTPS, канонический origin, hostname, без пути, слеша, query, hash, логина, пароля, wildcard и пробелов. При ошибке pipeline останавливается, в лог попадают имя переменной и причина, само некорректное значение не выводится. После успешной проверки Console Output показывает окружение, итоговый origin и источник `default` или `environment`.
+
+Для каждой переменной нужен один подтверждённый backend-командой HTTPS origin в каноническом виде, включая нестандартный порт, если он необходим. Не указывайте путь, завершающий слеш, логин, пароль, query, hash или маски доменов. Итоговые значения одинаково используются на этапах Next.js build и Build Docker image. Jenkins передаёт их в Docker Buildx через `--build-arg`. Next.js встраивает их в клиентский код при сборке. После изменения `NEXT_PUBLIC_*` пересоберите и разверните образ. Пустое или некорректное значение в приложении отключает создание и повтор POST у этого провайдера; в Jenkins такая конфигурация не проходит валидацию. Проверка существующего заказа, история, подписка и отключение автопродления остаются доступны.
 
 На VPS в `/opt/inctagram-dev-deploy/.env` укажите `BILLING_RECEIPT_ORIGINS` со списком подтверждённых HTTPS origins квитанций в том же формате через запятую. В `compose.yaml` передайте значение в `services.frontend.environment`, как в примере ниже. Сохраните остальные настройки. Для применения изменений пересоздайте контейнер frontend. Пересборка образа для этой серверной переменной не требуется. Пустой список блокирует открытие квитанций, история остаётся доступной.
 
@@ -37,42 +41,42 @@
 
 1. В каталоге `/opt/inctagram-dev-deploy` используйте основной файл `compose.yaml`. Если проект использует дополнительные Compose-файлы, сначала перенесите их действующие настройки в этот файл. Сохраните текущие сети, тома, переменные и политику перезапуска. Ниже показан фрагмент существующего сервиса.
 
-   ```yaml
-   services:
-     frontend:
-       image: "${FRONTEND_IMAGE:?Set FRONTEND_IMAGE in .env}"
-       container_name: inctagram-dev
-       ports:
-         - "127.0.0.1:3001:3000"
-       environment:
-         SERVER_API_URL: https://api.blackdragonmedia.info
-         BILLING_RECEIPT_ORIGINS: "${BILLING_RECEIPT_ORIGINS:-}"
-   ```
+    ```yaml
+    services:
+        frontend:
+            image: '${FRONTEND_IMAGE:?Set FRONTEND_IMAGE in .env}'
+            container_name: inctagram-dev
+            ports:
+                - '127.0.0.1:3001:3000'
+            environment:
+                SERVER_API_URL: https://api.blackdragonmedia.info
+                BILLING_RECEIPT_ORIGINS: '${BILLING_RECEIPT_ORIGINS:-}'
+    ```
 
 2. Узнайте ссылку и ID работающего образа. В существующем обычном файле `.env` оставьте ровно одну строку вида `FRONTEND_IMAGE=<текущая ссылка>` без отступа. Сохраните остальные переменные. Если тег уже указывает на другой образ, сначала присвойте работающему ID отдельный локальный тег и укажите его в `.env`.
 
-   ```sh
-   cd /opt/inctagram-dev-deploy
-   docker inspect -f '{{.Config.Image}} {{.Image}}' inctagram-dev
-   docker compose -p inctagram-dev-deploy --env-file .env -f compose.yaml config --images frontend
-   docker compose -p inctagram-dev-deploy --env-file .env -f compose.yaml ps -q frontend
-   ```
+    ```sh
+    cd /opt/inctagram-dev-deploy
+    docker inspect -f '{{.Config.Image}} {{.Image}}' inctagram-dev
+    docker compose -p inctagram-dev-deploy --env-file .env -f compose.yaml config --images frontend
+    docker compose -p inctagram-dev-deploy --env-file .env -f compose.yaml ps -q frontend
+    ```
 
 3. На агенте, выполняющем задание, смонтируйте **каталог целиком** с хоста по тому же абсолютному пути. Сборки выполняет агент `frontend-builder`, его настройки описаны в [jenkins-agent.md](jenkins-agent.md). Для Jenkins в контейнере запись в разделе `volumes` его Compose-сервиса выглядит так:
 
-   ```yaml
-   - /opt/inctagram-dev-deploy:/opt/inctagram-dev-deploy:rw
-   ```
+    ```yaml
+    - /opt/inctagram-dev-deploy:/opt/inctagram-dev-deploy:rw
+    ```
 
-   Агенту нужен доступ к тому же Docker Engine, на котором запущен `inctagram-dev` и загружен образ Buildx. Определите фактический UID процесса агента командой `id -u` внутри агента. На хосте предоставьте соответствующему UID право прохода по родительским каталогам, чтения `compose.yaml`, `.env` и используемых Compose файлов, а также записи в каталог деплоя. Например, при обычном bind mount без переназначения UID:
+    Агенту нужен доступ к тому же Docker Engine, на котором запущен `inctagram-dev` и загружен образ Buildx. Определите фактический UID процесса агента командой `id -u` внутри агента. На хосте предоставьте соответствующему UID право прохода по родительским каталогам, чтения `compose.yaml`, `.env` и используемых Compose файлов, а также записи в каталог деплоя. Например, при обычном bind mount без переназначения UID:
 
-   ```sh
-   cd /opt/inctagram-dev-deploy
-   setfacl -m "u:${AGENT_UID}:rwx" .
-   setfacl -m "u:${AGENT_UID}:r" compose.yaml .env
-   ```
+    ```sh
+    cd /opt/inctagram-dev-deploy
+    setfacl -m "u:${AGENT_UID}:rwx" .
+    setfacl -m "u:${AGENT_UID}:r" compose.yaml .env
+    ```
 
-   Задайте `AGENT_UID` перед выполнением команд. Агент создаёт `.deploy.lock`, закрытые каталоги в `backups/` и атомарно заменяет `.env`. Новая копия `.env` принадлежит агенту и доступна для чтения администратору VPS. Держите `backups/` на той же файловой системе. Для ручных изменений используйте ту же блокировку `flock .deploy.lock`. Для работы скрипта агенту требуются `sh`, `flock`, `timeout`, `curl` с доверенными CA и Docker Compose с поддержкой `up --pull never`.
+    Задайте `AGENT_UID` перед выполнением команд. Агент создаёт `.deploy.lock`, закрытые каталоги в `backups/` и атомарно заменяет `.env`. Новая копия `.env` принадлежит агенту и доступна для чтения администратору VPS. Держите `backups/` на той же файловой системе. Для ручных изменений используйте ту же блокировку `flock .deploy.lock`. Для работы скрипта агенту требуются `sh`, `flock`, `timeout`, `curl` с доверенными CA и Docker Compose с поддержкой `up --pull never`.
 
 ## Обновление и откат
 
