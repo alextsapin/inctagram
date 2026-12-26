@@ -71,6 +71,7 @@ export const PaymentResult = ({
 }): React.JSX.Element | null => {
     const payment = useSubscriptionPayment();
     const { checkout, status } = payment;
+    const isVerifyingTerms = payment.verification === 'checking';
     const [hidden, setHidden] = useState('');
     const [dismissedAttempt, setDismissedAttempt] = useState<CheckoutContext>();
 
@@ -166,11 +167,13 @@ export const PaymentResult = ({
                     </Button>
                 }
             >
-                <p role="status">{message}</p>
+                <p role="status">
+                    {isVerifyingTerms ? 'Verifying payment conditions…' : message}
+                </p>
                 {payment.notice && <p>{payment.notice}</p>}
                 {pending && (
                     <>
-                        {payment.snapshot && (
+                        {payment.verification === 'idle' && payment.snapshot && (
                             <p>
                                 {formatBillingAmount(
                                     payment.snapshot.amount,
@@ -194,20 +197,15 @@ export const PaymentResult = ({
                                     Request ID: <wbr />
                                     {checkout.requestId}
                                 </p>
-                                {!payment.link && (
-                                    <Button onClick={() => payment.confirmTerms()}>
+                                {!payment.termsReady && (
+                                    <Button onClick={payment.confirmTerms}>
                                         Confirm payment conditions
                                     </Button>
                                 )}
                             </>
                         )}
                         {payment.link && (
-                            <Button
-                                onClick={() => {
-                                    if (payment.link)
-                                        window.location.assign(payment.link);
-                                }}
-                            >
+                            <Button onClick={payment.continuePayment}>
                                 Continue payment
                             </Button>
                         )}
@@ -222,10 +220,18 @@ export const PaymentResult = ({
                                 Offline. Payment status will update when you reconnect.
                             </p>
                         )}
-                        {payment.error && (
-                            <p role="alert">Could not check payment status.</p>
+                        {payment.error && !isVerifyingTerms && (
+                            <p role="alert">
+                                {payment.verification === 'failed'
+                                    ? 'Could not verify payment conditions. Use Check status to try again.'
+                                    : 'Could not check payment status.'}
+                            </p>
                         )}
-                        <Button variant="text" onClick={() => payment.reconcile()}>
+                        <Button
+                            variant="text"
+                            disabled={isVerifyingTerms}
+                            onClick={() => payment.reconcile()}
+                        >
                             Check status
                         </Button>
                     </>

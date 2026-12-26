@@ -13,8 +13,11 @@ import {
 } from '@/entities/subscription';
 
 import { observeCheckout } from './billingEvents';
+import { checkoutTermsDiffer } from './checkoutTerms';
 
 const DEFAULT_POLL_MS = 15000;
+
+export type TermsVerification = 'idle' | 'checking' | 'failed';
 
 export function monitorCheckout(
     attempt: CheckoutContext,
@@ -22,16 +25,28 @@ export function monitorCheckout(
     initial: SubscriptionCheckoutDto | null,
     update: (snapshot: SubscriptionCheckoutDto) => void,
     reportError: (error: Error | null) => void,
+    onVerification?: (state: TermsVerification) => void,
     pollMs = DEFAULT_POLL_MS,
-): { stop: () => void; read: () => Promise<void> } {
+): {
+    stop: () => void;
+    read: () => Promise<void>;
+    canUse: (snapshot: SubscriptionCheckoutDto) => boolean;
+} {
     const { orderId, userId } = attempt;
     const controller = new AbortController();
     const { signal } = controller;
     let latest = initial;
+    let verification: TermsVerification = 'idle';
+    const verify = (state: TermsVerification): void => {
+        if (verification === state) return;
+        verification = state;
+        onVerification?.(state);
+    };
     let paused = false;
     let hasError = false;
     const failed = (error: Error): void => {
         hasError = true;
+        if (verification !== 'idle') verify('failed');
         reportError(error);
     };
     let disconnect: (() => void) | undefined;
@@ -44,6 +59,8 @@ export function monitorCheckout(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = (): void => {
         session.removeEventListener('abort', stop);
+        queued = undefined;
+        checking = undefined;
         clearTimeout(timer);
         request?.abort();
         controller.abort();
@@ -83,13 +100,28 @@ export function monitorCheckout(
         if (!snapshot) return false;
         const decision = checkoutDecision(latest, snapshot, source, linkWithdrawn);
 
-        // Deduplicate only within this GET. A later event may repeat a previously
-        // rejected change. Keep at most one follow-up, for the newest conflict.
-        if (decision === 'verify') {
-            if (queued || !sameSnapshot(checking, snapshot)) queued = snapshot;
+        const terminal = isTerminal(snapshot.status);
+
+        // Only a valid GET or a terminal result can resolve a conflict.
+        // Keep at most one follow-up for the newest candidate.
+        if (
+            decision === 'verify' ||
+            (verification !== 'idle' &&
+                source === 'event' &&
+                !terminal &&
+                decision === 'accept')
+        ) {
+            if (!queued && sameSnapshot(checking, snapshot)) return true;
+            verify('checking');
+            queued = snapshot;
             if (!inFlight) read();
 
             return true;
+        }
+        if (source === 'verification' || terminal) {
+            // A stale queued response cannot validate a pending order.
+            if (decision === 'ignore' && !sameSnapshot(snapshot, latest)) return false;
+            verify('idle');
         }
         if (decision === 'ignore') return true;
         queued = undefined;
@@ -100,7 +132,7 @@ export function monitorCheckout(
         latest = snapshot;
         revision += 1;
         update(snapshot);
-        if (isTerminal(snapshot.status)) stop();
+        if (terminal) stop();
         else schedule();
 
         return true;
@@ -121,6 +153,7 @@ export function monitorCheckout(
         if (inFlight) return inFlight;
         const before = revision;
 
+        if (verification === 'failed') verify('checking');
         checking = queued;
         queued = undefined;
         const active = new AbortController();
@@ -136,13 +169,16 @@ export function monitorCheckout(
                     if (queued) {
                         // An SSE conflict arrived while reading. Only consume it if
                         // this response already confirms the newest candidate.
-                        if (!sameSnapshot(queued, parseCheckout(snapshot, attempt)))
+                        if (
+                            before !== revision ||
+                            !sameSnapshot(queued, parseCheckout(snapshot, attempt))
+                        )
                             return;
                         checking = queued;
                         queued = undefined;
                     }
                 }
-                const source = checking ? 'verification' : 'read';
+                const source = verification === 'checking' ? 'verification' : 'read';
 
                 if (!accept(snapshot, before === revision ? source : 'late'))
                     throw new Error('Invalid checkout snapshot');
@@ -162,7 +198,7 @@ export function monitorCheckout(
                     error.response?.status === HttpStatusCode.Unauthorized
                 )
                     pause(error);
-                else if (before === revision) failed(error);
+                else if (!queued && before === revision) failed(error);
             })
             .finally(() => {
                 inFlight = undefined;
@@ -175,9 +211,17 @@ export function monitorCheckout(
     }
     if (orderId && current() && !isTerminal(initial?.status)) {
         session.addEventListener('abort', stop, { once: true });
+        if (initial && checkoutTermsDiffer(attempt, initial)) {
+            queued = initial;
+            verify('checking');
+        }
         listen();
         read();
     }
 
-    return { stop, read };
+    // Click handlers from the previous React render must check the live monitor.
+    const canUse = (snapshot: SubscriptionCheckoutDto): boolean =>
+        current() && !hasError && verification === 'idle' && latest === snapshot;
+
+    return { stop, read, canUse };
 }

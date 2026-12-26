@@ -545,6 +545,7 @@ test('reconciliation polls one order, survives errors and stops on terminal SSE,
         null,
         value => updates.push(value),
         error => errors.push(error),
+        undefined,
         5000,
     );
 

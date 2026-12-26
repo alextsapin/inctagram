@@ -41,7 +41,7 @@ import {
     type Plan,
 } from '@/entities/subscription';
 
-import { monitorCheckout } from './checkoutMonitor';
+import { monitorCheckout, type TermsVerification } from './checkoutMonitor';
 import {
     canAutoOpenCheckout,
     checkoutTermsDiffer,
@@ -69,7 +69,10 @@ type PaymentSession = {
     synchronize: () => Promise<void>;
     reconcile: () => Promise<void>;
     termsDiffer: boolean;
+    termsReady: boolean;
+    verification: TermsVerification;
     confirmTerms: () => void;
+    continuePayment: () => void;
 };
 
 type PaymentSessionScope = { userId?: string; signal: AbortSignal };
@@ -102,8 +105,12 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     const [offline, setOffline] = useState(false);
     const monitor = useRef<ReturnType<typeof monitorCheckout> | null>(null);
     const initial = useRef<SubscriptionCheckoutDto | null>(null);
+    const [verification, setVerification] = useState<TermsVerification>('idle');
+    const [acceptedTerms, setAcceptedTerms] = useState('');
     const resetStatus = (): void => {
         initial.current = null;
+        setVerification('idle');
+        setAcceptedTerms('');
         setSnapshot(null);
         setDeclined(false);
         setError(null);
@@ -116,7 +123,6 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
     const [activity, setActivity] = useState<PaymentSession['activity']>(null);
     const synced = useRef<string | null>(null);
     const autoRedirected = useRef<string | null>(null);
-    const [acceptedTerms, setAcceptedTerms] = useState('');
     const { mutateAsync } = useCreateCheckout();
     const id = ready ? checkout?.orderId : null;
     const status: CheckoutStatus | null = declined
@@ -131,23 +137,30 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         (!!checkout?.orderId &&
             !!snapshot &&
             acceptedTerms === checkoutTermsKey(checkout.orderId, snapshot));
-    const verifiedLink =
+    const canReview =
         ready &&
-        snapshot &&
         !terminal &&
         !error &&
-        snapshot.status !== 'reconciliation_required'
+        verification === 'idle' &&
+        snapshot?.status !== 'reconciliation_required';
+    const verifiedLink =
+        canReview && snapshot
             ? checkoutLink(snapshot.checkoutUrl, snapshot.provider)
             : null;
     const link = verifiedLink && termsReady ? verifiedLink : null;
-    const unsafeUrl = Boolean(
-        snapshot?.checkoutUrl &&
-            !verifiedLink &&
-            snapshot.status !== 'reconciliation_required',
-    );
+    const unsafeUrl = Boolean(canReview && snapshot?.checkoutUrl && !verifiedLink);
     const confirmTerms = (): void => {
-        if (checkout?.orderId && snapshot)
+        if (
+            canReview &&
+            checkout?.orderId &&
+            snapshot &&
+            monitor.current?.canUse(snapshot)
+        )
             setAcceptedTerms(checkoutTermsKey(checkout.orderId, snapshot));
+    };
+    const continuePayment = (): void => {
+        if (link && snapshot && monitor.current?.canUse(snapshot))
+            window.location.assign(link);
     };
 
     useEffect(() => {
@@ -181,7 +194,6 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         busy.current = false;
         synced.current = null;
         autoRedirected.current = null;
-        setAcceptedTerms('');
         if (userId && hasLegacyCheckout()) {
             withCheckoutLock(userId, guard =>
                 guard(() => {
@@ -221,11 +233,15 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             scope.signal,
             initial.current,
             value => {
+                const key = checkoutTermsKey(value.orderId, value);
+
+                setAcceptedTerms(previous => (previous === key ? previous : ''));
                 initial.current = value;
                 setSnapshot(value);
                 setError(null);
             },
             setError,
+            setVerification,
         );
 
         monitor.current = watch;
@@ -395,6 +411,8 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             const value = parseCheckout(response, saved);
 
             initial.current = value;
+            if (value && !isTerminal(value.status) && checkoutTermsDiffer(attempt, value))
+                setVerification('checking');
             setSnapshot(value);
             setCheckout(saved);
             if (
@@ -575,8 +593,11 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         sync,
         synchronize,
         reconcile,
-        termsDiffer: ready ? termsDiffer : false,
+        termsDiffer: canReview && termsDiffer,
+        termsReady,
+        verification: ready ? verification : 'idle',
         confirmTerms,
+        continuePayment,
     };
 }
 
