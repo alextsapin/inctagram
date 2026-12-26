@@ -24,9 +24,6 @@ pipeline {
         NEXT_PUBLIC_CLIENT_IP_HEADER = 'X-Client-IP'
         NEXT_PUBLIC_CLIENT_IP_SERVICE_URL = 'https://api.ipify.org?format=json'
         SERVER_API_URL = 'https://api.blackdragonmedia.info'
-        // Public payment checkout origins (not secrets). Empty would disable provider checkout creation.
-        NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN = 'https://checkout.stripe.com'
-        NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN = 'https://yoomoney.ru'
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY_CHECKBOX = '6Lc71AQuAAAAANehzC_S9hq6A2Hzn02YZeFtsPzN'
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY_INVISIBLE = '6LfF0wQuAAAAAPKRG6ec8X-B4m0JOsjngS4o6gyK'
     }
@@ -138,6 +135,55 @@ pipeline {
             }
         }
 
+        stage('Validate payment configuration') {
+            steps {
+                script {
+                    def paymentEnvironment = 'CI'
+                    if (env.IMAGE_CHANNEL == 'dev') {
+                        paymentEnvironment = 'Development'
+                    } else if (env.IMAGE_CHANNEL == 'prod') {
+                        paymentEnvironment = 'Production'
+                    }
+
+                    def resolved = sh(
+                        returnStdout: true,
+                        script: """
+                            set -eu
+                            export PATH="\$WORKSPACE/.ci-tools/node/bin:\$PATH"
+                            export PAYMENT_ENVIRONMENT_LABEL='${paymentEnvironment}'
+                            node scripts/validate-payment-origins.mjs
+                        """
+                    ).trim()
+
+                    def allowed = [
+                        'NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN',
+                        'NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN',
+                    ]
+                    def assigned = [] as Set
+
+                    resolved.split('\n').each { line ->
+                        def separator = line.indexOf('=')
+                        if (separator <= 0) {
+                            error('Payment configuration validator returned an unexpected line.')
+                        }
+
+                        def key = line.substring(0, separator)
+                        def value = line.substring(separator + 1)
+                        if (!allowed.contains(key) || !value) {
+                            error('Payment configuration validator returned an unexpected variable.')
+                        }
+
+                        env[key] = value
+                        assigned << key
+                    }
+
+                    if (assigned.size() != allowed.size() || !assigned.containsAll(allowed)) {
+                        error('Payment configuration validator did not return both checkout origins.')
+                    }
+                }
+            }
+        }
+
         stage('Install dependencies') {
             steps {
                 sh '''
@@ -179,6 +225,9 @@ pipeline {
                     set -eu
                     export PATH="$WORKSPACE/.ci-tools/node/bin:$PATH"
                     export COREPACK_HOME="$WORKSPACE/.ci-tools/corepack-cache"
+                    # Use the origins resolved and validated before dependency install.
+                    test -n "$NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN"
+                    test -n "$NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN"
                     corepack pnpm build
                 '''
             }
