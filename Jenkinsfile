@@ -173,7 +173,7 @@ pipeline {
                             error('Payment configuration validator returned an unexpected variable.')
                         }
 
-                        env[key] = value
+                        env."${key}" = value
                         assigned << key
                     }
 
