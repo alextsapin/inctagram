@@ -9,9 +9,9 @@
 Как работает:
 
 -   `useSuccessAlert()` возвращает функцию `showSuccess(текст)`. Её вызывают после успешного запроса. Она кладёт текст в слайс `successAlert` в Redux.
--   `SuccessAlert` читает текст из стора и показывает `Alert` с `type="success"`, как в макете: зелёный, внизу слева, со словом «Success!» перед текстом и с крестиком.
+-   `SuccessAlert` читает текст из стора и показывает зелёный [Alert](../alert/README.md) с `type="success"`. Он использует тот же фиксированный контейнер и отступы, что и всплывающие ошибки.
 -   Сообщение закрывается само через 3 секунды или по крестику.
--   Если открыто окно (`<dialog>`), сообщение рисуется внутри последнего открытого окна. Иначе оно оказалось бы под окном, и крестик не нажимался бы.
+-   При открытии `<dialog>` портал переносит сообщение в диалог. При закрытии оно возвращается на страницу или в оставшийся открытым диалог. Таймер при этом продолжает отсчёт.
 
 Ошибки этот компонент не показывает. Ошибку показывают обычным `Alert` внутри формы или окна: пользователь остаётся там же и может повторить действие.
 
@@ -43,8 +43,9 @@ const handleDelete = async (): Promise<void> => {
 ```tsx
 <StoreProvider>
     <QueryProvider>
-        <Header />
-        {children}
+        <PaymentProvider>
+            <AppLayout>{children}</AppLayout>
+        </PaymentProvider>
         {modal}
         <SuccessAlert />
     </QueryProvider>
@@ -60,3 +61,4 @@ const handleDelete = async (): Promise<void> => {
 | Publish при создании поста | `Your post has been published` | `src/features/create-post/ui/CreatePostWindow.tsx` |
 | Save Changes при правке    | `Post updated successfully`    | `src/features/edit-post/ui/EditPostForm.tsx`       |
 | Yes в вопросе удаления     | `Post deleted successfully`    | `src/features/delete-post/ui/DeletePostModal.tsx`  |
+| Сохранение профиля         | `Your settings are saved!`     | `src/features/edit-profile/ui/EditProfileForm.tsx` |
