@@ -1,5 +1,7 @@
 # Inctagram: схема проекта по FSD
 
+[![Лицензия MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+
 **Next.js App Router + Feature-Sliced Design. Актуальная архитектурная схема с прямыми маршрутами.**
 
 Документация архитектуры Inctagram: маршруты, слои FSD, правила именования и ссылки на README общих компонентов.
@@ -19,6 +21,8 @@
 7. [FSD / Entities и Shared](#7-fsd--entities-и-shared)
 8. [Правила / Именование и экспорт](#8-правила--именование-и-экспорт)
 9. [Документация общих компонентов](#документация-общих-компонентов)
+10. [Contributors](#contributors)
+11. [Лицензия](#лицензия)
 
 ---
 
@@ -570,3 +574,15 @@ _Источник архитектурных схем и деревьев: `inct
 -   [Уведомления: запросы, хуки и моки](docs/notifications.md).
 -   [Jenkins Build Agent: где собирается и выкладывается сайт](docs/jenkins-agent.md).
 -   [Развёртывание development](docs/development-deployment.md) и [production](docs/production-deployment.md).
+
+## Contributors
+
+[![Участники Inctagram](https://contrib.rocks/image?repo=alextsapin/inctagram)](https://github.com/alextsapin/inctagram/graphs/contributors)
+
+[@alextsapin](https://github.com/alextsapin) · [@GromovaViktoriya](https://github.com/GromovaViktoriya) · [@ikomaz97](https://github.com/ikomaz97) · [@timon2022](https://github.com/timon2022) · [@VovaKuzmenko](https://github.com/VovaKuzmenko)
+
+## Лицензия
+
+Проект распространяется по [лицензии MIT](./LICENSE).
+
+Copyright © 2026 Inctagram Contributors.

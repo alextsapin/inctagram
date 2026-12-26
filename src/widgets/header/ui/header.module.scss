@@ -29,12 +29,7 @@
     align-items: center;
     min-height: calc(#{layout.$header-height} - 1px);
     gap: 8px;
-    padding-inline: layout.$mobile-padding;
-
-    @include breakpoint(md) {
-        padding-inline: var(--app-navigation-inset)
-            clamp(layout.$mobile-padding, 5vw, layout.$desktop-content-padding-right);
-    }
+    padding-inline: var(--app-layout-padding);
 }
 
 .header-actions {

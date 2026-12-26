@@ -37,6 +37,7 @@ export const scrollbarFixture = `<!doctype html><style>
     ${shared('modal').replaceAll('.body', '.modal-body')}
     ${shared('tabs')}
     ${shared('table').replaceAll('.wrapper', '.table-wrapper')}
+    ${shared('container')}
     ${shared('alert')}
     ${styles('widgets/header/ui/header').replaceAll('.header', '.site-header')}
     ${styles('widgets/app-layout/ui/app-layout').replaceAll(':global(body)', 'body')}
@@ -62,7 +63,7 @@ export const scrollbarFixture = `<!doctype html><style>
         <aside class="sidebar">Profile</aside>
         <main class="main">${controls}<div id="feed" hidden>${rows('Feed')}</div></main>
     </div>
-    <div class="alert">Saved</div>
+    <div class="container position"><div class="alert fixed success">Saved</div></div>
 </div>
 <dialog class="modal" id="editor">
     <div class="sample comments">${rows('Comments')}</div>
@@ -128,6 +129,22 @@ export function verifyScrollbars() {
             }),
         );
     const locked = () => getComputedStyle(root).overflowY === 'hidden';
+    const container = find('.position');
+    const bounds = container.getBoundingClientRect();
+    const alert = find('.alert').getBoundingClientRect();
+    const inset = window.innerWidth >= 768 ? 173 : 15;
+    const navigation = window.innerWidth >= 768 ? 0 : 60;
+
+    check(getComputedStyle(container).position === 'fixed', 'fixed alert container');
+    check(
+        bounds.width === Math.min(document.body.clientWidth, 1280),
+        'alert container width',
+    );
+    check(
+        alert.left === bounds.left + inset && alert.right <= bounds.right,
+        'alert inset',
+    );
+    check(alert.bottom === window.innerHeight - navigation - 24, 'alert bottom');
 
     check(
         root.scrollHeight <= window.innerHeight &&

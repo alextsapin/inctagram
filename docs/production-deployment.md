@@ -37,24 +37,27 @@ GitHub hook для запуска не подходит: Jenkins слушает 
    `prod`, остальные ветки дают `ci`.
 2. **Prepare Node.js**: установка Node.js `22.23.4` с проверкой SHA-256.
 3. **Check toolchain**: проверка Node.js, corepack и pnpm.
-4. **Install dependencies**: `pnpm install --frozen-lockfile`.
-5. **TypeScript**: генерация типов Next.js и `tsc --noEmit`.
-6. **ESLint and Stylelint**: `pnpm lint`.
-7. **Next.js build**: `pnpm build`.
-8. **Build Docker image**: multi-stage сборка образа для `linux/amd64`.
-9. **Push Docker image**: публикация в GHCR, только для `dev` и `prod`.
-10. **Deploy Development**: только задание `inctagram-development`, ветка `develop`.
-11. **Deploy Production**: только задание `inctagram-production`, ветка `main`,
+4. **Validate payment configuration**: проверка origins Stripe и ЮКассы до установки зависимостей.
+5. **Install dependencies**: `pnpm install --frozen-lockfile`.
+6. **TypeScript**: генерация типов Next.js и `tsc --noEmit`.
+7. **ESLint and Stylelint**: `pnpm lint`.
+8. **Next.js build**: `pnpm build`.
+9. **Build Docker image**: multi-stage сборка образа для `linux/amd64`.
+10. **Push Docker image**: публикация в GHCR, только для `dev` и `prod`.
+11. **Deploy Development**: только задание `inctagram-development`, ветка `develop`.
+12. **Deploy Production**: только задание `inctagram-production`, ветка `main`,
     скрипт `scripts/deploy-production.sh`.
 
 ## Настройки Billing
 
-В окружении задания Jenkins `inctagram-production` задайте две публичные переменные отдельно для этого стенда.
+Для Development и Production используются одинаковые публичные origins страниц оплаты. Это не секреты; значения совпадают с `.env.example`. Подробности, приоритет переменных Jenkins, валидация и диагностический вывод — в [развёртывании development](development-deployment.md#настройки-billing).
 
-- `NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN` разрешает создание заказа Stripe и переход на его платёжную страницу.
-- `NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN` выполняет ту же проверку для ЮКассы.
+| Переменная                             | Значение по умолчанию         | Назначение                                             |
+| -------------------------------------- | ----------------------------- | ------------------------------------------------------ |
+| `NEXT_PUBLIC_STRIPE_CHECKOUT_ORIGIN`   | `https://checkout.stripe.com` | Создание заказа Stripe и переход на платёжную страницу |
+| `NEXT_PUBLIC_YOOKASSA_CHECKOUT_ORIGIN` | `https://yoomoney.ru`         | То же для ЮКассы / YooMoney                            |
 
-Для каждой переменной нужен один подтверждённый backend-командой HTTPS origin в каноническом виде, включая нестандартный порт, если он необходим. Не указывайте путь, завершающий слеш, логин, пароль, query, hash или маски доменов. Jenkins передаёт значения в Docker Buildx через `--build-arg`. Next.js встраивает их в клиентский код при сборке. После изменения пересоберите и разверните образ. Пустое или некорректное значение отключает создание и повтор POST у этого провайдера. Проверка существующего заказа, история, подписка и отключение автопродления остаются доступны.
+Ручная настройка Jenkins не обязательна. Если переменная задания не задана, используется значение по умолчанию. Внешняя переменная окружения Jenkins имеет приоритет. После изменения `NEXT_PUBLIC_*` пересоберите и разверните образ: Next.js встраивает эти значения при сборке.
 
 На VPS в `/opt/inctagram-deploy/.env` укажите `BILLING_RECEIPT_ORIGINS` со списком подтверждённых HTTPS origins квитанций в том же формате через запятую. В `compose.yaml` передайте значение в `services.frontend.environment`, как в примере ниже. Сохраните остальные настройки. Для применения изменений пересоздайте контейнер frontend. Пересборка образа для этой серверной переменной не требуется. Пустой список блокирует открытие квитанций, история остаётся доступной.
 
@@ -71,7 +74,7 @@ GitHub hook для запуска не подходит: Jenkins слушает 
             image: '${FRONTEND_IMAGE:?Set FRONTEND_IMAGE in .env}'
             container_name: inctagram
             environment:
-                BILLING_RECEIPT_ORIGINS: "${BILLING_RECEIPT_ORIGINS:-}"
+                BILLING_RECEIPT_ORIGINS: '${BILLING_RECEIPT_ORIGINS:-}'
             restart: unless-stopped
             ports:
                 - '127.0.0.1:3000:3000'
