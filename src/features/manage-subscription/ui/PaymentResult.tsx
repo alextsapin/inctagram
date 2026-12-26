@@ -8,10 +8,30 @@ import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
+import { checkoutTermsKey } from '../model/checkoutTerms';
 import { useSubscriptionPayment } from '../model/PaymentProvider';
 import { providerConfigured } from '../model/paymentReturn';
 
+import styles from './payment-result.module.scss';
+
 const LOCK_CHECK_MS = 500;
+
+const TermsAlert = ({ visible }: { visible: boolean }): React.JSX.Element | null => {
+    const [dismissed, setDismissed] = useState(false);
+
+    if (!visible || dismissed) return null;
+
+    return (
+        <div className={styles.warning}>
+            <Alert
+                open
+                type="error"
+                message="Payment conditions differ from the confirmed plan. Review the amount and auto-renewal before continuing."
+                onClose={() => setDismissed(true)}
+            />
+        </div>
+    );
+};
 
 function useOtherTab(userId?: string): boolean {
     const [held, setHeld] = useState(false);
@@ -181,19 +201,22 @@ export const PaymentResult = ({
                                 )}
                             </p>
                         )}
+                        {payment.snapshot && (
+                            <TermsAlert
+                                key={checkoutTermsKey(
+                                    payment.snapshot.orderId,
+                                    payment.snapshot,
+                                )}
+                                visible={payment.termsDiffer}
+                            />
+                        )}
                         {payment.termsDiffer && payment.snapshot && (
                             <>
-                                <Alert
-                                    open
-                                    type="error"
-                                    message="Payment conditions differ from the confirmed plan. Review the actual amount and auto-renewal before continuing."
-                                    onClose={() => undefined}
-                                />
                                 <p>
                                     Auto-renewal:{' '}
                                     {payment.snapshot.autoRenew ? 'on' : 'off'}
                                 </p>
-                                <p>
+                                <p className={styles.request}>
                                     Request ID: <wbr />
                                     {checkout.requestId}
                                 </p>

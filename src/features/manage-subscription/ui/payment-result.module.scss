@@ -1,0 +1,24 @@
+.warning [role='alert'] {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    width: 100%;
+    max-width: 100%;
+    margin-block: 12px;
+    padding: 12px;
+
+    span {
+        grid-column: 1 / -1;
+    }
+
+    button {
+        grid-area: 1 / 2;
+        margin: 0;
+    }
+}
+
+.request {
+    overflow-wrap: anywhere;
+    margin-bottom: 12px;
+}
