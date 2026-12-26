@@ -83,6 +83,13 @@ export function checkoutDecision(
     if (next.status === 'queued' && current.status !== 'queued') return 'ignore';
     if (source === 'late') return 'verify';
     if (next.status === 'reconciliation_required') return 'accept';
+    if (
+        source !== 'verification' &&
+        (current.autoRenew !== next.autoRenew ||
+            current.amount !== next.amount ||
+            current.currency !== next.currency)
+    )
+        return 'verify';
     if (linkWithdrawn && next.checkoutUrl && source !== 'verification') return 'verify';
     if (
         source !== 'verification' &&
