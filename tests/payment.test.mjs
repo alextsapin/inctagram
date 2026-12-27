@@ -235,6 +235,16 @@ test('payment success return path cannot confirm a payment by itself', () => {
     assert.equal(consumePaymentReturn(url, 'stored'), false);
     assert.equal(url.href, before);
 });
+test('own profile query parameters cannot confirm a payment', () => {
+    const url = new URL(
+        'https://app.test/profile/billing?session_id=cs_test&orderId=forged&payment=success',
+    );
+    const before = url.href;
+
+    assert.equal(consumePaymentReturn(url, null), false);
+    assert.equal(consumePaymentReturn(url, 'stored'), false);
+    assert.equal(url.href, before);
+});
 test('a cancel query cannot confirm cancellation', () => {
     const url = new URL('https://app.test/profile/settings?payment=cancel');
 

@@ -13,6 +13,7 @@ import { useSubscriptionPayment } from '../model/PaymentProvider';
 import { providerConfigured } from '../model/paymentReturn';
 
 import styles from './payment-result.module.scss';
+import { PaymentSuccessModal } from './PaymentSuccessModal';
 
 const LOCK_CHECK_MS = 500;
 
@@ -75,7 +76,6 @@ const resultText = {
         message: 'Payment is being processed',
         action: 'Close',
     },
-    succeeded: { title: 'Success', message: 'Payment was successful!', action: 'OK' },
     failed: {
         title: 'Error',
         message: 'Transaction failed. Please try again.',
@@ -152,17 +152,17 @@ export const PaymentResult = ({
 
         return payment.notice ? <p role="status">{payment.notice}</p> : null;
     }
+    if (status === 'succeeded') return <PaymentSuccessModal />;
     const pending = ['queued', 'pending', 'reconciliation_required'].includes(status);
     const expectedRubles = Boolean(
         payment.snapshot && isExpectedYookassaRubleCharge(checkout, payment.snapshot),
     );
     const key = checkout.requestId + (pending ? 'processing' : status);
-    const paid = status === 'succeeded';
     const { title, message, action } = resultText[status];
     const done = (): void => {
-        if (pending || (paid && payment.sync !== 'done')) setHidden(key);
+        if (pending) setHidden(key);
         else {
-            if (!paid) onBack(checkout.planId, checkout.paymentMethodId);
+            onBack(checkout.planId, checkout.paymentMethodId);
             payment.acknowledge();
         }
     };
@@ -174,17 +174,10 @@ export const PaymentResult = ({
             )}
             <Modal
                 open={hidden !== key}
-                onClose={() => {
-                    if (paid && payment.sync === 'done') payment.acknowledge();
-                    else setHidden(key);
-                }}
+                onClose={() => setHidden(key)}
                 title={title}
                 actions={
-                    <Button
-                        fullWidth
-                        disabled={paid && payment.sync !== 'done'}
-                        onClick={done}
-                    >
+                    <Button fullWidth onClick={done}>
                         {action}
                     </Button>
                 }
@@ -273,12 +266,6 @@ export const PaymentResult = ({
                             Check status
                         </Button>
                     </>
-                )}
-                {paid && payment.sync === 'error' && (
-                    <div role="alert">
-                        Could not update account data.{' '}
-                        <Button onClick={() => payment.synchronize()}>Retry</Button>
-                    </div>
                 )}
             </Modal>
         </>

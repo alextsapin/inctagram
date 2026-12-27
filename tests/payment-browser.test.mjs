@@ -24,6 +24,21 @@ const account = {
     username: 'billing',
     email: 'billing@example.test',
 };
+const publicProfile = username => ({
+    uid: username === account.username ? account.userId : username,
+    username,
+    avatar: null,
+    subscriptions: [],
+    followers: 0,
+    publications: 0,
+    description: null,
+    accountType: 'personal',
+    firstName: null,
+    lastName: null,
+    country: null,
+    city: null,
+    aboutMe: null,
+});
 
 test(
     'payment UI integrated with Account Management in the production app',
@@ -69,6 +84,17 @@ test(
             if (req.url.endsWith('/receipts/order')) {
                 res.writeHead(302, { Location: 'https://receipt.example/view' });
                 res.end();
+
+                return;
+            }
+            const { pathname } = new URL(req.url, 'http://127.0.0.1');
+            const profileMatch = pathname.match(/^\/api\/v1\/([^/]+)\/profile$/);
+
+            if (profileMatch) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(
+                    JSON.stringify(publicProfile(decodeURIComponent(profileMatch[1]))),
+                );
 
                 return;
             }
@@ -242,6 +268,29 @@ test(
                 event.request.method === 'POST'
             )
                 refreshes += 1;
+            const requestUrl = new URL(event.request.url);
+            const profileMatch = requestUrl.pathname.match(
+                /^\/api\/v1\/([^/]+)\/profile$/,
+            );
+
+            if (profileMatch) {
+                send('Fetch.fulfillRequest', {
+                    requestId: event.requestId,
+                    responseCode: 200,
+                    responseHeaders: [
+                        { name: 'Access-Control-Allow-Origin', value: origin },
+                        { name: 'Access-Control-Allow-Credentials', value: 'true' },
+                        { name: 'Content-Type', value: 'application/json' },
+                    ],
+                    body: Buffer.from(
+                        JSON.stringify(
+                            publicProfile(decodeURIComponent(profileMatch[1])),
+                        ),
+                    ).toString('base64'),
+                });
+
+                return;
+            }
             if (
                 event.request.url.startsWith('https://checkout.example') ||
                 event.request.url.startsWith('https://yoo.example')
@@ -2615,42 +2664,51 @@ test(
                 assert.equal(checkoutNavigations.length, 1);
             },
         );
+        const openProviderReturn = async (seed = {}, context = pending) => {
+            eventStream?.end();
+            eventStream = undefined;
+            reset();
+            Object.assign(state, seed);
+            generation += 1;
+            const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', {
+                source: `
+ window.generation=${generation};
+ localStorage.setItem('${contextKey}',${JSON.stringify(
+                    JSON.stringify({ ...context, userId: undefined }),
+                )});
+ `,
+            });
+
+            await send('Page.navigate', {
+                url: `${origin}/payments/success?session_id=cs_test&orderId=forged`,
+            });
+            await check(
+                `window.generation===${generation} && location.pathname==='/profile/${account.username}' && location.search===''`,
+                'My Profile after payment success return',
+            );
+            await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+            assert.equal(
+                await evaluate(
+                    `document.querySelector('nav[aria-label="Main navigation"] a[href="/profile/${account.username}"]')?.getAttribute('aria-current')`,
+                ),
+                'page',
+            );
+        };
+        const noSuccess = () =>
+            check(
+                'document.querySelector("dialog[open] h2")?.textContent!=="Success"',
+                'no Success',
+            );
+
         await t.test(
             'provider return via /payments/success opens My Profile and keeps checkout sync',
             async () => {
-                eventStream?.end();
-                eventStream = undefined;
-                reset();
-                state.checkout = { ...snapshot, status: 'pending' };
                 const checkoutNavBefore = checkoutNavigations.length;
 
-                generation += 1;
-                const { identifier } = await send(
-                    'Page.addScriptToEvaluateOnNewDocument',
-                    {
-                        source: `
- window.generation=${generation};
- localStorage.setItem('${contextKey}',${JSON.stringify(
-                            JSON.stringify({ ...pending, userId: undefined }),
-                        )});
- `,
-                    },
-                );
-
-                await send('Page.navigate', {
-                    url: `${origin}/payments/success?session_id=cs_test&orderId=forged`,
+                await openProviderReturn({
+                    checkout: { ...snapshot, status: 'succeeded' },
+                    subscription: active,
                 });
-                await check(
-                    `window.generation===${generation} && location.pathname==='/profile/${account.username}' && location.search===''`,
-                    'My Profile after payment success return',
-                );
-                await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-                assert.equal(
-                    await evaluate(
-                        `document.querySelector('nav[aria-label="Main navigation"] a[href="/profile/${account.username}"]')?.getAttribute('aria-current')`,
-                    ),
-                    'page',
-                );
                 assert.deepEqual(await saved(), pending);
                 assert.equal(state.posts.length, 0);
                 assert.equal(checkoutNavigations.length, checkoutNavBefore);
@@ -2660,8 +2718,45 @@ test(
                         state.reads.includes('events'),
                     'checkout monitoring resumed on My Profile',
                 );
-                const meBefore = meReads;
-
+                await modal('Success');
+                assert.equal(
+                    await evaluate(
+                        'document.body.textContent.includes("Continue payment") || document.body.textContent.includes("Check status") || document.body.textContent.includes("Back to payment")',
+                    ),
+                    false,
+                );
+                await button('OK');
+                await waitFor(
+                    async () => !(await saved()),
+                    'acknowledged after profile return',
+                );
+                assert.equal(
+                    await evaluate(`location.pathname==='/profile/${account.username}'`),
+                    true,
+                );
+                await send('Page.navigate', {
+                    url: `${origin}/profile/settings?part=account`,
+                });
+                await check(
+                    `document.querySelector('main h1')?.textContent==='Profile Settings'`,
+                    'Account Management',
+                );
+                await noSuccess();
+            },
+        );
+        await t.test(
+            'delayed succeeded status opens Success on My Profile without reload',
+            async () => {
+                await openProviderReturn({
+                    checkout: { ...snapshot, status: 'pending' },
+                });
+                await waitFor(
+                    () =>
+                        state.reads.includes(`checkout/${pending.orderId}`) ||
+                        state.reads.includes('events'),
+                    'pending checkout monitoring on My Profile',
+                );
+                await noSuccess();
                 paid();
                 await pageshow();
                 await waitFor(
@@ -2670,7 +2765,44 @@ test(
                             .length >= 2,
                     'succeeded checkout reconciled on My Profile',
                 );
-                assert.deepEqual(await saved(), pending);
+                await modal('Success');
+            },
+        );
+        await t.test(
+            'closing Success on My Profile with the dialog control acknowledges once',
+            async () => {
+                await openProviderReturn({
+                    checkout: { ...snapshot, status: 'succeeded' },
+                    subscription: active,
+                });
+                await modal('Success');
+                await waitFor(
+                    () =>
+                        evaluate(
+                            '!document.querySelector("dialog[open] button:disabled")',
+                        ),
+                    'sync done',
+                );
+                await click('dialog[open] button[aria-label="Close"]');
+                await waitFor(async () => !(await saved()), 'acknowledged via close');
+                assert.equal(
+                    await evaluate(`location.pathname==='/profile/${account.username}'`),
+                    true,
+                );
+                await send('Page.reload');
+                await check('!window.generation', 'reloaded');
+                await noSuccess();
+                assert.equal(await saved(), null);
+            },
+        );
+        await t.test(
+            'unacknowledged Success remains available in Account Management',
+            async () => {
+                await openProviderReturn({
+                    checkout: { ...snapshot, status: 'succeeded' },
+                    subscription: active,
+                });
+                await modal('Success');
                 await send('Page.navigate', {
                     url: `${origin}/profile/settings?part=account`,
                 });
@@ -2679,17 +2811,23 @@ test(
                     'Account Management',
                 );
                 await modal('Success');
-                await waitFor(
-                    () => meReads > meBefore,
-                    'session refreshed after success',
-                );
                 await button('OK');
-                await waitFor(
-                    async () => !(await saved()),
-                    'acknowledged after profile return',
-                );
+                await waitFor(async () => !(await saved()), 'acknowledged in settings');
             },
         );
+        await t.test('foreign profile does not show payment Success', async () => {
+            await openProviderReturn({
+                checkout: { ...snapshot, status: 'succeeded' },
+                subscription: active,
+            });
+            await modal('Success');
+            await send('Page.navigate', {
+                url: `${origin}/profile/other-user`,
+            });
+            await check(`location.pathname==='/profile/other-user'`, 'foreign profile');
+            await noSuccess();
+            assert.deepEqual(await saved(), pending);
+        });
         await t.test(
             'direct /payments/success without checkout still opens My Profile',
             async () => {
@@ -2716,6 +2854,7 @@ test(
                 );
                 await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
                 assert.equal(await saved(), null);
+                await noSuccess();
             },
         );
         await t.test(
