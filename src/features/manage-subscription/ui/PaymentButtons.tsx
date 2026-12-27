@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
@@ -167,38 +167,36 @@ export const PaymentButtons = ({
         <>
             {problem && <p role="alert">{problem}</p>}
             <div className={css.providers}>
-                {available.map((method, index) => (
-                    <Fragment key={method.id}>
-                        {index > 0 && <span aria-hidden="true">Or</span>}
-                        <Button
-                            variant="outlined"
-                            className={css.provider}
-                            aria-label={`Pay with ${method.name}`}
-                            disabled={
-                                !eligible ||
-                                !payment.ready ||
-                                Boolean(payment.checkout) ||
-                                checking
-                            }
-                            data-preferred={method.id === preferredMethod || undefined}
-                            onClick={() => {
-                                setProblem('');
-                                setAgreed(false);
-                                setChoice(method);
-                            }}
-                        >
-                            {method.provider === 'stripe' ? (
-                                <Image
-                                    src="/assets/billing/stripe.svg"
-                                    width={96}
-                                    height={64}
-                                    alt="Stripe"
-                                />
-                            ) : (
-                                method.name
-                            )}
-                        </Button>
-                    </Fragment>
+                {available.map(method => (
+                    <Button
+                        key={method.id}
+                        variant="outlined"
+                        className={css.provider}
+                        aria-label={`Pay with ${method.name}`}
+                        disabled={
+                            !eligible ||
+                            !payment.ready ||
+                            Boolean(payment.checkout) ||
+                            checking
+                        }
+                        data-preferred={method.id === preferredMethod || undefined}
+                        onClick={() => {
+                            setProblem('');
+                            setAgreed(false);
+                            setChoice(method);
+                        }}
+                    >
+                        {method.provider === 'stripe' ? (
+                            <Image
+                                src="/assets/billing/stripe.svg"
+                                width={96}
+                                height={64}
+                                alt="Stripe"
+                            />
+                        ) : (
+                            method.name
+                        )}
+                    </Button>
                 ))}
             </div>
             <Modal

@@ -239,7 +239,10 @@ export const PaymentResult = ({
                             </>
                         )}
                         {payment.link && (
-                            <Button onClick={payment.continuePayment}>
+                            <Button
+                                className={styles.continue}
+                                onClick={payment.continuePayment}
+                            >
                                 Continue payment
                             </Button>
                         )}
@@ -262,6 +265,7 @@ export const PaymentResult = ({
                             </p>
                         )}
                         <Button
+                            className={styles['check-status']}
                             variant="text"
                             disabled={isVerifyingTerms}
                             onClick={() => payment.reconcile()}
