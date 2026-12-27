@@ -3420,5 +3420,324 @@ test(
                 }
             },
         );
+        const resultUrl = `${origin}/payments/result?orderId=forged&session_id=bad&status=succeeded&provider=stripe`;
+        const accountUrl = `${origin}/profile/settings?part=account`;
+        const goAccount = 'Go to Account Management';
+        const processing = 'Please wait while we confirm your payment.';
+        const resultReads = () =>
+            state.reads.filter(path => path.startsWith('checkout/'));
+        const resultErrors = [];
+
+        on('Runtime.exceptionThrown', ({ exceptionDetails }) => {
+            resultErrors.push(
+                exceptionDetails.exception?.description ?? exceptionDetails.text,
+            );
+        });
+
+        const openResult = async (seed = {}, context = pending, fast = false) => {
+            eventStream?.end();
+            eventStream = undefined;
+            reset();
+            Object.assign(state, { checkout: original }, seed);
+            generation += 1;
+            const raw = typeof context === 'string' ? context : JSON.stringify(context);
+            const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', {
+                source: `
+                window.generation=${generation};
+                localStorage.removeItem('${handoffKey}');
+                localStorage.removeItem('${contextKey}');
+                if (${Boolean(
+                    context,
+                )}) localStorage.setItem('${contextKey}',${JSON.stringify(raw)});
+                if (${Boolean(
+                    context?.orderId,
+                )}) localStorage.setItem('${handoffKey}',${JSON.stringify(
+                    JSON.stringify(handoff),
+                )});
+                ${
+                    fast
+                        ? 'const timeout=window.setTimeout;window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===30000?40:ms,...args);'
+                        : ''
+                }
+                `,
+            });
+
+            await send('Page.navigate', { url: resultUrl });
+            await check(`window.generation===${generation}`, 'payment result document');
+            await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+        };
+        const atAccount = () =>
+            check(
+                `location.href==='${accountUrl}' && !!document.querySelector('input[value="PERSONAL"]')`,
+                'account loaded',
+            );
+        const resultSuccess = async () => {
+            await modal('Success');
+            await check(
+                `location.href==='${origin}/profile/${account.username}'`,
+                'own profile without provider parameters',
+            );
+            await contains('Payment was successful!');
+            await button('OK');
+            await waitFor(async () => !(await saved()), 'payment acknowledged once');
+            assert.equal(state.posts.length, 0);
+        };
+
+        await t.test(
+            'universal return serves a production page and restores a YooKassa payment',
+            async () => {
+                assert.equal(
+                    (await fetch(resultUrl, { redirect: 'manual' })).status,
+                    200,
+                );
+                const order = {
+                    ...snapshot,
+                    provider: 'yookassa',
+                    amount: 8100,
+                    currency: 'RUB',
+                    status: 'succeeded',
+                };
+
+                await openResult(
+                    { checkout: order, subscription: active },
+                    { ...pending, provider: 'yookassa', paymentMethodId: 2 },
+                );
+                await resultSuccess();
+                assert.ok(state.meSeen >= 2);
+                assert.deepEqual(resultReads(), [`checkout/${pending.orderId}`]);
+                await send('Page.navigate', { url: resultUrl });
+                await atAccount();
+                await noModal();
+                assert.equal(resultReads().length, 1);
+            },
+        );
+        await t.test(
+            'Stripe pending survives reload and transitions to Success after SSE during GET',
+            async () => {
+                await openResult({ liveEvents: true });
+                await contains(processing);
+                await waitFor(() => eventStream, 'initial event stream');
+                eventStream.end();
+                eventStream = undefined;
+                state.holdReads = true;
+                await send('Page.reload');
+                await heldRead();
+                await waitFor(() => eventStream, 'reopened event stream');
+                await contains(processing);
+                assert.deepEqual(
+                    resultReads(),
+                    Array(2).fill(`checkout/${pending.orderId}`),
+                );
+                paid();
+                emit(state.checkout);
+                await modal('Success');
+                await release(original);
+                await resultSuccess();
+            },
+        );
+        const unsuccessful = async (status, title) => {
+            await openResult({ checkout: { ...snapshot, status } });
+            await atAccount();
+            await modal(title);
+            assert.deepEqual(await saved(), pending);
+            await button('Back to payment');
+            await waitFor(async () => !(await saved()), 'dismissed result');
+            assert.equal(state.posts.length, 0);
+        };
+
+        await t.test('failed universal return opens Error', () =>
+            unsuccessful('failed', 'Error'),
+        );
+        await t.test('canceled universal return opens Payment canceled', () =>
+            unsuccessful('canceled', 'Payment canceled'),
+        );
+        await t.test(
+            'queued and reconciliation use the existing monitor, with no checkout POST',
+            async () => {
+                await openResult({ checkout: { ...snapshot, status: 'queued' } });
+                await contains('Your payment is being prepared. Please wait.');
+                state.checkout = { ...snapshot, status: 'reconciliation_required' };
+                await pageshow();
+                await contains(
+                    'We are verifying your payment. Please do not start another payment.',
+                );
+                await button(goAccount);
+                await atAccount();
+                await modal('Processing');
+                await absent(proceed);
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'slow return on mobile allows manual status check and leaving without losing checkout',
+            async () => {
+                await resize(320);
+                try {
+                    await openResult({ liveEvents: true }, pending, true);
+                    await contains('Payment confirmation is taking longer than usual.');
+                    await waitFor(() => eventStream, 'result stream');
+                    await screenshot('result-mobile');
+                    state.holdReads = true;
+                    await button('Check status');
+                    await heldRead();
+                    await contains('Checking status...');
+                    await release(original);
+                    await contains(pendingWithoutLink);
+                    state.holdReads = false;
+                    await button(goAccount);
+                    await atAccount();
+                    await modal('Processing');
+                    await contains(proceed);
+                    await contains('Check status');
+                    assert.equal(await readMarker(), null);
+                    assert.deepEqual(await saved(), pending);
+                    paid();
+                    emit(state.checkout);
+                    await modal('Success');
+                    await button('OK');
+                    await waitFor(
+                        async () => !(await saved()),
+                        'acknowledged in settings',
+                    );
+                    assert.equal(await evaluate('location.href'), accountUrl);
+                    assert.equal(state.posts.length, 0);
+                } finally {
+                    await resize(1280);
+                }
+            },
+        );
+        const noOrder = async context => {
+            await openResult({}, context);
+            await atAccount();
+            await noModal();
+            assert.deepEqual(resultReads(), []);
+            assert.equal(state.posts.length, 0);
+        };
+
+        await t.test('forged success without a checkout is ignored', () => noOrder(null));
+        await t.test('invalid storage cannot start a status request', () =>
+            noOrder('{invalid'),
+        );
+        await t.test('foreign checkout is ignored', () =>
+            noOrder({ ...pending, userId: 'another' }),
+        );
+        await t.test('missing orderId preserves manual recovery', async () => {
+            const incomplete = { ...pending, orderId: null };
+
+            await noOrder(incomplete);
+            await contains('Retry same payment');
+            assert.deepEqual(await saved(), incomplete);
+        });
+        await t.test('guest is redirected to login and retains checkout', async () => {
+            meStatus = 401;
+            try {
+                await openResult();
+                await check("location.pathname==='/sign-in'", 'login page');
+                assert.deepEqual(await saved(), pending);
+                assert.deepEqual(resultReads(), []);
+            } finally {
+                meStatus = 200;
+            }
+        });
+        await t.test('session error is retryable before checkout recovery', async () => {
+            meStatus = 503;
+            try {
+                await openResult();
+                await contains('Failed to load profile.');
+                assert.deepEqual(resultReads(), []);
+                meStatus = 200;
+                await button('Retry');
+                await contains(processing);
+                await waitFor(() => resultReads().length, 'checkout restored');
+            } finally {
+                meStatus = 200;
+            }
+        });
+        await t.test(
+            'status errors keep the order and Retry can confirm Stripe success',
+            async () => {
+                await openResult({ holdReads: true, liveEvents: true });
+                await release({}, 503);
+                await contains('Could not check your payment status. Please try again.');
+                await contains(goAccount);
+                assert.deepEqual(await saved(), pending);
+                await button('Retry');
+                await heldRead();
+                paid();
+                await release(state.checkout);
+                await resultSuccess();
+            },
+        );
+        await t.test(
+            'offline result resumes on reconnect without a new order',
+            async () => {
+                await openResult({ liveEvents: true });
+                await waitFor(() => eventStream, 'result stream');
+                await contains(processing);
+                await evaluate("window.dispatchEvent(new Event('offline'))");
+                await contains(
+                    'You are offline. Payment status will update when you reconnect.',
+                );
+                await contains('Retry');
+                state.checkout = { ...snapshot, status: 'reconciliation_required' };
+                await evaluate("window.dispatchEvent(new Event('online'))");
+                await contains(
+                    'We are verifying your payment. Please do not start another payment.',
+                );
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'logout while checking the result ignores a late success',
+            async () => {
+                await openResult({ holdReads: true });
+                await heldRead();
+                await click(
+                    'nav[aria-label="Main navigation"] button[aria-haspopup="dialog"]',
+                );
+                me = null;
+                try {
+                    await button('Yes');
+                    await check("location.pathname==='/sign-in'", 'signed out');
+                    await release({ ...snapshot, status: 'succeeded' });
+                    await noModal();
+                    assert.deepEqual(await saved(), pending);
+                } finally {
+                    me = account;
+                }
+            },
+        );
+        await t.test(
+            'another tab acknowledging the order ends the wait',
+            async testCase => {
+                await openResult();
+                await contains(processing);
+                const peer = await otherTab(testCase);
+
+                await peer.until(
+                    '!!document.querySelector("dialog[open]")',
+                    'restored payment',
+                );
+                await peer.evaluate(`localStorage.removeItem('${contextKey}')`);
+                await atAccount();
+                await noModal();
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'leaving for home never routes back to payment based on storage',
+            async () => {
+                await openResult();
+                await contains(processing);
+                await send('Page.navigate', { url: `${origin}/` });
+                await check(
+                    `location.pathname==='/' && performance.getEntriesByType('resource').some(r=>r.name.endsWith('/billing/checkout/${pending.orderId}'))`,
+                    'home resumed monitoring',
+                );
+                await noModal();
+                assert.equal(await evaluate('location.pathname'), '/');
+                assert.deepEqual(resultErrors, []);
+            },
+        );
     },
 );

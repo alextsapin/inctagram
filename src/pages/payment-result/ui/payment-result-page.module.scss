@@ -1,0 +1,27 @@
+@use '@/shared/styles/vars' as *;
+
+.result {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    max-width: 420px;
+    min-height: calc(100dvh - var(--app-header-space) - var(--app-bottom-navigation-space) - var(--app-layout-page-start) - var(--app-layout-page-end));
+    margin-inline: auto;
+    color: $color-light-100;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.title {
+    font-size: 20px;
+    line-height: 1.4;
+}
+
+button.account {
+    height: auto;
+    min-height: 36px;
+    max-width: 100%;
+    padding-block: 6px;
+}

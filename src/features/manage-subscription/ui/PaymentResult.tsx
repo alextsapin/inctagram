@@ -98,7 +98,12 @@ function checkMessage(status: CheckoutStatus, canContinue: boolean): string {
         : 'Payment is still pending. Please check again later.';
 }
 
-const PaymentActions = (): React.JSX.Element => {
+export const PaymentActions = ({
+    surface = 'settings',
+}: {
+    surface?: 'settings' | 'result';
+}): React.JSX.Element => {
+    const resultPage = surface === 'result';
     const payment = useSubscriptionPayment();
     const { status, link, verification, error } = payment;
     const [feedback, setFeedback] = useState<{
@@ -108,6 +113,7 @@ const PaymentActions = (): React.JSX.Element => {
     const [checking, setChecking] = useState(false);
     const busy = useRef(false);
     const verifying = verification === 'checking';
+    const label = resultPage && (error || payment.offline) ? 'Retry' : 'Check status';
 
     useEffect(() => {
         setFeedback(previous => (previous?.status === status ? previous : undefined));
@@ -131,8 +137,11 @@ const PaymentActions = (): React.JSX.Element => {
     let message = '';
     let failed = false;
 
-    if (!checking && !verifying) {
-        if (feedback?.status === status && feedback.outcome === 'error') {
+    if (!checking && !verifying && !(resultPage && payment.offline)) {
+        if (resultPage && error) {
+            failed = true;
+            message = 'Could not check your payment status. Please try again.';
+        } else if (feedback?.status === status && feedback.outcome === 'error') {
             failed = true;
             message = 'Could not check payment status. Please try again.';
         } else if (error) {
@@ -142,20 +151,20 @@ const PaymentActions = (): React.JSX.Element => {
                     ? 'Could not verify payment conditions. Use Check status to try again.'
                     : 'Could not check payment status.';
         } else if (feedback?.status === status) {
-            message = checkMessage(status, Boolean(link));
+            message = checkMessage(status, !resultPage && Boolean(link));
         }
     }
 
     return (
         <>
-            <div className={styles.actions}>
-                {link && (
+            <div className={resultPage ? styles['result-actions'] : styles.actions}>
+                {!resultPage && link && (
                     <Button className={styles.continue} onClick={payment.continuePayment}>
                         Continue payment
                     </Button>
                 )}
                 <Button
-                    className={styles['check-status']}
+                    className={resultPage ? styles.retry : styles['check-status']}
                     variant="text"
                     disabled={verifying || checking}
                     aria-busy={checking}
@@ -167,7 +176,7 @@ const PaymentActions = (): React.JSX.Element => {
                             Checking status...
                         </>
                     ) : (
-                        'Check status'
+                        label
                     )}
                 </Button>
             </div>

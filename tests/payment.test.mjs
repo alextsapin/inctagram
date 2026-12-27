@@ -229,6 +229,17 @@ test('unconfirmed callback parameters cannot identify an order or modify the que
     assert.equal(consumePaymentReturn(url, 'stored'), true);
     assert.equal(url.href, before);
 });
+test('universal return only reconciles a stored order, regardless of provider claims', () => {
+    const url = new URL(
+        'https://app.test/payments/result?status=succeeded&orderId=other&session_id=bad',
+    );
+    const before = url.href;
+
+    assert.equal(consumePaymentReturn(url), false);
+    assert.equal(consumePaymentReturn(url, 'stored'), true);
+    assert.equal(url.href, before);
+    assert.equal(consumePaymentReturn(new URL('/', url), 'stored'), false);
+});
 test('payment success return path cannot confirm a payment by itself', () => {
     const url = new URL(
         'https://app.test/payments/success?session_id=cs_test&orderId=forged&payment=success',

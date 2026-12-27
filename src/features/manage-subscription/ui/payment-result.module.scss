@@ -51,3 +51,13 @@ button.check-status {
     overflow-wrap: anywhere;
     max-width: 100%;
 }
+
+.result-actions {
+    display: flex;
+    justify-content: center;
+}
+
+button.retry {
+    gap: 8px;
+    padding-inline: 8px;
+}

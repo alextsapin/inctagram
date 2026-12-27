@@ -39,5 +39,8 @@ export function checkoutLink(
 
 // OpenAPI defines no callback parameters. Only the stored order can be reconciled.
 export function consumePaymentReturn(url: URL, orderId?: string | null): boolean {
-    return url.pathname === '/profile/settings' && !!orderId;
+    return (
+        !!orderId &&
+        (url.pathname === '/profile/settings' || url.pathname === '/payments/result')
+    );
 }
