@@ -63,6 +63,7 @@ export function billingFixture(send, origin, state = {}) {
             reads: [],
             holdReads: false,
             heldReads: [],
+            failCheckout: false,
             liveEvents: false,
             subscription: { autoRenew: false, businessUntil: null },
             creation: {
@@ -172,6 +173,8 @@ export function billingFixture(send, origin, state = {}) {
             reply(state.events, state.streamStatuses.shift() ?? 200);
         } else if (path.startsWith('checkout/')) {
             if (state.holdReads) state.heldReads.push(reply);
+            else if (state.failCheckout)
+                send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
             else reply(state.checkout, state.checkout === null ? 404 : 200);
         } else if (path === 'checkout') {
             const body = JSON.parse(request.postData);

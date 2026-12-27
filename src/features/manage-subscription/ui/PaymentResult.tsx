@@ -1,12 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { checkoutBusy, type CheckoutContext } from '@/entities/subscription';
+import {
+    checkoutBusy,
+    type CheckoutContext,
+    type CheckoutStatus,
+} from '@/entities/subscription';
 import { formatBillingAmount } from '@/shared/lib';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { Spinner } from '@/shared/ui/spinner';
 
 import { checkoutTermsKey, isExpectedYookassaRubleCharge } from '../model/checkoutTerms';
 import { useSubscriptionPayment } from '../model/PaymentProvider';
@@ -81,6 +86,96 @@ const resultText = {
         message: 'Transaction failed. Please try again.',
         action: 'Back to payment',
     },
+};
+
+function checkMessage(status: CheckoutStatus, canContinue: boolean): string {
+    if (status === 'queued') return 'Your payment is being prepared. Please wait.';
+    if (status === 'reconciliation_required')
+        return 'Payment verification is still in progress.';
+
+    return canContinue
+        ? 'Payment is still pending. You can continue your payment.'
+        : 'Payment is still pending. Please check again later.';
+}
+
+const PaymentActions = (): React.JSX.Element => {
+    const payment = useSubscriptionPayment();
+    const { status, link, verification, error } = payment;
+    const [feedback, setFeedback] = useState<{
+        status: CheckoutStatus;
+        outcome: 'ok' | 'error';
+    }>();
+    const [checking, setChecking] = useState(false);
+    const busy = useRef(false);
+    const verifying = verification === 'checking';
+
+    useEffect(() => {
+        setFeedback(previous => (previous?.status === status ? previous : undefined));
+    }, [status]);
+
+    const check = async (): Promise<void> => {
+        if (busy.current || verifying) return;
+        busy.current = true;
+        setFeedback(undefined);
+        setChecking(true);
+        try {
+            const result = await payment.reconcile();
+
+            if ('status' in result) setFeedback(result);
+        } finally {
+            busy.current = false;
+            setChecking(false);
+        }
+    };
+
+    let message = '';
+    let failed = false;
+
+    if (!checking && !verifying) {
+        if (feedback?.status === status && feedback.outcome === 'error') {
+            failed = true;
+            message = 'Could not check payment status. Please try again.';
+        } else if (error) {
+            failed = true;
+            message =
+                verification === 'failed'
+                    ? 'Could not verify payment conditions. Use Check status to try again.'
+                    : 'Could not check payment status.';
+        } else if (feedback?.status === status) {
+            message = checkMessage(status, Boolean(link));
+        }
+    }
+
+    return (
+        <>
+            <div className={styles.actions}>
+                {link && (
+                    <Button className={styles.continue} onClick={payment.continuePayment}>
+                        Continue payment
+                    </Button>
+                )}
+                <Button
+                    className={styles['check-status']}
+                    variant="text"
+                    disabled={verifying || checking}
+                    aria-busy={checking}
+                    onClick={check}
+                >
+                    {checking ? (
+                        <>
+                            <Spinner size={16} color="accent" />
+                            Checking status...
+                        </>
+                    ) : (
+                        'Check status'
+                    )}
+                </Button>
+            </div>
+            <p className={styles.feedback} role={failed ? 'alert' : 'status'}>
+                {message}
+            </p>
+        </>
+    );
 };
 
 export const PaymentResult = ({
@@ -231,13 +326,10 @@ export const PaymentResult = ({
                                 )}
                             </>
                         )}
-                        {payment.link && (
-                            <Button
-                                className={styles.continue}
-                                onClick={payment.continuePayment}
-                            >
-                                Continue payment
-                            </Button>
+                        {hidden !== key && (
+                            <PaymentActions
+                                key={`${checkout.userId}:${checkout.requestId}:${checkout.orderId}`}
+                            />
                         )}
                         {!payment.error && payment.unsafeUrl && (
                             <p role="alert">
@@ -250,21 +342,6 @@ export const PaymentResult = ({
                                 Offline. Payment status will update when you reconnect.
                             </p>
                         )}
-                        {payment.error && !isVerifyingTerms && (
-                            <p role="alert">
-                                {payment.verification === 'failed'
-                                    ? 'Could not verify payment conditions. Use Check status to try again.'
-                                    : 'Could not check payment status.'}
-                            </p>
-                        )}
-                        <Button
-                            className={styles['check-status']}
-                            variant="text"
-                            disabled={isVerifyingTerms}
-                            onClick={() => payment.reconcile()}
-                        >
-                            Check status
-                        </Button>
                     </>
                 )}
             </Modal>

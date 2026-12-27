@@ -296,6 +296,14 @@ test(
                 event.request.url.startsWith('https://checkout.example') ||
                 event.request.url.startsWith('https://yoo.example')
             ) {
+                if (event.request.url.endsWith('/favicon.ico')) {
+                    send('Fetch.fulfillRequest', {
+                        requestId: event.requestId,
+                        responseCode: 204,
+                    });
+
+                    return;
+                }
                 checkoutNavigations.push(event.request.url);
                 send('Fetch.fulfillRequest', {
                     requestId: event.requestId,
@@ -3041,6 +3049,374 @@ test(
                 } finally {
                     me = previous;
                     meStatus = 200;
+                }
+            },
+        );
+        const cancelPath =
+            '/payments/cancel?session_id=cs_test&orderId=forged&payment=success';
+        const handoff = { orderId: pending.orderId, requestId: pending.requestId };
+        const readMarker = () =>
+            evaluate(`JSON.parse(localStorage.getItem('${handoffKey}'))`);
+        const setMarker = value =>
+            evaluate(
+                `localStorage.setItem('${handoffKey}', ${JSON.stringify(
+                    JSON.stringify(value),
+                )})`,
+            );
+        const openCancel = async (path = cancelPath) => {
+            await evaluate('window.generation = -1');
+            await send('Page.navigate', { url: origin + path });
+            await check(
+                `!window.generation && location.pathname==='/profile/settings' && location.search==='?part=account' && !!document.querySelector('input[value="PERSONAL"]')`,
+                'Account Management loaded after payment cancel return',
+            );
+        };
+        const restoredProfile = async () => {
+            await check(
+                `location.pathname==='/profile/${account.username}' &&
+                document.querySelector('nav a[href="/profile/${account.username}"][aria-current="page"]') &&
+                performance.getEntriesByType('resource').some(r => r.name.endsWith('/billing/checkout/${pending.orderId}'))`,
+                'profile loaded and checkout GET completed',
+            );
+            await send('Runtime.evaluate', {
+                expression:
+                    'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+                awaitPromise: true,
+            });
+        };
+
+        await t.test(
+            'cancel redirect drops provider parameters and uses a temporary redirect',
+            async () => {
+                const response = await fetch(origin + cancelPath, { redirect: 'manual' });
+
+                assert.equal(response.status, 307);
+                assert.equal(
+                    response.headers.get('location'),
+                    '/profile/settings?part=account&paymentReturn=cancel',
+                );
+            },
+        );
+        await t.test(
+            'cancel clears only the matching handoff and preserves the order on My Profile',
+            async () => {
+                await go({ checkout: original }, '', pending);
+                await contains(proceed);
+                await setMarker(handoff);
+                await evaluate(
+                    `localStorage.setItem('${handoffKey}-other', 'untouched')`,
+                );
+                await send('Page.reload');
+                await check('!window.generation', 'ordinary settings reload');
+                await contains(proceed);
+                assert.deepEqual(await readMarker(), handoff);
+                const before = checkoutNavigations.length;
+
+                await openCancel();
+                await modal('Processing');
+                await contains(proceed);
+                await contains('Check status');
+                await check(
+                    `${dialogText}.includes(new Intl.NumberFormat(undefined, {style:'currency',currency:'USD'}).format(10))`,
+                    'restored amount',
+                );
+                assert.deepEqual(await saved(), pending);
+                assert.equal(await readMarker(), null);
+                assert.equal(
+                    await evaluate(`localStorage.getItem('${handoffKey}-other')`),
+                    'untouched',
+                );
+                assert.equal(state.posts.length, 0);
+                assert.equal(checkoutNavigations.length, before);
+                await send('Page.navigate', {
+                    url: `${origin}/profile/${account.username}`,
+                });
+                await restoredProfile();
+                assert.equal(
+                    await evaluate('!!document.querySelector("dialog[open]")'),
+                    false,
+                );
+                assert.deepEqual(await saved(), pending);
+            },
+        );
+        await t.test(
+            'Continue payment after cancel reuses checkout, restores the handoff and supports Success',
+            async () => {
+                await go({ checkout: original }, '', pending);
+                await contains(proceed);
+                await setMarker(handoff);
+                await openCancel();
+                await contains(proceed);
+                assert.equal(await readMarker(), null);
+                checkoutNavigations.length = 0;
+                await button(proceed);
+                await check(
+                    `location.href === '${original.checkoutUrl}'`,
+                    'continued existing checkout',
+                );
+                assert.deepEqual(checkoutNavigations, [original.checkoutUrl]);
+                await send('Page.navigate', { url: `${origin}/payments/success` });
+                await modal('Processing payment...');
+                assert.deepEqual(await readMarker(), handoff);
+                assert.deepEqual(await saved(), pending);
+                paid();
+                await pageshow();
+                await modal('Success');
+                await button('OK');
+                await waitFor(
+                    async () => !(await saved()),
+                    'acknowledged resumed checkout',
+                );
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'cancel keeps a different handoff and only the API can confirm cancellation',
+            async () => {
+                const other = { ...handoff, requestId: crypto.randomUUID() };
+
+                await go({ checkout: original }, '', pending);
+                await contains(proceed);
+                await setMarker(other);
+                state.checkout = { ...snapshot, status: 'canceled' };
+                await openCancel();
+                await modal('Payment canceled');
+                await contains('Your payment was canceled.');
+                assert.deepEqual(await readMarker(), other);
+            },
+        );
+        await t.test(
+            'direct /payments/cancel without an order leaves Account Management and other markers intact',
+            async () => {
+                await go();
+                await contains('Account type:');
+                await setMarker(handoff);
+                await openCancel('/payments/cancel');
+                assert.equal(await saved(), null);
+                assert.deepEqual(await readMarker(), handoff);
+                assert.equal(
+                    await evaluate('!!document.querySelector("dialog[open]")'),
+                    false,
+                );
+                assert.equal(
+                    state.reads.some(path => path.startsWith('checkout/')),
+                    false,
+                );
+                assert.equal(state.posts.length, 0);
+            },
+        );
+        await t.test(
+            'guest /payments/cancel follows the protected-page redirect',
+            async () => {
+                me = null;
+                meStatus = 401;
+                try {
+                    await send('Page.navigate', { url: origin + cancelPath });
+                    await check(
+                        "location.pathname==='/sign-in'",
+                        'guest redirect after cancel',
+                    );
+                } finally {
+                    me = account;
+                    meStatus = 200;
+                }
+            },
+        );
+
+        const pendingMessage = 'Payment is still pending. You can continue your payment.';
+        const pendingWithoutLink = 'Payment is still pending. Please check again later.';
+        const checkError = 'Could not check payment status. Please try again.';
+        const checkBusy = async () => {
+            await heldRead();
+            await contains('Checking status...');
+            await check(
+                `(() => {
+                const spinner = document.querySelector('dialog[open] button[aria-busy="true"]:disabled span[aria-hidden="true"]');
+                return spinner?.offsetWidth === 16 && getComputedStyle(spinner).animationName !== 'none';
+            })()`,
+                'animated spinner in disabled status button',
+            );
+        };
+        const dimensions = () =>
+            evaluate(`(() => {
+            const dialog = document.querySelector('dialog[open]');
+            const items = [dialog, ...dialog.querySelectorAll('button, p')];
+            if (items.some(el => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) return null;
+            return [dialog.offsetHeight, ...[...dialog.querySelectorAll('button')].map(el => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])];
+        })()`);
+
+        const checkLayout = async width => {
+            await resize(width);
+            try {
+                await openLive();
+                await check("document.fonts.status==='loaded'", 'fonts loaded');
+                const layout = await dimensions();
+
+                assert.ok(layout, 'no overflowing controls');
+                const [, , resumeButton, statusButton] = layout;
+
+                if (width === 1280)
+                    assert.equal(resumeButton[1], statusButton[1], 'actions on one row');
+                else assert.ok(resumeButton[1] + resumeButton[3] <= statusButton[1]);
+                await button('Check status');
+                await checkBusy();
+                assert.deepEqual(await dimensions(), layout);
+                await evaluate(
+                    `document.querySelector('dialog[open] button[aria-busy="true"]').click()`,
+                );
+                await pageshow();
+                await release(original);
+                await contains(pendingMessage);
+                assert.deepEqual(await dimensions(), layout);
+                assert.equal(
+                    state.reads.filter(path => path.startsWith('checkout/')).length,
+                    2,
+                );
+                await screenshot(`check-status-${width}`);
+                await button('Check status');
+                await checkBusy();
+                await absent(pendingMessage);
+                await release(original);
+                await contains(pendingMessage);
+            } finally {
+                await resize(1280);
+            }
+        };
+
+        await t.test(
+            'Check status coalesces clicks and background reads without moving buttons',
+            () => checkLayout(1280),
+        );
+        await t.test('Check status stays usable at 375px', () => checkLayout(375));
+        await t.test('Check status stays usable at 320px', () => checkLayout(320));
+        await t.test(
+            'manual checks report queued and reconciliation, background changes clear feedback',
+            async () => {
+                await go({ checkout: { ...snapshot, status: 'queued' } }, '', pending);
+                await contains('Preparing your payment');
+                await button('Check status');
+                await contains('Your payment is being prepared. Please wait.');
+                state.checkout = { ...snapshot, status: 'reconciliation_required' };
+                await button('Check status');
+                await contains('Payment verification is still in progress.');
+                await absent('Your payment is being prepared.');
+                assert.equal(
+                    await evaluate(
+                        'document.querySelector("dialog[open] [role=alert]")===null',
+                    ),
+                    true,
+                );
+                state.checkout = original;
+                await pageshow();
+                await contains(proceed);
+                await absent('Payment verification is still in progress.');
+                await absent('Payment is still pending');
+            },
+        );
+        await t.test(
+            'manual check only offers to continue with a verified link',
+            async () => {
+                await go({}, '', pending);
+                await contains('could not be opened safely');
+                await button('Check status');
+                await contains(pendingWithoutLink);
+                await absent(proceed);
+            },
+        );
+        await t.test('terminal SSE wins over the delayed manual GET', async () => {
+            await openLive();
+            await button('Check status');
+            await checkBusy();
+            paid();
+            emit(state.checkout);
+            await modal('Success');
+            await release(original);
+            await check(
+                '!!document.querySelector("dialog[open] button:not([aria-label]):enabled")',
+                'sync completed',
+            );
+            await modal('Success');
+            await absent('Payment is still pending');
+        });
+        await t.test(
+            'manual check reports a network error and HTTP 503 once, then recovers',
+            async () => {
+                await go({ checkout: snapshot }, '', pending);
+                await contains('Payment is being processed');
+                state.failCheckout = true;
+                await button('Check status');
+                await contains(checkError);
+                assert.deepEqual(await saved(), pending);
+                state.failCheckout = false;
+                state.holdReads = true;
+                await button('Check status');
+                await checkBusy();
+                await absent('Could not check payment status');
+                await release({}, 503);
+                await contains(checkError);
+                assert.equal(
+                    await evaluate(
+                        'document.querySelectorAll("dialog[open] [role=alert]").length',
+                    ),
+                    1,
+                );
+                await button('Check status');
+                await checkBusy();
+                await release(snapshot);
+                await contains(pendingWithoutLink);
+                await absent(checkError);
+                assert.deepEqual(await saved(), pending);
+            },
+        );
+        await t.test(
+            'background reads do not trigger manual progress or feedback',
+            async () => {
+                await openLive();
+                await pageshow();
+                await heldRead();
+                await contains('Check status');
+                await absent('Checking status');
+                await release({ ...original, status: 'reconciliation_required' });
+                await contains('Verifying your payment');
+                await absent('Payment verification is still in progress.');
+            },
+        );
+        await t.test(
+            'closing during a manual check drops feedback even after the response arrives',
+            async () => {
+                await openLive();
+                await button('Check status');
+                await checkBusy();
+                await click('dialog[open] button[aria-label="Close"]');
+                await noModal();
+                await button('View payment status');
+                await modal('Processing');
+                await contains('Check status');
+                await release({ ...original, status: 'reconciliation_required' });
+                await contains('Verifying your payment');
+                await absent('Payment verification is still in progress.');
+                await absent('Checking status');
+            },
+        );
+        await t.test(
+            'changing users while checking ignores the old manual response',
+            async () => {
+                await openLive();
+                await button('Check status');
+                await checkBusy();
+                me = { ...account, userId: 'new-owner' };
+                try {
+                    await nextSessionRead();
+                    await noModal();
+                    await release({ ...snapshot, status: 'succeeded' });
+                    await business();
+                    await agree();
+                    await modal('Create payment');
+                    await absent('Checking status');
+                    assert.deepEqual(await saved(), attempt);
+                    assert.equal(state.posts.length, 0);
+                } finally {
+                    me = account;
                 }
             },
         );

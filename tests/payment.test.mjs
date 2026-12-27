@@ -17,6 +17,10 @@ import {
     sameBusinessUntil,
 } from '../src/features/manage-subscription/model/purchaseEligibility.ts';
 import {
+    accountSettingsHref,
+    paymentCancelReturnHref,
+} from '../src/shared/config/navigation/index.ts';
+import {
     formatBillingAmount,
     formatCurrency,
     formatPurchaseAmount,
@@ -250,6 +254,17 @@ test('a cancel query cannot confirm cancellation', () => {
 
     assert.equal(consumePaymentReturn(url, null), false);
     assert.equal(validateCheckoutUrl('https://checkout.example/', []), false);
+});
+test('payment cancel return path cannot confirm cancellation by itself', () => {
+    const url = new URL(
+        'https://app.test/payments/cancel?session_id=cs_test&orderId=forged&payment=cancel',
+    );
+    const before = url.href;
+
+    assert.equal(consumePaymentReturn(url, 'stored'), false);
+    assert.equal(url.href, before);
+    assert.equal(accountSettingsHref, '/profile/settings?part=account');
+    assert.equal(paymentCancelReturnHref, `${accountSettingsHref}&paymentReturn=cancel`);
 });
 test('payment handoff marker is bound to the user and order and does not confirm payment', async t => {
     const records = new Map();

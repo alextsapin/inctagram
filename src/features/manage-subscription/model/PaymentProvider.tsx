@@ -40,8 +40,13 @@ import {
     type PaymentMethod,
     type Plan,
 } from '@/entities/subscription';
+import { accountSettingsHref, paymentCancelReturnHref } from '@/shared/config/navigation';
 
-import { monitorCheckout, type TermsVerification } from './checkoutMonitor';
+import {
+    monitorCheckout,
+    type CheckoutReadResult,
+    type TermsVerification,
+} from './checkoutMonitor';
 import {
     canAutoOpenCheckout,
     checkoutTermsDiffer,
@@ -50,6 +55,7 @@ import {
 import {
     clearPaymentHandoff,
     clearPaymentHandoffs,
+    hasPaymentHandoff,
     markPaymentHandoff,
 } from './paymentHandoff';
 import { consumePaymentReturn, checkoutLink, providerConfigured } from './paymentReturn';
@@ -72,7 +78,7 @@ type PaymentSession = {
     offline: boolean;
     sync: 'idle' | 'busy' | 'error' | 'done';
     synchronize: () => Promise<void>;
-    reconcile: () => Promise<void>;
+    reconcile: () => Promise<CheckoutReadResult>;
     termsDiffer: boolean;
     termsReady: boolean;
     verification: TermsVerification;
@@ -230,8 +236,8 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         };
     }, [userId, signedOut, client]);
 
-    const reconcile = useCallback(async () => {
-        await monitor.current?.read();
+    const reconcile = useCallback(async (): Promise<CheckoutReadResult> => {
+        return monitor.current?.read() ?? { outcome: 'missing' };
     }, []);
 
     useEffect(() => {
@@ -294,7 +300,14 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             reconcile();
         };
 
-        if (consumePaymentReturn(new URL(window.location.href), id)) reconcile();
+        const url = new URL(window.location.href);
+
+        if (url.pathname + url.search === paymentCancelReturnHref) {
+            if (id && checkout && hasPaymentHandoff(userId, id, checkout.requestId))
+                clearPaymentHandoff(userId);
+            window.history.replaceState(null, '', accountSettingsHref);
+        }
+        if (consumePaymentReturn(url, id)) reconcile();
         window.addEventListener('online', online);
         window.addEventListener('offline', disconnected);
         window.addEventListener('pageshow', pageshow);

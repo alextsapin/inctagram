@@ -21,11 +21,33 @@ button.confirm {
     padding: 5px 12px;
 }
 
-.continue {
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
     margin-top: 10px;
-    margin-right: 20px;
+    max-width: 100%;
+}
+
+button.continue {
+    padding-inline: 16px;
 }
 
 button.check-status {
-    padding-left: 0;
+    padding-inline: 0;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 154px;
+    max-width: 100%;
+}
+
+.feedback {
+    min-height: 2lh;
+    margin: 12px 0 0;
+    color: $color-light-100;
+    font-size: 14px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    max-width: 100%;
 }
