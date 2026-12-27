@@ -78,6 +78,8 @@ export function billingFixture(send, origin, state = {}) {
             status: 202,
             hold: false,
             delay: 0,
+            delayMe: 0,
+            meSeen: 0,
             events: '',
             keepCheckoutTerms: false,
             failPurchaseProbe: false,
@@ -140,18 +142,23 @@ export function billingFixture(send, origin, state = {}) {
             return true;
         }
         if (pathname.endsWith('/auth/me')) {
-            reply(
-                me
-                    ? {
-                          ...me,
-                          accountType: state.subscription?.businessUntil
-                              ? 'business'
-                              : 'personal',
-                          businessUntil: state.subscription?.businessUntil ?? null,
-                      }
-                    : null,
-                meStatus,
-            );
+            state.meSeen += 1;
+            const sendMe = () =>
+                reply(
+                    me
+                        ? {
+                              ...me,
+                              accountType: state.subscription?.businessUntil
+                                  ? 'business'
+                                  : 'personal',
+                              businessUntil: state.subscription?.businessUntil ?? null,
+                          }
+                        : null,
+                    meStatus,
+                );
+
+            if (state.delayMe && state.meSeen > 1) setTimeout(sendMe, state.delayMe);
+            else sendMe();
 
             return true;
         }
