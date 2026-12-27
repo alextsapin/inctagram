@@ -47,6 +47,11 @@ import {
     checkoutTermsDiffer,
     checkoutTermsKey,
 } from './checkoutTerms';
+import {
+    clearPaymentHandoff,
+    clearPaymentHandoffs,
+    markPaymentHandoff,
+} from './paymentHandoff';
 import { consumePaymentReturn, checkoutLink, providerConfigured } from './paymentReturn';
 
 type PaymentSession = {
@@ -159,13 +164,16 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             setAcceptedTerms(checkoutTermsKey(checkout.orderId, snapshot));
     };
     const continuePayment = (): void => {
-        if (link && snapshot && monitor.current?.canUse(snapshot))
+        if (link && snapshot && checkout && monitor.current?.canUse(snapshot)) {
+            markPaymentHandoff(checkout.userId, snapshot.orderId, checkout.requestId);
             window.location.assign(link);
+        }
     };
 
     useEffect(() => {
         if (signedOut) {
             clearPaymentSession();
+            clearPaymentHandoffs();
             paymentQueryRoots.forEach(queryKey => client.removeQueries({ queryKey }));
             previousUser.current = undefined;
         }
@@ -427,6 +435,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
 
                 if (href) {
                     autoRedirected.current = value.orderId;
+                    markPaymentHandoff(saved.userId, value.orderId, saved.requestId);
                     window.location.assign(href);
                 }
             }
@@ -561,6 +570,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             );
 
             if (!removed || scope.signal.aborted) return;
+            clearPaymentHandoff(userId);
         } catch {
             if (!scope.signal.aborted)
                 setNotice('Could not clear this payment. Check your browser storage.');

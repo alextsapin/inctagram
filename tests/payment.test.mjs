@@ -251,6 +251,58 @@ test('a cancel query cannot confirm cancellation', () => {
     assert.equal(consumePaymentReturn(url, null), false);
     assert.equal(validateCheckoutUrl('https://checkout.example/', []), false);
 });
+test('payment handoff marker is bound to the user and order and does not confirm payment', async t => {
+    const records = new Map();
+
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+            getItem: key => records.get(key) ?? null,
+            setItem: (key, value) => records.set(key, String(value)),
+            removeItem: key => records.delete(key),
+            key: index => [...records.keys()][index] ?? null,
+            get length() {
+                return records.size;
+            },
+        },
+    });
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
+    const {
+        markPaymentHandoff,
+        hasPaymentHandoff,
+        clearPaymentHandoff,
+        clearPaymentHandoffs,
+        paymentHandoffKey,
+        PAYMENT_CONFIRMATION_HINT_MS,
+    } = await import(
+        new URL(
+            '../src/features/manage-subscription/model/paymentHandoff.ts?handoff',
+            import.meta.url,
+        )
+    );
+    const orderId = crypto.randomUUID();
+    const requestId = crypto.randomUUID();
+
+    assert.equal(PAYMENT_CONFIRMATION_HINT_MS, 30_000);
+    assert.equal(hasPaymentHandoff('u1', orderId, requestId), false);
+    assert.equal(markPaymentHandoff('u1', orderId, requestId), true);
+    assert.equal(hasPaymentHandoff('u1', orderId, requestId), true);
+    assert.equal(hasPaymentHandoff('u2', orderId, requestId), false);
+    assert.equal(hasPaymentHandoff('u1', crypto.randomUUID(), requestId), false);
+    assert.equal(markPaymentHandoff('', orderId, requestId), false);
+    assert.equal(markPaymentHandoff('u1', 'not-an-order', requestId), false);
+    assert.equal(
+        consumePaymentReturn(new URL('https://app.test/profile/u1'), orderId),
+        false,
+    );
+    clearPaymentHandoff('u1');
+    assert.equal(hasPaymentHandoff('u1', orderId, requestId), false);
+    assert.equal(markPaymentHandoff('u1', orderId, requestId), true);
+    assert.equal(markPaymentHandoff('u2', orderId, crypto.randomUUID()), true);
+    clearPaymentHandoffs();
+    assert.equal(records.get(paymentHandoffKey('u1')), undefined);
+    assert.equal(records.get(paymentHandoffKey('u2')), undefined);
+});
 const storageKey = 'inctagram:payment:v4:u1';
 const attempt = {
     userId: 'u1',

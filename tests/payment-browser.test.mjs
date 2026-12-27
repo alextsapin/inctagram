@@ -24,6 +24,7 @@ const account = {
     username: 'billing',
     email: 'billing@example.test',
 };
+const handoffKey = `inctagram:payment:handoff:v1:${account.userId}`;
 const publicProfile = username => ({
     uid: username === account.username ? account.userId : username,
     username,
@@ -379,6 +380,7 @@ test(
                 source: `
  window.generation=${generation};
  localStorage.removeItem('${contextKey}');
+ localStorage.removeItem('${handoffKey}');
  if(${Boolean(context)})localStorage.setItem('${contextKey}',${JSON.stringify(
                     JSON.stringify(context && { ...context, userId: undefined }),
                 )});
@@ -2664,18 +2666,35 @@ test(
                 assert.equal(checkoutNavigations.length, 1);
             },
         );
-        const openProviderReturn = async (seed = {}, context = pending) => {
+        const openProviderReturn = async (seed = {}, context = pending, options = {}) => {
             eventStream?.end();
             eventStream = undefined;
             reset();
             Object.assign(state, seed);
             generation += 1;
+            const handoff = options.handoff !== false && context?.orderId;
             const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', {
                 source: `
  window.generation=${generation};
+ localStorage.removeItem('${handoffKey}');
  localStorage.setItem('${contextKey}',${JSON.stringify(
                     JSON.stringify({ ...context, userId: undefined }),
                 )});
+ ${
+     handoff
+         ? `localStorage.setItem('${handoffKey}',${JSON.stringify(
+               JSON.stringify({
+                   orderId: context.orderId,
+                   requestId: context.requestId,
+               }),
+           )});`
+         : ''
+ }
+ ${
+     options.fastHint
+         ? 'const timeout=window.setTimeout;window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===30000?20:ms,...args);'
+         : ''
+ }
  `,
             });
 
@@ -2698,6 +2717,13 @@ test(
             check(
                 'document.querySelector("dialog[open] h2")?.textContent!=="Success"',
                 'no Success',
+            );
+        const noModal = () =>
+            check('!document.querySelector("dialog[open]")', 'no modal');
+        const noViewStatus = () =>
+            check(
+                '![...document.querySelectorAll("button")].some(el=>el.textContent.trim()==="View payment status")',
+                'no View payment status',
             );
 
         await t.test(
@@ -2756,7 +2782,10 @@ test(
                         state.reads.includes('events'),
                     'pending checkout monitoring on My Profile',
                 );
+                await modal('Processing payment...');
+                await contains('Please wait while we confirm your payment.');
                 await noSuccess();
+                await noViewStatus();
                 paid();
                 await pageshow();
                 await waitFor(
@@ -2766,6 +2795,141 @@ test(
                     'succeeded checkout reconciled on My Profile',
                 );
                 await modal('Success');
+                await contains('Payment was successful!');
+            },
+        );
+        await t.test(
+            'closing processing on My Profile keeps tracking and later opens Success',
+            async () => {
+                await openProviderReturn({
+                    checkout: { ...snapshot, status: 'pending' },
+                });
+                await modal('Processing payment...');
+                await click('dialog[open] button[aria-label="Close"]');
+                await noModal();
+                await noViewStatus();
+                assert.deepEqual(await saved(), pending);
+                await pageshow();
+                await noModal();
+                paid();
+                await pageshow();
+                await modal('Success');
+            },
+        );
+        await t.test(
+            'closing Success before sync acknowledges after it completes',
+            async () => {
+                await openProviderReturn({
+                    checkout: { ...snapshot, status: 'succeeded' },
+                    subscription: active,
+                    delayMe: 2000,
+                });
+                await modal('Success');
+                await check(
+                    '!!document.querySelector("dialog[open] button:disabled")',
+                    'sync busy',
+                );
+                await click('dialog[open] button[aria-label="Close"]');
+                assert.deepEqual(await saved(), pending);
+                await waitFor(
+                    async () => !(await saved()),
+                    'acknowledged after delayed sync',
+                    Date.now() + 15000,
+                );
+                await noModal();
+            },
+        );
+        await t.test(
+            'sync error on My Profile keeps Retry after closing Success',
+            async () => {
+                await openProviderReturn({
+                    checkout: { ...snapshot, status: 'pending' },
+                });
+                await modal('Processing payment...');
+                meStatus = 503;
+                try {
+                    paid();
+                    await pageshow();
+                    await modal('Success');
+                    await contains('Could not update account data');
+                    await click('dialog[open] button[aria-label="Close"]');
+                    await modal('Success');
+                    meStatus = 200;
+                    await click('dialog[open] [role=alert] button');
+                    await waitFor(
+                        async () => !(await saved()),
+                        'acknowledged after retry',
+                    );
+                } finally {
+                    meStatus = 200;
+                }
+            },
+        );
+        await t.test(
+            'pending checkout without provider handoff does not open processing',
+            async () => {
+                await openProviderReturn(
+                    { checkout: { ...snapshot, status: 'pending' } },
+                    pending,
+                    { handoff: false },
+                );
+                await waitFor(
+                    () =>
+                        state.reads.includes(`checkout/${pending.orderId}`) ||
+                        state.reads.includes('events'),
+                    'restored pending checkout without handoff',
+                );
+                await noModal();
+                await noSuccess();
+            },
+        );
+        await t.test('failed payment on My Profile does not open Success', async () => {
+            await openProviderReturn({
+                checkout: { ...snapshot, status: 'pending' },
+            });
+            await modal('Processing payment...');
+            state.checkout = { ...snapshot, status: 'failed' };
+            await pageshow();
+            await noSuccess();
+            await waitFor(
+                () =>
+                    evaluate(
+                        'document.querySelector("dialog[open] h2")?.textContent!=="Processing payment..."',
+                    ),
+                'processing closed after failure',
+            );
+            assert.deepEqual(await saved(), pending);
+        });
+        await t.test('canceled payment on My Profile does not open Success', async () => {
+            await openProviderReturn({
+                checkout: { ...snapshot, status: 'pending' },
+            });
+            await modal('Processing payment...');
+            state.checkout = { ...snapshot, status: 'canceled' };
+            await pageshow();
+            await noSuccess();
+            await waitFor(
+                () =>
+                    evaluate(
+                        'document.querySelector("dialog[open] h2")?.textContent!=="Processing payment..."',
+                    ),
+                'processing closed after cancellation',
+            );
+        });
+        await t.test(
+            'slow confirmation updates the waiting copy without failing the payment',
+            async () => {
+                await openProviderReturn(
+                    { checkout: { ...snapshot, status: 'pending' } },
+                    pending,
+                    { fastHint: true },
+                );
+                await modal('Processing payment...');
+                await contains(
+                    'Payment confirmation is taking longer than usual. You can close this window. We will continue checking your payment status.',
+                );
+                assert.deepEqual(await saved(), pending);
+                await noSuccess();
             },
         );
         await t.test(
@@ -2826,6 +2990,7 @@ test(
             });
             await check(`location.pathname==='/profile/other-user'`, 'foreign profile');
             await noSuccess();
+            await noModal();
             assert.deepEqual(await saved(), pending);
         });
         await t.test(
@@ -2841,6 +3006,7 @@ test(
                         source: `
  window.generation=${generation};
  localStorage.removeItem('${contextKey}');
+ localStorage.removeItem('${handoffKey}');
  `,
                     },
                 );

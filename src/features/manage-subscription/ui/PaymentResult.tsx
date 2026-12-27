@@ -13,7 +13,7 @@ import { useSubscriptionPayment } from '../model/PaymentProvider';
 import { providerConfigured } from '../model/paymentReturn';
 
 import styles from './payment-result.module.scss';
-import { PaymentSuccessModal } from './PaymentSuccessModal';
+import { PaymentSuccessModal } from './PaymentStatusModal';
 
 const LOCK_CHECK_MS = 500;
 
