@@ -2623,6 +2623,7 @@ test(
                 reset();
                 state.checkout = { ...snapshot, status: 'pending' };
                 const checkoutNavBefore = checkoutNavigations.length;
+
                 generation += 1;
                 const { identifier } = await send(
                     'Page.addScriptToEvaluateOnNewDocument',
@@ -2664,8 +2665,9 @@ test(
                 paid();
                 await pageshow();
                 await waitFor(
-                    () => state.reads.filter(path => path === `checkout/${pending.orderId}`)
-                        .length >= 2,
+                    () =>
+                        state.reads.filter(path => path === `checkout/${pending.orderId}`)
+                            .length >= 2,
                     'succeeded checkout reconciled on My Profile',
                 );
                 assert.deepEqual(await saved(), pending);
@@ -2677,7 +2679,10 @@ test(
                     'Account Management',
                 );
                 await modal('Success');
-                await waitFor(() => meReads > meBefore, 'session refreshed after success');
+                await waitFor(
+                    () => meReads > meBefore,
+                    'session refreshed after success',
+                );
                 await button('OK');
                 await waitFor(
                     async () => !(await saved()),
