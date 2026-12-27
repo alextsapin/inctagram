@@ -107,6 +107,22 @@ test(
             'production app',
         );
         await t.test(
+            'payment success route redirects to My Profile without forwarding provider params',
+            async () => {
+                const response = await fetch(
+                    `${origin}/payments/success?session_id=cs_test&orderId=forged&payment=success`,
+                    { redirect: 'manual' },
+                );
+
+                assert.equal(response.status, 307);
+                const location = new URL(response.headers.get('location'), origin);
+
+                assert.equal(location.pathname, '/profile');
+                assert.equal(location.search, '');
+                assert.equal(location.hash, '');
+            },
+        );
+        await t.test(
             'local proxy streams the first frame before EOF and isolates the receipt redirect',
             async () => {
                 const base = `${origin}/api/v1/billing/`;
@@ -2597,6 +2613,125 @@ test(
                     'landed on intercepted checkout URL',
                 );
                 assert.equal(checkoutNavigations.length, 1);
+            },
+        );
+        await t.test(
+            'provider return via /payments/success opens My Profile and keeps checkout sync',
+            async () => {
+                eventStream?.end();
+                eventStream = undefined;
+                reset();
+                state.checkout = { ...snapshot, status: 'pending' };
+                const checkoutNavBefore = checkoutNavigations.length;
+                generation += 1;
+                const { identifier } = await send(
+                    'Page.addScriptToEvaluateOnNewDocument',
+                    {
+                        source: `
+ window.generation=${generation};
+ localStorage.setItem('${contextKey}',${JSON.stringify(
+                            JSON.stringify({ ...pending, userId: undefined }),
+                        )});
+ `,
+                    },
+                );
+
+                await send('Page.navigate', {
+                    url: `${origin}/payments/success?session_id=cs_test&orderId=forged`,
+                });
+                await check(
+                    `window.generation===${generation} && location.pathname==='/profile/${account.username}' && location.search===''`,
+                    'My Profile after payment success return',
+                );
+                await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+                assert.equal(
+                    await evaluate(
+                        `document.querySelector('nav[aria-label="Main navigation"] a[href="/profile/${account.username}"]')?.getAttribute('aria-current')`,
+                    ),
+                    'page',
+                );
+                assert.deepEqual(await saved(), pending);
+                assert.equal(state.posts.length, 0);
+                assert.equal(checkoutNavigations.length, checkoutNavBefore);
+                await waitFor(
+                    () =>
+                        state.reads.includes(`checkout/${pending.orderId}`) ||
+                        state.reads.includes('events'),
+                    'checkout monitoring resumed on My Profile',
+                );
+                const meBefore = meReads;
+
+                paid();
+                await pageshow();
+                await waitFor(
+                    () => state.reads.filter(path => path === `checkout/${pending.orderId}`)
+                        .length >= 2,
+                    'succeeded checkout reconciled on My Profile',
+                );
+                assert.deepEqual(await saved(), pending);
+                await send('Page.navigate', {
+                    url: `${origin}/profile/settings?part=account`,
+                });
+                await check(
+                    `document.querySelector('main h1')?.textContent==='Profile Settings'`,
+                    'Account Management',
+                );
+                await modal('Success');
+                await waitFor(() => meReads > meBefore, 'session refreshed after success');
+                await button('OK');
+                await waitFor(
+                    async () => !(await saved()),
+                    'acknowledged after profile return',
+                );
+            },
+        );
+        await t.test(
+            'direct /payments/success without checkout still opens My Profile',
+            async () => {
+                eventStream?.end();
+                eventStream = undefined;
+                reset();
+                generation += 1;
+                const { identifier } = await send(
+                    'Page.addScriptToEvaluateOnNewDocument',
+                    {
+                        source: `
+ window.generation=${generation};
+ localStorage.removeItem('${contextKey}');
+ `,
+                    },
+                );
+
+                await send('Page.navigate', {
+                    url: `${origin}/payments/success`,
+                });
+                await check(
+                    `window.generation===${generation} && location.pathname==='/profile/${account.username}'`,
+                    'My Profile without active payment',
+                );
+                await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+                assert.equal(await saved(), null);
+            },
+        );
+        await t.test(
+            'guest /payments/success follows ProfileRedirect to home',
+            async () => {
+                const previous = me;
+
+                me = null;
+                meStatus = 401;
+                try {
+                    await send('Page.navigate', {
+                        url: `${origin}/payments/success?payment=success`,
+                    });
+                    await check(
+                        `location.pathname==='/' || location.pathname==='/sign-in'`,
+                        'guest redirect after payment success return',
+                    );
+                } finally {
+                    me = previous;
+                    meStatus = 200;
+                }
             },
         );
     },
