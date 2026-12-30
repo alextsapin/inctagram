@@ -1,0 +1,149 @@
+@use '@/shared/styles/scroll' as *;
+@use '@/shared/styles/vars' as *;
+
+.root {
+    position: relative;
+    width: 100%;
+}
+
+.input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 36px;
+    padding: 6px 44px 6px 12px;
+    border: 1px solid $color-dark-100;
+    border-radius: 2px;
+    background: transparent;
+    color: $color-light-100;
+    font: inherit;
+    font-size: 16px;
+    line-height: 24px;
+    text-overflow: ellipsis;
+
+    &::placeholder {
+        color: $color-light-900;
+        opacity: 1;
+    }
+
+    &:focus-visible {
+        outline: 2px solid $color-accent-500;
+    }
+
+    &:hover:not(:disabled, [aria-expanded='true']) {
+        border-color: $color-light-900;
+    }
+
+    &:disabled {
+        color: $color-dark-100;
+        cursor: not-allowed;
+    }
+
+    &[aria-expanded='true'] {
+        border-color: $color-light-100;
+        background: $color-dark-500;
+        padding-right: 76px;
+    }
+
+    &[aria-invalid='true'] {
+        border-color: $color-danger-500;
+    }
+}
+
+.clear,
+.toggle {
+    position: absolute;
+    top: 0;
+    right: 9px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: $color-light-100;
+    cursor: pointer;
+
+    &:disabled {
+        cursor: not-allowed;
+    }
+}
+
+.clear {
+    right: 41px;
+}
+
+.input[aria-expanded='true'] ~ .toggle {
+    transform: rotate(180deg);
+}
+
+.panel {
+    position: fixed;
+    inset: auto;
+    max-height: var(--list-height);
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid $color-light-100;
+    border-radius: 2px;
+    background: $color-dark-500;
+    color: $color-light-100;
+    font: inherit;
+    font-size: 16px;
+    line-height: 24px;
+}
+
+.list {
+    position: relative;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: calc(var(--list-height) - 2px);
+    overflow: auto;
+    overscroll-behavior: contain;
+
+    @include contextual-scrollbar;
+}
+
+.option,
+.empty {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 36px;
+    padding: 6px 12px;
+    overflow-wrap: anywhere;
+}
+
+.option {
+    cursor: pointer;
+
+    &[aria-selected='true'] {
+        color: $color-accent-500;
+    }
+
+    mark {
+        background: transparent;
+        color: $color-accent-100;
+        text-decoration: underline;
+    }
+}
+
+.virtual .option {
+    position: absolute;
+    width: 100%;
+
+    span {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
+
+.active,
+.option:hover {
+    background-color: $color-dark-300;
+    color: $color-accent-500;
+}

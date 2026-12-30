@@ -14,9 +14,9 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { normalizeProfileError, type OwnProfile } from '@/entities/profile';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
+import { Combobox } from '@/shared/ui/combobox';
 import { DatePicker } from '@/shared/ui/date-picker';
 import { Input } from '@/shared/ui/input';
-import { Select } from '@/shared/ui/select';
 import { useSuccessAlert } from '@/shared/ui/success-alert';
 import { Textarea } from '@/shared/ui/textarea';
 
@@ -344,13 +344,13 @@ export const EditProfileForm = ({
                                 name="country"
                                 control={control}
                                 render={({ field }) => (
-                                    <Select
+                                    <Combobox
+                                        {...field}
                                         id="country"
                                         options={withSavedValue(
                                             COUNTRY_OPTIONS,
                                             field.value,
                                         )}
-                                        value={field.value}
                                         placeholder="Country"
                                         onChange={value => {
                                             if (value === field.value) return;
@@ -372,13 +372,12 @@ export const EditProfileForm = ({
                                 name="city"
                                 control={control}
                                 render={({ field }) => (
-                                    <Select
+                                    <Combobox
                                         key={country}
+                                        {...field}
                                         id="city"
                                         options={withSavedValue(cityOptions, field.value)}
-                                        value={field.value}
                                         placeholder="City"
-                                        onChange={field.onChange}
                                         disabled={!cityOptions.length}
                                     />
                                 )}
