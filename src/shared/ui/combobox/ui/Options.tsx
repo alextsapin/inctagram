@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { SelectOption } from '@/shared/ui/select';
+
+import { wordPrefixPattern } from '../lib/filterOptions';
 
 import css from './combobox.module.scss';
 
@@ -19,18 +21,18 @@ type OptionsProps = {
     choose: (option: SelectOption) => void;
 };
 
-const highlight = (label: string, query: string): React.ReactNode => {
-    const term = query.trim().toLowerCase();
+const highlight = (label: string, pattern: RegExp | null): React.ReactNode => {
+    const match = pattern?.exec(label);
 
-    if (!term) return label;
+    if (!match) return label;
 
-    const start = label.toLowerCase().indexOf(term);
-    const end = start + term.length;
+    const start = match.index;
+    const end = start + match[0].length;
 
     return (
         <>
             {label.slice(0, start)}
-            <mark>{label.slice(start, end)}</mark>
+            <mark>{match[0]}</mark>
             {label.slice(end)}
         </>
     );
@@ -46,6 +48,7 @@ export const Options = ({
     choose,
 }: OptionsProps): React.JSX.Element => {
     const [start, setStart] = useState(0);
+    const pattern = useMemo(() => wordPrefixPattern(query), [query]);
     const virtual = options.length > VIRTUAL_THRESHOLD;
     const first = virtual
         ? Math.min(start, Math.max(0, options.length - WINDOW_SIZE))
@@ -71,7 +74,7 @@ export const Options = ({
                 onClickCapture={() => choose(option)}
             >
                 {option.icon}
-                <span>{highlight(option.label, query)}</span>
+                <span>{highlight(option.label, pattern)}</span>
             </li>
         );
     };

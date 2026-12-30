@@ -217,9 +217,7 @@ test(
         await type('#country', ' RuS ');
         const matches = await evaluate(options);
 
-        assert.equal(matches[0], 'Russia');
-        assert.ok(matches.includes('Belarus'));
-        assert.ok(matches.every(label => label.toLowerCase().includes('rus')));
+        assert.deepEqual(matches, ['Russia']);
         assert.equal(
             await evaluate("document.querySelector('[role=option] mark').textContent"),
             'Rus',
@@ -227,6 +225,14 @@ test(
         await click('[aria-label="Clear search"]');
         assert.deepEqual(await evaluate(options), full);
         assert.ok(await evaluate("document.activeElement.id==='country'"));
+        await type('#country', 'king');
+        assert.equal(
+            await evaluate(
+                `document.querySelector('[title="United Kingdom"] mark').textContent`,
+            ),
+            'King',
+        );
+        await click('[aria-label="Clear search"]');
         await type('#country', '[.*+');
         await key('Enter');
         assert.ok(
