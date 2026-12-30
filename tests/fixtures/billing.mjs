@@ -63,6 +63,7 @@ export function billingFixture(send, origin, state = {}) {
             reads: [],
             holdReads: false,
             heldReads: [],
+            failCheckout: false,
             liveEvents: false,
             subscription: { autoRenew: false, businessUntil: null },
             creation: {
@@ -78,6 +79,8 @@ export function billingFixture(send, origin, state = {}) {
             status: 202,
             hold: false,
             delay: 0,
+            delayMe: 0,
+            meSeen: 0,
             events: '',
             keepCheckoutTerms: false,
             failPurchaseProbe: false,
@@ -140,18 +143,23 @@ export function billingFixture(send, origin, state = {}) {
             return true;
         }
         if (pathname.endsWith('/auth/me')) {
-            reply(
-                me
-                    ? {
-                          ...me,
-                          accountType: state.subscription?.businessUntil
-                              ? 'business'
-                              : 'personal',
-                          businessUntil: state.subscription?.businessUntil ?? null,
-                      }
-                    : null,
-                meStatus,
-            );
+            state.meSeen += 1;
+            const sendMe = () =>
+                reply(
+                    me
+                        ? {
+                              ...me,
+                              accountType: state.subscription?.businessUntil
+                                  ? 'business'
+                                  : 'personal',
+                              businessUntil: state.subscription?.businessUntil ?? null,
+                          }
+                        : null,
+                    meStatus,
+                );
+
+            if (state.delayMe && state.meSeen > 1) setTimeout(sendMe, state.delayMe);
+            else sendMe();
 
             return true;
         }
@@ -165,6 +173,8 @@ export function billingFixture(send, origin, state = {}) {
             reply(state.events, state.streamStatuses.shift() ?? 200);
         } else if (path.startsWith('checkout/')) {
             if (state.holdReads) state.heldReads.push(reply);
+            else if (state.failCheckout)
+                send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
             else reply(state.checkout, state.checkout === null ? 404 : 200);
         } else if (path === 'checkout') {
             const body = JSON.parse(request.postData);

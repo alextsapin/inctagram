@@ -6,7 +6,9 @@
     box-sizing: border-box;
     width: 36px;
     height: 36px;
-    margin: 0;
+
+    // Hit area 36px, visible box 16px centered → align the box with form fields.
+    margin: 0 0 0 -10px;
     padding: 0;
     border: none;
     border-radius: 50%;

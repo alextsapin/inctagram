@@ -3,6 +3,7 @@
 import type { JSX } from 'react';
 
 import { useSession } from '@/entities/session';
+import { PaymentStatusModal } from '@/features/manage-subscription';
 import { getProfileHref, isOwnProfile } from '@/shared/config/navigation';
 import { Profile } from '@/widgets/profile';
 import { ProfileActions } from '@/widgets/profile-header';
@@ -36,18 +37,21 @@ export const UserProfile = ({ username }: UserProfileProps): JSX.Element => {
     };
 
     return (
-        <Profile
-            username={username}
-            variant={variant}
-            actions={
-                variant !== 'guest' && (
-                    <ProfileActions
-                        variant={variant}
-                        onFollow={handleFollow}
-                        onSendMessage={handleSendMessage}
-                    />
-                )
-            }
-        />
+        <>
+            {variant === 'owner' && <PaymentStatusModal surface="profile" />}
+            <Profile
+                username={username}
+                variant={variant}
+                actions={
+                    variant !== 'guest' && (
+                        <ProfileActions
+                            variant={variant}
+                            onFollow={handleFollow}
+                            onSendMessage={handleSendMessage}
+                        />
+                    )
+                }
+            />
+        </>
     );
 };

@@ -9,26 +9,13 @@
 }
 
 .alert {
-    position: fixed;
-    bottom: 24px;
-    inset-inline-start: layout.$mobile-padding;
     box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    width: max-content;
-    max-width: calc(100% - 2 * #{layout.$mobile-padding});
-    padding: 12px 24px;
+    max-width: 100%;
     border: 1px solid;
     border-radius: 2px;
     font-size: 16px;
     font-weight: 400;
     line-height: 24px;
-    z-index: 500;
-
-    @include breakpoint(sm) {
-        inset-inline-start: 173px;
-        max-width: calc(100% - 186px);
-    }
 
     &.success {
         @include alert-variant($color-success-900, $color-success-500);
@@ -39,19 +26,34 @@
     }
 }
 
+// Fixed positioning bypasses the safe-area padding on body.
+div.position {
+    --alert-bottom: calc(24px + max(var(--app-bottom-navigation-space, 0px), env(safe-area-inset-bottom, 0px)));
+
+    position: fixed;
+    inset-inline: env(safe-area-inset-left, 0) env(safe-area-inset-right, 0);
+    bottom: var(--alert-bottom);
+    z-index: 500;
+    width: auto;
+    padding-inline: var(--app-layout-padding, #{layout.$mobile-padding});
+    pointer-events: none;
+
+    @include breakpoint(md) {
+        padding-inline-start: 173px;
+    }
+}
+
 .message {
-    flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
 }
 
 .close-button {
-    flex: 0 0 auto;
-    margin-left: 24px;
+    display: flex;
     padding: 0;
     border: 0;
     background: transparent;
-    color: $color-light-100;
+    color: inherit;
     cursor: pointer;
 
     &:focus-visible {
@@ -60,7 +62,47 @@
     }
 }
 
-.label {
-    flex: 0 0 auto;
-    margin-right: 8px;
+.fixed {
+    display: flex;
+    width: max-content;
+    max-height: calc(100dvh - var(--alert-bottom) - env(safe-area-inset-top, 0px));
+    padding: 12px 24px;
+    pointer-events: auto;
+
+    .label,
+    .close-button {
+        flex: none;
+        align-self: flex-start;
+    }
+
+    .label {
+        margin-inline-end: 8px;
+    }
+
+    .message {
+        flex: 1;
+        overflow-y: auto;
+        white-space: pre-line;
+    }
+
+    .close-button {
+        margin-inline-start: 24px;
+    }
+}
+
+.inline {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    width: 100%;
+    margin-block: 12px;
+    padding: 12px;
+
+    .message {
+        grid-column: 1 / -1;
+    }
+
+    .close-button {
+        grid-area: 1 / 2;
+    }
 }

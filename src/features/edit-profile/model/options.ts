@@ -2,6 +2,8 @@ import Country from 'country-state-city/lib/country';
 
 import type { SelectOption } from '@/shared/ui/select';
 
+import { cityOption, countryOption } from './locationOptions';
+
 const countries = Country.getAllCountries();
 
 const getCountryName = (country: (typeof countries)[number]): string =>
@@ -14,24 +16,26 @@ const codes = new Map(
 
 export const getCountryCode = (name: string): string | undefined => codes.get(name);
 
-export const COUNTRY_OPTIONS: SelectOption[] = countries.map(country => {
-    const name = getCountryName(country);
-
-    return { value: name, label: name };
-});
+export const COUNTRY_OPTIONS: SelectOption[] = countries.map(country =>
+    countryOption(country.isoCode, getCountryName(country)),
+);
 
 export const withSavedValue = (
     options: SelectOption[],
     value: string,
+    cityCountryIso?: string,
 ): SelectOption[] => {
     if (!value || options.some(option => option.value === value)) return options;
 
+    const saved = cityCountryIso
+        ? cityOption(cityCountryIso, value)
+        : { value, label: value };
     const index = options.findIndex(
-        option => option.label.localeCompare(value, 'en') > 0,
+        option => option.label.localeCompare(saved.label, 'en') > 0,
     );
     const result = [...options];
 
-    result.splice(index < 0 ? options.length : index, 0, { value, label: value });
+    result.splice(index < 0 ? options.length : index, 0, saved);
 
     return result;
 };
@@ -43,5 +47,5 @@ export const getCityOptions = async (iso: string): Promise<SelectOption[]> => {
 
     const names: string[] = await response.json();
 
-    return names.map(name => ({ value: name, label: name }));
+    return names.map(name => cityOption(iso, name));
 };

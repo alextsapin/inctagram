@@ -4,7 +4,6 @@
 
 .shell {
     --app-header-space: calc(#{$header-height} + env(safe-area-inset-top, 0px));
-    --app-bottom-navigation-space: 0px;
     --app-layout-page-start: 24px;
     --app-layout-page-end: 40px;
     --app-navigation-pending-delay: 100ms;
@@ -14,11 +13,22 @@
     @include breakpoint(md) {
         --app-layout-page-start: 35px;
         --app-layout-page-end: 49px;
-        --app-navigation-inset: clamp(#{$mobile-padding}, 5vw, #{$desktop-navigation-inset});
     }
 }
 
-.shell[data-app-layout='private'] {
+// Portals in body and dialogs need the same insets as the shell.
+:global(body):has(.shell) {
+    --app-bottom-navigation-space: 0px;
+    --app-layout-padding: #{$mobile-padding};
+
+    @include breakpoint(md) {
+        --app-navigation-inset: clamp(#{$mobile-padding}, 5vw, #{$desktop-navigation-inset});
+        --app-main-inset-end: clamp(#{$mobile-padding}, 5vw, #{$desktop-content-padding-right});
+        --app-layout-padding: var(--app-navigation-inset) var(--app-main-inset-end);
+    }
+}
+
+:global(body):has(.shell[data-app-layout='private']) {
     --app-bottom-navigation-space: calc(#{$bottom-navigation-height} + env(safe-area-inset-bottom, 0px));
 
     @include breakpoint(md) {
@@ -80,7 +90,6 @@
     // geometry on body so both routes and intercepted dialogs can use it.
     :global(body):has(.shell[data-app-layout='private']) {
         --app-sidebar-width: #{$sidebar-compact-width};
-        --app-main-inset-end: clamp(#{$mobile-padding}, 5vw, #{$desktop-content-padding-right});
         --app-main-center-offset: calc(var(--app-sidebar-width) + #{$sidebar-content-gap} - var(--app-main-inset-end));
     }
 

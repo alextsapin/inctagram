@@ -40,13 +40,24 @@ import {
     type PaymentMethod,
     type Plan,
 } from '@/entities/subscription';
+import { accountSettingsHref, paymentCancelReturnHref } from '@/shared/config/navigation';
 
-import { monitorCheckout, type TermsVerification } from './checkoutMonitor';
+import {
+    monitorCheckout,
+    type CheckoutReadResult,
+    type TermsVerification,
+} from './checkoutMonitor';
 import {
     canAutoOpenCheckout,
     checkoutTermsDiffer,
     checkoutTermsKey,
 } from './checkoutTerms';
+import {
+    clearPaymentHandoff,
+    clearPaymentHandoffs,
+    hasPaymentHandoff,
+    markPaymentHandoff,
+} from './paymentHandoff';
 import { consumePaymentReturn, checkoutLink, providerConfigured } from './paymentReturn';
 
 type PaymentSession = {
@@ -67,7 +78,7 @@ type PaymentSession = {
     offline: boolean;
     sync: 'idle' | 'busy' | 'error' | 'done';
     synchronize: () => Promise<void>;
-    reconcile: () => Promise<void>;
+    reconcile: () => Promise<CheckoutReadResult>;
     termsDiffer: boolean;
     termsReady: boolean;
     verification: TermsVerification;
@@ -159,13 +170,16 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             setAcceptedTerms(checkoutTermsKey(checkout.orderId, snapshot));
     };
     const continuePayment = (): void => {
-        if (link && snapshot && monitor.current?.canUse(snapshot))
+        if (link && snapshot && checkout && monitor.current?.canUse(snapshot)) {
+            markPaymentHandoff(checkout.userId, snapshot.orderId, checkout.requestId);
             window.location.assign(link);
+        }
     };
 
     useEffect(() => {
         if (signedOut) {
             clearPaymentSession();
+            clearPaymentHandoffs();
             paymentQueryRoots.forEach(queryKey => client.removeQueries({ queryKey }));
             previousUser.current = undefined;
         }
@@ -222,8 +236,8 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
         };
     }, [userId, signedOut, client]);
 
-    const reconcile = useCallback(async () => {
-        await monitor.current?.read();
+    const reconcile = useCallback(async (): Promise<CheckoutReadResult> => {
+        return monitor.current?.read() ?? { outcome: 'missing' };
     }, []);
 
     useEffect(() => {
@@ -286,7 +300,14 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             reconcile();
         };
 
-        if (consumePaymentReturn(new URL(window.location.href), id)) reconcile();
+        const url = new URL(window.location.href);
+
+        if (url.pathname + url.search === paymentCancelReturnHref) {
+            if (id && checkout && hasPaymentHandoff(userId, id, checkout.requestId))
+                clearPaymentHandoff(userId);
+            window.history.replaceState(null, '', accountSettingsHref);
+        }
+        if (consumePaymentReturn(url, id)) reconcile();
         window.addEventListener('online', online);
         window.addEventListener('offline', disconnected);
         window.addEventListener('pageshow', pageshow);
@@ -427,6 +448,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
 
                 if (href) {
                     autoRedirected.current = value.orderId;
+                    markPaymentHandoff(saved.userId, value.orderId, saved.requestId);
                     window.location.assign(href);
                 }
             }
@@ -561,6 +583,7 @@ function usePaymentSession(signedOut: boolean, user?: Me): PaymentSession {
             );
 
             if (!removed || scope.signal.aborted) return;
+            clearPaymentHandoff(userId);
         } catch {
             if (!scope.signal.aborted)
                 setNotice('Could not clear this payment. Check your browser storage.');

@@ -17,6 +17,10 @@ import {
     sameBusinessUntil,
 } from '../src/features/manage-subscription/model/purchaseEligibility.ts';
 import {
+    accountSettingsHref,
+    paymentCancelReturnHref,
+} from '../src/shared/config/navigation/index.ts';
+import {
     formatBillingAmount,
     formatCurrency,
     formatPurchaseAmount,
@@ -225,11 +229,105 @@ test('unconfirmed callback parameters cannot identify an order or modify the que
     assert.equal(consumePaymentReturn(url, 'stored'), true);
     assert.equal(url.href, before);
 });
+test('universal return only reconciles a stored order, regardless of provider claims', () => {
+    const url = new URL(
+        'https://app.test/payments/result?status=succeeded&orderId=other&session_id=bad',
+    );
+    const before = url.href;
+
+    assert.equal(consumePaymentReturn(url), false);
+    assert.equal(consumePaymentReturn(url, 'stored'), true);
+    assert.equal(url.href, before);
+    assert.equal(consumePaymentReturn(new URL('/', url), 'stored'), false);
+});
+test('payment success return path cannot confirm a payment by itself', () => {
+    const url = new URL(
+        'https://app.test/payments/success?session_id=cs_test&orderId=forged&payment=success',
+    );
+    const before = url.href;
+
+    assert.equal(consumePaymentReturn(url, null), false);
+    assert.equal(consumePaymentReturn(url, 'stored'), false);
+    assert.equal(url.href, before);
+});
+test('own profile query parameters cannot confirm a payment', () => {
+    const url = new URL(
+        'https://app.test/profile/billing?session_id=cs_test&orderId=forged&payment=success',
+    );
+    const before = url.href;
+
+    assert.equal(consumePaymentReturn(url, null), false);
+    assert.equal(consumePaymentReturn(url, 'stored'), false);
+    assert.equal(url.href, before);
+});
 test('a cancel query cannot confirm cancellation', () => {
     const url = new URL('https://app.test/profile/settings?payment=cancel');
 
     assert.equal(consumePaymentReturn(url, null), false);
     assert.equal(validateCheckoutUrl('https://checkout.example/', []), false);
+});
+test('payment cancel return path cannot confirm cancellation by itself', () => {
+    const url = new URL(
+        'https://app.test/payments/cancel?session_id=cs_test&orderId=forged&payment=cancel',
+    );
+    const before = url.href;
+
+    assert.equal(consumePaymentReturn(url, 'stored'), false);
+    assert.equal(url.href, before);
+    assert.equal(accountSettingsHref, '/profile/settings?part=account');
+    assert.equal(paymentCancelReturnHref, `${accountSettingsHref}&paymentReturn=cancel`);
+});
+test('payment handoff marker is bound to the user and order and does not confirm payment', async t => {
+    const records = new Map();
+
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+            getItem: key => records.get(key) ?? null,
+            setItem: (key, value) => records.set(key, String(value)),
+            removeItem: key => records.delete(key),
+            key: index => [...records.keys()][index] ?? null,
+            get length() {
+                return records.size;
+            },
+        },
+    });
+    t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
+    const {
+        markPaymentHandoff,
+        hasPaymentHandoff,
+        clearPaymentHandoff,
+        clearPaymentHandoffs,
+        paymentHandoffKey,
+        PAYMENT_CONFIRMATION_HINT_MS,
+    } = await import(
+        new URL(
+            '../src/features/manage-subscription/model/paymentHandoff.ts?handoff',
+            import.meta.url,
+        )
+    );
+    const orderId = crypto.randomUUID();
+    const requestId = crypto.randomUUID();
+
+    assert.equal(PAYMENT_CONFIRMATION_HINT_MS, 30_000);
+    assert.equal(hasPaymentHandoff('u1', orderId, requestId), false);
+    assert.equal(markPaymentHandoff('u1', orderId, requestId), true);
+    assert.equal(hasPaymentHandoff('u1', orderId, requestId), true);
+    assert.equal(hasPaymentHandoff('u2', orderId, requestId), false);
+    assert.equal(hasPaymentHandoff('u1', crypto.randomUUID(), requestId), false);
+    assert.equal(markPaymentHandoff('', orderId, requestId), false);
+    assert.equal(markPaymentHandoff('u1', 'not-an-order', requestId), false);
+    assert.equal(
+        consumePaymentReturn(new URL('https://app.test/profile/u1'), orderId),
+        false,
+    );
+    clearPaymentHandoff('u1');
+    assert.equal(hasPaymentHandoff('u1', orderId, requestId), false);
+    assert.equal(markPaymentHandoff('u1', orderId, requestId), true);
+    assert.equal(markPaymentHandoff('u2', orderId, crypto.randomUUID()), true);
+    clearPaymentHandoffs();
+    assert.equal(records.get(paymentHandoffKey('u1')), undefined);
+    assert.equal(records.get(paymentHandoffKey('u2')), undefined);
 });
 const storageKey = 'inctagram:payment:v4:u1';
 const attempt = {

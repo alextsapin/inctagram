@@ -7,6 +7,7 @@ import {
     parseCheckout,
     readCheckoutContext,
     subscriptionApi,
+    type CheckoutStatus,
     type SnapshotSource,
     type CheckoutContext,
     type SubscriptionCheckoutDto,
@@ -19,6 +20,10 @@ const DEFAULT_POLL_MS = 15000;
 
 export type TermsVerification = 'idle' | 'checking' | 'failed';
 
+export type CheckoutReadResult =
+    | { outcome: 'ok' | 'error'; status: CheckoutStatus }
+    | { outcome: 'aborted' | 'missing' | 'stale' | 'ended' };
+
 export function monitorCheckout(
     attempt: CheckoutContext,
     session: AbortSignal,
@@ -29,7 +34,7 @@ export function monitorCheckout(
     pollMs = DEFAULT_POLL_MS,
 ): {
     stop: () => void;
-    read: () => Promise<void>;
+    read: () => Promise<CheckoutReadResult>;
     canUse: (snapshot: SubscriptionCheckoutDto) => boolean;
 } {
     const { orderId, userId } = attempt;
@@ -55,7 +60,7 @@ export function monitorCheckout(
     let checking: SubscriptionCheckoutDto | undefined;
     let linkWithdrawn = false;
     let revision = 0;
-    let inFlight: Promise<void> | undefined;
+    let inFlight: Promise<CheckoutReadResult> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = (): void => {
         session.removeEventListener('abort', stop);
@@ -157,8 +162,11 @@ export function monitorCheckout(
             );
     };
 
-    function read(): Promise<void> {
-        if (!orderId || !current()) return Promise.resolve();
+    function read(): Promise<CheckoutReadResult> {
+        if (!orderId) return Promise.resolve({ outcome: 'missing' });
+        if (session.aborted) return Promise.resolve({ outcome: 'ended' });
+        if (!current())
+            return Promise.resolve({ outcome: signal.aborted ? 'aborted' : 'stale' });
         if (inFlight) return inFlight;
         const before = revision;
 
@@ -170,11 +178,14 @@ export function monitorCheckout(
         request = active;
         inFlight = subscriptionApi
             .getCheckout(orderId, active.signal)
-            .then(snapshot => {
-                if (!current() || active.signal.aborted) return;
+            .then((snapshot): CheckoutReadResult => {
+                if (session.aborted) return { outcome: 'ended' };
+                if (active.signal.aborted || signal.aborted)
+                    return { outcome: 'aborted' };
+                if (!ownsAttempt()) return { outcome: 'stale' };
 
                 if (!isTerminal(snapshot?.status)) {
-                    if (checking && before !== revision) return;
+                    if (checking && before !== revision) return { outcome: 'stale' };
                     if (queued) {
                         // An SSE conflict arrived while reading. Only consume it if
                         // this response already confirms the newest candidate.
@@ -182,7 +193,7 @@ export function monitorCheckout(
                             before !== revision ||
                             !sameSnapshot(queued, parseCheckout(snapshot, attempt))
                         )
-                            return;
+                            return { outcome: 'stale' };
                         checking = queued;
                         queued = undefined;
                     }
@@ -199,21 +210,36 @@ export function monitorCheckout(
                     paused = false;
                     listen();
                 }
+
+                if (!latest || !sameSnapshot(snapshot, latest))
+                    return { outcome: 'stale' };
+
+                return { outcome: 'ok', status: latest.status };
             })
-            .catch(error => {
-                if (!current() || active.signal.aborted) return;
+            .catch((error): CheckoutReadResult => {
+                if (session.aborted) return { outcome: 'ended' };
+                if (active.signal.aborted || signal.aborted)
+                    return { outcome: 'aborted' };
+                if (!ownsAttempt()) return { outcome: 'stale' };
                 if (
                     isAxiosError(error) &&
                     error.response?.status === HttpStatusCode.Unauthorized
                 )
                     pause(error);
                 else if (!queued && before === revision) failed(error);
+
+                if (before !== revision || queued) return { outcome: 'stale' };
+
+                return { outcome: 'error', status: latest?.status ?? 'queued' };
             })
-            .finally(() => {
+            .then((result): CheckoutReadResult | Promise<CheckoutReadResult> => {
                 inFlight = undefined;
                 checking = undefined;
-                if (queued && current() && !paused) read();
-                else schedule();
+                // The existing follow-up GET resolves conflicting terms before the UI reports a result.
+                if (queued && current() && !paused) return read();
+                schedule();
+
+                return result;
             });
 
         return inFlight;

@@ -21,6 +21,9 @@ const profileSettingsPath = `${profilePath}/settings`;
 export const getProfileHref = (username: string): string =>
     `${profilePath}/${encodeURIComponent(username)}`;
 
+export const accountSettingsHref = `${profileSettingsPath}?part=account`;
+export const paymentCancelReturnHref = `${accountSettingsHref}&paymentReturn=cancel`;
+
 export const isOwnProfile = (pathname: string, profileHref: string): boolean => {
     const path = pathname.replace(/\/+$/, '');
 

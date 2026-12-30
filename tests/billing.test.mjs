@@ -1149,3 +1149,42 @@ test('repeated unauthorized verification failures recover after a successful GET
     assert.equal(peak, 1);
     assert.equal(streams.filter(stream => !stream.signal.aborted).length, 1);
 });
+test('manual reads share a GET and distinguish an unchanged status from an error', async t => {
+    const { watch, reply, verify } = await linkMonitor(t);
+    const first = watch.read();
+
+    assert.equal(first, watch.read());
+    await reply(linkA);
+    assert.deepEqual(await first, { outcome: 'ok', status: 'pending' });
+    const retry = watch.read();
+
+    await reply(new Error('offline'));
+    assert.deepEqual(await retry, { outcome: 'error', status: 'pending' });
+    verify(linkA, 3);
+});
+
+test('manual reads distinguish stale orders, stopped monitors and ended sessions', async t => {
+    const { watch, reply, session, updates } = await linkMonitor(t);
+    const stale = watch.read();
+
+    await reply({ ...snapshot, status: 'queued' });
+    assert.equal((await stale).outcome, 'stale');
+    const interrupted = watch.read();
+
+    watch.stop();
+    await reply(linkA);
+    assert.equal((await interrupted).outcome, 'aborted');
+    session.abort();
+    assert.equal((await watch.read()).outcome, 'ended');
+    assert.deepEqual(updates, []);
+});
+
+test('manual reads wait for the existing verification GET before reporting new terms', async t => {
+    const { watch, reply, verify } = await linkMonitor(t);
+    const manual = watch.read();
+
+    await reply(linkB);
+    await reply({ ...linked(linkB), status: 'reconciliation_required' });
+    assert.deepEqual(await manual, { outcome: 'ok', status: 'reconciliation_required' });
+    verify(linkB, 3);
+});
