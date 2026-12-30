@@ -5,6 +5,7 @@ export const useCloseOnOutsideClick = (
     ref: RefObject<HTMLDivElement | null>, // обёртка компонента (поле + выпадающая часть)
     isOpen: boolean,
     onClose: () => void,
+    onEscape: () => void = onClose,
 ): void => {
     useEffect(() => {
         // Закрыто — следить не за чем
@@ -25,7 +26,7 @@ export const useCloseOnOutsideClick = (
                 // preventDefault: браузер сам не закроет <dialog> по Escape
                 event.stopPropagation();
                 event.preventDefault();
-                onClose();
+                onEscape();
             }
         };
 
@@ -41,5 +42,5 @@ export const useCloseOnOutsideClick = (
             document.removeEventListener('mousedown', handleClick);
             document.removeEventListener('keydown', handleKeyDown, true);
         };
-    }, [ref, isOpen, onClose]);
+    }, [ref, isOpen, onClose, onEscape]);
 };

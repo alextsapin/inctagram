@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { DayPicker } from '@daypicker/react';
+import { startOfMonth } from 'date-fns';
 
 import { useCloseOnOutsideClick } from '@/shared/hooks';
 
+import type { CalendarView } from '../lib/calendarNavigation';
 import { formatDate } from '../lib/formatDate';
 import { maskDate } from '../lib/maskDate';
 import { parseDate } from '../lib/parseDate';
 
 import { CalendarIcon } from './CalendarIcon';
-import { calendarProps } from './calendarProps';
 import css from './date-picker.module.scss';
+import { SingleCalendar } from './SingleCalendar';
 
 type DatePickerProps = {
     value?: Date;
@@ -36,31 +37,36 @@ export const DatePicker = ({
     disabled = false,
     fullWidth = false,
 }: DatePickerProps): React.JSX.Element => {
-    const [isOpen, setIsOpen] = useState(false);
+    const [view, setView] = useState<CalendarView | null>(null);
+    const isOpen = !!view && !disabled;
+    const trigger = useRef<HTMLButtonElement>(null);
     const rootRef = useRef<HTMLDivElement>(null);
 
     // Что напечатано в поле. Хранится отдельно от value:
     // пока человек печатает «12/12/19», это ещё не дата
     const [text, setText] = useState(value ? formatDate(value) : '');
 
-    // Какой месяц показывает календарь. Нужен, чтобы календарь
-    // сам переходил на дату, которую ввели с клавиатуры
-    const [month, setMonth] = useState(value ?? new Date());
+    const [month, setMonth] = useState(() => startOfMonth(value ?? new Date()));
+    const timestamp = value?.getTime();
 
     useEffect(() => {
-        setText(value ? formatDate(value) : '');
-        setMonth(value ?? new Date());
-    }, [value]);
+        const date = timestamp === undefined ? undefined : new Date(timestamp);
 
+        setText(date ? formatDate(date) : '');
+        setMonth(startOfMonth(date ?? new Date()));
+        setView(previous => (previous && !disabled ? { mode: 'days' } : null));
+    }, [timestamp, disabled]);
+
+    const close = (): void => setView(null);
     const openOrClose = (): void => {
-        // При открытии показываем месяц выбранной даты, а если её нет — текущий
-        setMonth(value ?? new Date());
-        setIsOpen(!isOpen);
+        setMonth(startOfMonth(value ?? new Date()));
+        setView(isOpen ? null : { mode: 'days' });
     };
 
-    const close = (): void => setIsOpen(false);
-
-    useCloseOnOutsideClick(rootRef, isOpen, close);
+    useCloseOnOutsideClick(rootRef, isOpen, close, () => {
+        close();
+        trigger.current?.focus();
+    });
 
     const handleTextChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
         const masked = maskDate(event.target.value);
@@ -72,7 +78,8 @@ export const DatePicker = ({
             onChange(undefined);
         } else if (date) {
             onChange(date);
-            setMonth(date);
+            setMonth(startOfMonth(date));
+            if (isOpen) setView({ mode: 'days' });
         }
     };
 
@@ -101,6 +108,7 @@ export const DatePicker = ({
                 <input
                     id={id}
                     className={css.input}
+                    aria-invalid={error}
                     // Цифровая клавиатура на телефоне
                     inputMode="numeric"
                     placeholder={placeholder}
@@ -113,6 +121,7 @@ export const DatePicker = ({
                 <button
                     type="button"
                     className={css['icon-button']}
+                    ref={trigger}
                     aria-label="Open calendar"
                     aria-expanded={isOpen}
                     disabled={disabled}
@@ -124,9 +133,9 @@ export const DatePicker = ({
 
             {isOpen && (
                 <div className={css.popup}>
-                    <DayPicker
-                        {...calendarProps}
-                        mode="single"
+                    <SingleCalendar
+                        view={view}
+                        setView={setView}
                         selected={value}
                         month={month}
                         onMonthChange={setMonth}
