@@ -306,3 +306,89 @@
     background-color: $color-accent-500;
     color: $color-light-100;
 }
+
+/* Навигация одиночного календаря */
+.single {
+    scroll-margin-block: calc(var(--app-header-space, 0px) + 36px) var(--app-bottom-navigation-space, 0);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 12px;
+    font-weight: 700;
+}
+
+.arrows {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.announcement {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+}
+
+.title,
+.period {
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid $color-accent-300;
+    }
+}
+
+.title {
+    min-width: 0;
+    min-height: 36px;
+
+    &:hover {
+        color: $color-accent-300;
+    }
+}
+
+.days,
+.periods {
+    min-height: 192px;
+}
+
+.periods {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(4, 1fr);
+    gap: 4px;
+}
+
+.period {
+    border-radius: 24px;
+
+    &[aria-current='date'] {
+        color: $color-accent-300;
+        font-weight: 700;
+    }
+
+    &[data-active='true'] {
+        box-shadow: inset 0 0 0 1px $color-accent-500;
+    }
+
+    &[aria-pressed='true'] {
+        background-color: $color-accent-900;
+        color: $color-light-100;
+    }
+
+    &:hover {
+        background-color: $color-accent-500;
+        color: $color-light-100;
+    }
+}
