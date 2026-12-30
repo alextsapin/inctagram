@@ -376,7 +376,11 @@ export const EditProfileForm = ({
                                         key={country}
                                         {...field}
                                         id="city"
-                                        options={withSavedValue(cityOptions, field.value)}
+                                        options={withSavedValue(
+                                            cityOptions,
+                                            field.value,
+                                            iso,
+                                        )}
                                         placeholder="City"
                                         disabled={!cityOptions.length}
                                     />

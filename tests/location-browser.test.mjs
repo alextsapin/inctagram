@@ -192,13 +192,12 @@ test(
             assert.deepEqual(writes.shift(), dto);
             await click('button[aria-label="Dismiss alert"]');
         };
-        const open = async () => {
+        const open = async (
+            nation = profile.country ?? '',
+            town = profile.city ?? '',
+        ) => {
             await send('Page.navigate', { url: `${origin}/profile/settings` });
-            await expectLocation(
-                profile.country ?? '',
-                profile.city ?? '',
-                !profile.country,
-            );
+            await expectLocation(nation, town, !profile.country);
         };
         const capture = async name => {
             await evaluate(`${city}.scrollIntoView({block:"center"})`);
@@ -214,6 +213,9 @@ test(
         const full = await evaluate(options);
 
         assert.ok(full.length > 200);
+        assert.ok(full.includes('Belorussia') && !full.includes('Belarus'));
+        assert.ok(full.includes('Moldavia') && !full.includes('Moldova'));
+        assert.ok(full.includes('Kirgiziya') && !full.includes('Kyrgyzstan'));
         await type('#country', ' RuS ');
         const matches = await evaluate(options);
 
@@ -261,10 +263,10 @@ test(
             'toggle closed',
         );
         await resize(1366);
-        await choose('country', 'Belarus');
+        await choose('country', 'Belorussia');
         await choose('city', 'Minsk');
-        await choose('country', 'Belarus');
-        await expectLocation('Belarus', 'Minsk');
+        await choose('country', 'Belorussia');
+        await expectLocation('Belorussia', 'Minsk');
         await save({ country: 'Belarus', city: 'Minsk' });
         await capture('desktop');
         const resources = await evaluate(
@@ -293,13 +295,13 @@ test(
         await type('#aboutMe', 'Hello');
         await save({ aboutMe: 'Hello', country: 'Kazakhstan', city: null });
         await button('Retry');
-        await choose('city', 'Almaty');
+        await choose('city', 'Alma-Ata');
         await send('Fetch.continueRequest', { requestId: paused });
         await check(
             "performance.getEntriesByType('resource').some(r=>r.name.endsWith('/cities/UA'))",
             'late response',
         );
-        await expectLocation('Kazakhstan', 'Almaty');
+        await expectLocation('Kazakhstan', 'Alma-Ata');
         await capture('mobile');
         await send('Emulation.setTouchEmulationEnabled', { enabled: true });
         const tap = async selector => {
@@ -319,9 +321,9 @@ test(
 
         await tap('#country');
         await check(`${country}.getAttribute('aria-expanded')==='true'`, 'touch open');
-        await type('#country', 'bela');
+        await type('#country', 'belor');
         await tap('[role=option]');
-        await expectLocation('Belarus', '');
+        await expectLocation('Belorussia', '');
         await send('Emulation.setTouchEmulationEnabled', { enabled: false });
         assert.deepEqual(requests, ['BY', 'UA', 'KZ', 'KZ']);
         await choose('country', 'Antarctica');
@@ -442,6 +444,7 @@ test(
         const legacy = {
             Belarus: ['Minsk', 'Gomel', 'Brest'],
             Kazakhstan: ['Almaty', 'Astana'],
+            Estonia: ['Tallinn'],
             Russia: ['Moscow', 'Saint Petersburg', 'Kazan'],
             Ukraine: ['Kyiv', 'Lviv', 'Odesa'],
         };
@@ -453,13 +456,16 @@ test(
         await locations.reduce(async (last, [nation, town]) => {
             await last;
             Object.assign(profile, { country: nation, city: town });
-            await open();
+            const countryLabel = nation === 'Belarus' ? 'Belorussia' : nation;
+            const cityLabel = { Almaty: 'Alma-Ata', Tallinn: 'Tallin' }[town] ?? town;
+
+            await open(countryLabel, cityLabel);
             await click('#city');
             assert.equal(
                 await evaluate(
                     "document.querySelector('[role=listbox] [aria-selected=true]')?.textContent",
                 ),
-                town,
+                cityLabel,
             );
         }, Promise.resolve());
         Object.assign(profile, {
